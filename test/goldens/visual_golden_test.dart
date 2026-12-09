@@ -1,0 +1,374 @@
+@Tags(['golden'])
+library;
+
+import 'dart:ui' as ui;
+
+import 'package:flutter/cupertino.dart';
+import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:todo_app/design/design.dart';
+import 'package:todo_app/design/gallery/design_gallery.dart';
+import 'package:todo_app/features/settings/language_controller.dart';
+import 'package:todo_app/features/sync/nextcloud_account.dart';
+import 'package:todo_app/features/tasks/ui/task_row.dart';
+import 'package:todo_app/platform/wallpaper_backdrop.dart';
+
+import '../helpers/test_app.dart';
+
+/// Renders the gallery and the app with real fonts for visual review.
+///
+/// Regenerate with `flutter test --update-goldens --tags golden`. Font
+/// rasterization differs between operating systems, so goldens are only
+/// comparable on the OS that generated them (currently Windows).
+void main() {
+  final windows = TargetPlatformVariant.only(TargetPlatform.windows);
+
+  setUpAll(loadAppFonts);
+
+  // flutter_test draws shadows without blur by default; goldens are for
+  // judging the design, so render them as the app does. The flag must be
+  // restored before the test ends.
+  void testGolden(String description, WidgetTesterCallback body) {
+    testWidgets(description, (tester) async {
+      debugDisableShadows = false;
+      try {
+        await body(tester);
+      } finally {
+        debugDisableShadows = true;
+      }
+    }, variant: windows);
+  }
+
+  for (final config in const [
+    AppThemeConfig(),
+    AppThemeConfig(
+      density: AppDensity.compact,
+      separation: AppSeparation.hairline,
+      shape: AppShape.subtle,
+    ),
+  ]) {
+    final name =
+        '${config.density.name}_${config.separation.name}_${config.shape.name}';
+
+    testGolden('gallery $name', (tester) async {
+      tester.view.physicalSize = const Size(1500, 6900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      await tester.pumpWidget(
+        CupertinoApp(
+          debugShowCheckedModeBanner: false,
+          home: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(
+                child: DesignGalleryPane(
+                  brightness: Brightness.light,
+                  config: config,
+                ),
+              ),
+              Expanded(
+                child: DesignGalleryPane(
+                  brightness: Brightness.dark,
+                  config: config,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await expectLater(
+        find.byType(Row).first,
+        matchesGoldenFile('gallery_$name.png'),
+      );
+    });
+  }
+
+  for (final mode in [AppThemeMode.light, AppThemeMode.dark]) {
+    testGolden('app today ${mode.name}', (tester) async {
+      await pumpTestApp(tester, mode: mode);
+      await expectLater(
+        find.byType(CupertinoApp),
+        matchesGoldenFile('app_today_${mode.name}.png'),
+      );
+    });
+
+    testGolden('app details ${mode.name}', (tester) async {
+      await pumpTestApp(tester, mode: mode);
+      await tapSidebar(tester, 'Privat');
+      final row = find.ancestor(
+        of: find.text('Steuererklärung 2025 abschließen'),
+        matching: find.byType(TaskRow),
+      );
+      await tester.tapAt(tester.getRect(row).center);
+      await tester.pumpAndSettle();
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyI);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pumpAndSettle();
+      await expectLater(
+        find.byType(CupertinoApp),
+        matchesGoldenFile('app_details_${mode.name}.png'),
+      );
+    });
+
+    testGolden('app list ${mode.name}', (tester) async {
+      await pumpTestApp(tester, mode: mode);
+      await tapSidebar(tester, 'Privat');
+      await expectLater(
+        find.byType(CupertinoApp),
+        matchesGoldenFile('app_list_${mode.name}.png'),
+      );
+    });
+  }
+
+  testGolden('app scheduled narrow', (tester) async {
+    await pumpTestApp(tester, size: const Size(390, 760));
+    await tapSidebar(tester, 'Geplant');
+    await expectLater(
+      find.byType(CupertinoApp),
+      matchesGoldenFile('app_scheduled_narrow.png'),
+    );
+  });
+
+  testGolden('app context menu', (tester) async {
+    await pumpTestApp(tester);
+    await tapSidebar(tester, 'Arbeit');
+    await tester.tap(
+      find.text('Feedback zum Konzept geben'),
+      buttons: kSecondaryMouseButton,
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(CupertinoApp),
+      matchesGoldenFile('app_context_menu.png'),
+    );
+  });
+
+  Future<void> openSettings(WidgetTester tester) async {
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.comma);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pumpAndSettle();
+  }
+
+  testGolden('settings in English, light', (tester) async {
+    await pumpTestApp(
+      tester,
+      languageController: LanguageController(locale: const Locale('en')),
+      accountController: AccountController(
+        account: NextcloudAccount(
+          server: Uri.parse('https://cloud.example.com'),
+          user: 'anna',
+          password: 'secret',
+        ),
+      ),
+    );
+    await openSettings(tester);
+    await tester.drag(find.text('Language'), const Offset(0, -600));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(CupertinoApp),
+      matchesGoldenFile('settings_en_light.png'),
+    );
+  });
+
+  testGolden('account sheet with an error, dark', (tester) async {
+    await pumpTestApp(
+      tester,
+      mode: AppThemeMode.dark,
+      accountController: AccountController(
+        check: (_) async => ConnectionResult.unauthorized,
+      ),
+    );
+    await openSettings(tester);
+    await tester.ensureVisible(find.text('Verbinden …'));
+    await tester.tap(find.text('Verbinden …'));
+    await tester.pumpAndSettle();
+    final fields = find.descendant(
+      of: find.byType(AppModalPanel).last,
+      matching: find.byType(CupertinoTextField),
+    );
+    await tester.enterText(fields.at(0), 'http://cloud.example.com');
+    await tester.enterText(fields.at(1), 'anna');
+    await tester.enterText(fields.at(2), 'wrong');
+    await tester.tap(find.text('Verbinden'));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(CupertinoApp),
+      matchesGoldenFile('account_error_dark.png'),
+    );
+  });
+
+  testGolden('app list editor dark', (tester) async {
+    await pumpTestApp(tester, mode: AppThemeMode.dark);
+    await tapSidebar(tester, 'Urlaub Portugal');
+    await tester.tap(find.bySemanticsLabel('Listeninfo …'));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(CupertinoApp),
+      matchesGoldenFile('app_list_editor_dark.png'),
+    );
+  });
+
+  testGolden('app details narrow', (tester) async {
+    await pumpTestApp(tester, size: const Size(390, 760));
+    await tapSidebar(tester, 'Einkaufen');
+    await tester.tap(
+      find.text('Kaffeebohnen'),
+      buttons: kSecondaryMouseButton,
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Details anzeigen'));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(CupertinoApp),
+      matchesGoldenFile('app_details_narrow.png'),
+    );
+  });
+
+  testGolden('app completed section dark', (tester) async {
+    await pumpTestApp(tester, mode: AppThemeMode.dark);
+    await tapSidebar(tester, 'Privat');
+    await tester.tap(find.bySemanticsLabel('2 erledigte Aufgaben'));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(CupertinoApp),
+      matchesGoldenFile('app_completed_dark.png'),
+    );
+  });
+
+  testGolden('app drag gap light', (tester) async {
+    await pumpTestApp(tester);
+    await tapSidebar(tester, 'Arbeit');
+    final target = tester.getRect(
+      find.ancestor(
+        of: find.text('Feedback zum Konzept geben'),
+        matching: find.byType(TaskRow),
+      ),
+    );
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.text('Reisekosten einreichen')),
+      kind: PointerDeviceKind.mouse,
+    );
+    await gesture.moveBy(const Offset(0, -8));
+    await tester.pump();
+    await gesture.moveTo(target.center + const Offset(-120, 0));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(CupertinoApp),
+      matchesGoldenFile('app_drag_gap_light.png'),
+    );
+    await gesture.up();
+    await tester.pumpAndSettle();
+  });
+
+  group('Mica', () {
+    /// A colourful wallpaper, smooth as the real one is after its blur.
+    WallpaperBackdrop wallpaper() {
+      const size = Size(480, 270);
+      final recorder = ui.PictureRecorder();
+      Canvas(recorder).drawRect(
+        Offset.zero & size,
+        Paint()
+          ..shader = ui.Gradient.linear(
+            Offset.zero,
+            size.bottomRight(Offset.zero),
+            const [
+              Color(0xFFE0457B),
+              Color(0xFF6A5ACD),
+              Color(0xFF1E90FF),
+              Color(0xFF20B2AA),
+            ],
+            const [0, 0.35, 0.7, 1],
+          ),
+      );
+      final image = recorder.endRecording().toImageSync(480, 270);
+      return WallpaperBackdrop(
+        image: image,
+        region: const Rect.fromLTWH(40, 30, 330, 216),
+      );
+    }
+
+    for (final mode in [AppThemeMode.light, AppThemeMode.dark]) {
+      testGolden('sidebar over the wallpaper, ${mode.name}', (tester) async {
+        await pumpTestApp(
+          tester,
+          themeController: ThemeController(
+            mode: mode,
+            config: const AppThemeConfig(backdrop: AppWindowBackdrop.system),
+          ),
+          systemBackdropAvailable: true,
+          wallpaper: wallpaper(),
+        );
+        await expectLater(
+          find.byType(CupertinoApp),
+          matchesGoldenFile('mica_${mode.name}.png'),
+        );
+      });
+    }
+  });
+
+  group('Liquid Glass', () {
+    ThemeController glass(AppThemeMode mode) => ThemeController(
+      mode: mode,
+      config: const AppThemeConfig(material: AppMaterial.glass),
+    );
+
+    testGolden('context menu over the sidebar', (tester) async {
+      await pumpTestApp(tester, themeController: glass(AppThemeMode.light));
+      await tester.tap(
+        find.text('Einkaufen').first,
+        buttons: kSecondaryMouseButton,
+        kind: PointerDeviceKind.mouse,
+      );
+      await tester.pumpAndSettle();
+      await expectLater(
+        find.byType(CupertinoApp),
+        matchesGoldenFile('glass_menu_light.png'),
+      );
+    });
+
+    testGolden('floating details and toast, dark', (tester) async {
+      await pumpTestApp(
+        tester,
+        size: const Size(390, 760),
+        themeController: glass(AppThemeMode.dark),
+      );
+      await tapSidebar(tester, 'Einkaufen');
+      await tester.tap(
+        find.text('Kaffeebohnen'),
+        buttons: kSecondaryMouseButton,
+        kind: PointerDeviceKind.mouse,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Details anzeigen'));
+      await tester.pumpAndSettle();
+      await expectLater(
+        find.byType(CupertinoApp),
+        matchesGoldenFile('glass_details_dark.png'),
+      );
+    });
+
+    testGolden('toast over the list, light', (tester) async {
+      await pumpTestApp(tester, themeController: glass(AppThemeMode.light));
+      await tapSidebar(tester, 'Arbeit');
+      await tester.tap(
+        find.text('Feedback zum Konzept geben'),
+        buttons: kSecondaryMouseButton,
+        kind: PointerDeviceKind.mouse,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Aufgabe löschen'));
+      await tester.pumpAndSettle();
+      await expectLater(
+        find.byType(CupertinoApp),
+        matchesGoldenFile('glass_toast_light.png'),
+      );
+    });
+  });
+}

@@ -1,0 +1,154 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:todo_app/design/design.dart';
+import 'package:todo_app/features/sync/dav_client.dart';
+import 'package:todo_app/features/sync/nextcloud_account.dart';
+import 'package:todo_app/features/sync/sync_button.dart';
+import 'package:todo_app/features/sync/sync_controller.dart';
+
+import '../../helpers/test_app.dart';
+
+final _account = NextcloudAccount(
+  server: Uri.parse('https://cloud.example.com'),
+  user: 'anna',
+  password: 'secret',
+);
+
+void main() {
+  late AccountController accounts;
+  late ValueNotifier<int> edits;
+  late List<Completer<void>> runs;
+  late SyncController sync;
+
+  setUp(() {
+    accounts = AccountController();
+    edits = ValueNotifier(0);
+    runs = [];
+    sync = SyncController(
+      accounts: accounts,
+      localEdits: edits,
+      run: (_) {
+        final run = Completer<void>();
+        runs.add(run);
+        return run.future;
+      },
+      clock: () => DateTime(2026, 12, 9, 14, 2),
+    );
+  });
+
+  testWidgets('syncs once an account is set, then shortly after edits', (
+    tester,
+  ) async {
+    sync.start();
+    expect(sync.status, SyncStatus.off);
+    edits.value++;
+    await tester.pump(const Duration(seconds: 3));
+    expect(runs, isEmpty);
+
+    accounts.account = _account;
+    expect(runs, hasLength(1));
+    expect(sync.status, SyncStatus.syncing);
+    runs.last.complete();
+    await tester.pump();
+    expect(sync.status, SyncStatus.idle);
+    expect(sync.lastSynced, DateTime(2026, 12, 9, 14, 2));
+
+    edits.value++;
+    await tester.pump(const Duration(seconds: 1));
+    edits.value++;
+    await tester.pump(const Duration(seconds: 1));
+    expect(runs, hasLength(1), reason: 'typing waits for a pause');
+    await tester.pump(const Duration(seconds: 2));
+    expect(runs, hasLength(2));
+    runs.last.complete();
+    await tester.pump();
+    sync.dispose();
+  });
+
+  testWidgets('runs never overlap; a request during a run follows it', (
+    tester,
+  ) async {
+    sync.start();
+    accounts.account = _account;
+    unawaited(sync.syncNow());
+    unawaited(sync.syncNow());
+    expect(runs, hasLength(1));
+
+    runs.last.complete();
+    await tester.pump();
+    expect(runs, hasLength(2));
+    runs.last.complete();
+    await tester.pump();
+    expect(runs, hasLength(2));
+    sync.dispose();
+  });
+
+  testWidgets('tells offline from a refused sign-in', (tester) async {
+    sync.start();
+    accounts.account = _account;
+    runs.last.completeError(const DavException(SyncFailure.offline));
+    await tester.pump();
+    expect(sync.status, SyncStatus.offline);
+
+    unawaited(sync.syncNow());
+    runs.last.completeError(const DavException(SyncFailure.unauthorized));
+    await tester.pump();
+    expect(sync.status, SyncStatus.failed);
+    expect(sync.failure, SyncFailure.unauthorized);
+
+    accounts.account = null;
+    expect(sync.status, SyncStatus.off);
+    sync.dispose();
+  });
+
+  testWidgets('the sidebar button shows the state and syncs when pressed', (
+    tester,
+  ) async {
+    sync.start();
+    await pumpTestApp(
+      tester,
+      accountController: accounts,
+      syncController: sync,
+    );
+    // Hidden without an account.
+    expect(
+      find.descendant(
+        of: find.byType(SyncButton),
+        matching: find.byType(AppIconButton),
+      ),
+      findsNothing,
+    );
+
+    accounts.account = _account;
+    await tester.pump();
+    expect(
+      find.bySemanticsLabel(RegExp('Wird synchronisiert')),
+      findsOneWidget,
+    );
+
+    runs.last.completeError(const DavException(SyncFailure.unauthorized));
+    await tester.pump();
+    expect(
+      find.bySemanticsLabel(RegExp('Nextcloud hat die Anmeldung abgelehnt')),
+      findsOneWidget,
+    );
+    final button = find.byWidgetPredicate(
+      (w) => w is AppIconButton && w.danger,
+    );
+    expect(button, findsOneWidget);
+    expect(tester.widget<AppIconButton>(button).icon, AppIcons.warning);
+
+    await tester.tap(button);
+    await tester.pump();
+    expect(runs, hasLength(2));
+    runs.last.complete();
+    await tester.pumpAndSettle();
+    expect(
+      find.bySemanticsLabel(RegExp('Synchronisiert um 14:02')),
+      findsOneWidget,
+    );
+    sync.dispose();
+  });
+}

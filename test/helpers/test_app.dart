@@ -1,0 +1,82 @@
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:todo_app/app.dart';
+import 'package:todo_app/design/design.dart';
+import 'package:todo_app/features/settings/language_controller.dart';
+import 'package:todo_app/features/sync/nextcloud_account.dart';
+import 'package:todo_app/features/sync/sync_controller.dart';
+import 'package:todo_app/features/tasks/data/sample_data.dart';
+import 'package:todo_app/features/shell/sidebar.dart';
+import 'package:todo_app/features/tasks/data/task_store.dart';
+import 'package:todo_app/platform/wallpaper_backdrop.dart';
+import 'package:todo_app/platform/window_chrome.dart';
+
+/// Fixed "now" so date labels and smart lists are deterministic.
+final DateTime testNow = DateTime(2026, 12, 8, 10);
+
+/// Loads the real fonts; the test default (Ahem) renders boxes, which makes
+/// goldens useless for judging the design.
+Future<void> loadAppFonts() async {
+  Future<ByteData> asset(String path) => rootBundle.load(path);
+
+  final inter = FontLoader('Inter')
+    ..addFont(asset('assets/fonts/inter/Inter-Regular.ttf'))
+    ..addFont(asset('assets/fonts/inter/Inter-Medium.ttf'))
+    ..addFont(asset('assets/fonts/inter/Inter-SemiBold.ttf'))
+    ..addFont(asset('assets/fonts/inter/Inter-Bold.ttf'));
+  await inter.load();
+
+  final icons = FontLoader('packages/cupertino_icons/CupertinoIcons')
+    ..addFont(asset('packages/cupertino_icons/assets/CupertinoIcons.ttf'));
+  await icons.load();
+}
+
+TaskStore testStore({DateTime Function()? clock}) =>
+    createSampleStore(clock: clock ?? () => testNow);
+
+/// Pumps the full app at [size] in German.
+Future<TaskStore> pumpTestApp(
+  WidgetTester tester, {
+  Size size = const Size(1100, 720),
+  AppThemeMode mode = AppThemeMode.light,
+  ThemeController? themeController,
+  LanguageController? languageController,
+  AccountController? accountController,
+  SyncController? syncController,
+  WindowControls? windowControls,
+  bool systemBackdropAvailable = false,
+  WallpaperBackdrop? wallpaper,
+  DateTime Function()? clock,
+}) async {
+  tester.view.physicalSize = size;
+  tester.view.devicePixelRatio = 1;
+  tester.platformDispatcher.localesTestValue = const [Locale('de', 'DE')];
+  addTearDown(tester.view.reset);
+  addTearDown(tester.platformDispatcher.clearLocalesTestValue);
+
+  final store = testStore(clock: clock);
+  await tester.pumpWidget(
+    TodoApp(
+      store: store,
+      themeController: themeController ?? ThemeController(mode: mode),
+      languageController: languageController ?? LanguageController(),
+      accountController: accountController,
+      syncController: syncController,
+      windowControls: windowControls,
+      systemBackdropAvailable: systemBackdropAvailable,
+      wallpaper: wallpaper,
+    ),
+  );
+  await tester.pumpAndSettle();
+  return store;
+}
+
+/// Taps a list or smart list in the sidebar (names also appear as section
+/// headers in the content pane).
+Future<void> tapSidebar(WidgetTester tester, String label) async {
+  await tester.tap(
+    find.descendant(of: find.byType(Sidebar), matching: find.text(label)),
+  );
+  await tester.pumpAndSettle();
+}

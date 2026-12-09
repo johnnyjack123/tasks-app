@@ -1,0 +1,461 @@
+import 'dart:math' as math;
+
+import 'package:flutter/widgets.dart';
+
+import '../../../design/design.dart';
+import '../../../l10n/app_localizations.dart';
+import '../domain/models.dart';
+import 'task_presentation.dart';
+
+/// One task: completion circle, editable title, notes, metadata and the
+/// hover buttons for details and flag.
+class TaskRow extends StatefulWidget {
+  const TaskRow({
+    super.key,
+    required this.task,
+    required this.accent,
+    required this.today,
+    required this.onCompletedChanged,
+    required this.onRename,
+    required this.onToggleFlag,
+    required this.onSelect,
+    required this.onOpenDetails,
+    this.depth = 0,
+    this.listLabel,
+    this.listAccent,
+    this.subtaskCount = 0,
+    this.selected = false,
+    this.focused = false,
+    this.expanded,
+    this.onExpandedChanged,
+    this.onEditingChanged,
+    this.dropParent = false,
+  });
+
+  final Task task;
+
+  /// Colour roles of the task's list.
+  final AppAccent accent;
+  final DateTime today;
+  final ValueChanged<bool> onCompletedChanged;
+
+  /// Called with the edited title; an empty title means "delete".
+  final ValueChanged<String> onRename;
+  final VoidCallback onToggleFlag;
+  final VoidCallback onSelect;
+  final VoidCallback onOpenDetails;
+
+  /// Nesting level for subtasks shown inline under their parent.
+  final int depth;
+
+  /// List name, shown in views that mix lists without grouping by list.
+  final String? listLabel;
+  final AppAccent? listAccent;
+
+  /// Shown as metadata where subtasks are not rendered inline.
+  final int subtaskCount;
+
+  final bool selected;
+
+  /// The list has keyboard focus; the selected row then shows a focus ring.
+  final bool focused;
+
+  /// Whether inline subtasks are shown; null hides the disclosure chevron.
+  final bool? expanded;
+  final ValueChanged<bool>? onExpandedChanged;
+  final ValueChanged<bool>? onEditingChanged;
+
+  /// A dragged task would become a subtask of this row.
+  final bool dropParent;
+
+  /// Horizontal offset of nesting level [depth] relative to depth 0.
+  static double indentOf(AppThemeData tokens, int depth) =>
+      depth * (tokens.metrics.checkSize + tokens.spacing.md);
+
+  /// Start inset of the check circle at depth 0: the disclosure gutter.
+  static double gutterOf(AppThemeData tokens) => AppDisclosure.widthOf(tokens);
+
+  @override
+  State<TaskRow> createState() => TaskRowState();
+}
+
+class TaskRowState extends State<TaskRow> {
+  bool _hovered = false;
+  bool _buttonFocused = false;
+  bool _editing = false;
+  final TextEditingController _controller = TextEditingController();
+  final FocusNode _editFocus = FocusNode(debugLabel: 'task title');
+
+  @override
+  void initState() {
+    super.initState();
+    _editFocus.addListener(() {
+      if (!_editFocus.hasFocus) _commit();
+    });
+  }
+
+  @override
+  void didUpdateWidget(TaskRow oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.selected && !oldWidget.selected) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _reveal());
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    _editFocus.dispose();
+    super.dispose();
+  }
+
+  void startEditing() {
+    if (_editing) return;
+    _controller.text = widget.task.title;
+    _controller.selection = TextSelection.collapsed(
+      offset: _controller.text.length,
+    );
+    setState(() => _editing = true);
+    widget.onEditingChanged?.call(true);
+  }
+
+  void _commit() {
+    if (!_editing) return;
+    setState(() => _editing = false);
+    widget.onEditingChanged?.call(false);
+    if (_controller.text != widget.task.title) {
+      widget.onRename(_controller.text);
+    }
+  }
+
+  /// Scrolls just enough to show the row, e.g. after keyboard navigation.
+  void _reveal() {
+    if (!mounted) return;
+    final box = context.findRenderObject() as RenderBox?;
+    final scrollable = Scrollable.maybeOf(context);
+    final viewport = scrollable?.context.findRenderObject() as RenderBox?;
+    if (box == null || viewport == null || !box.attached) return;
+    final top = box.localToGlobal(Offset.zero, ancestor: viewport).dy;
+    final bottom = top + box.size.height;
+    final policy = top < 0
+        ? ScrollPositionAlignmentPolicy.keepVisibleAtStart
+        : bottom > viewport.size.height
+        ? ScrollPositionAlignmentPolicy.keepVisibleAtEnd
+        : null;
+    if (policy == null) return;
+    final motion = context.tokens.motion;
+    Scrollable.ensureVisible(
+      context,
+      alignmentPolicy: policy,
+      duration: motion.quick,
+      curve: motion.standardCurve,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    final colors = tokens.colors;
+    final spacing = tokens.spacing;
+    final metrics = tokens.metrics;
+    final typography = tokens.typography;
+    final motion = tokens.motion;
+    final l10n = AppLocalizations.of(context);
+    final task = widget.task;
+
+    final lineHeight = typography.body.fontSize! * typography.body.height!;
+    final checkOffset = math.max(0.0, (lineHeight - metrics.checkSize) / 2);
+    final radius = BorderRadius.circular(tokens.radii.md);
+    final gutter = TaskRow.gutterOf(tokens);
+    final indent = TaskRow.indentOf(tokens, widget.depth);
+
+    final title = _editing
+        ? AppInlineTextField(
+            controller: _controller,
+            focusNode: _editFocus,
+            autofocus: true,
+            onSubmitted: (_) => _commit(),
+          )
+        : AppPressable(
+            onPressed: () {
+              widget.onSelect();
+              startEditing();
+            },
+            enlargeHitTarget: false,
+            focusRingRadius: BorderRadius.circular(tokens.radii.xs),
+            builder: (context, _) => AppStrikethroughText(
+              task.title,
+              struck: task.isCompleted,
+              style: typography.body.copyWith(color: colors.textPrimary),
+              struckColor: colors.textSecondary,
+            ),
+          );
+
+    final revealButtons = _hovered || widget.selected || _buttonFocused;
+    final expanded = widget.expanded;
+    final onExpandedChanged = widget.onExpandedChanged;
+
+    final content = Padding(
+      padding: EdgeInsetsDirectional.only(
+        start: indent,
+        top: spacing.sm,
+        bottom: spacing.sm,
+        end: spacing.xs,
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: EdgeInsets.only(top: checkOffset),
+            child: expanded != null && onExpandedChanged != null
+                ? AppDisclosure(
+                    expanded: expanded,
+                    onPressed: () => onExpandedChanged(!expanded),
+                    semanticLabel: expanded
+                        ? l10n.collapseSubtasks(task.title)
+                        : l10n.expandSubtasks(task.title),
+                  )
+                : SizedBox(width: gutter),
+          ),
+          Padding(
+            padding: EdgeInsets.only(top: checkOffset),
+            child: AppCheckCircle(
+              checked: task.isCompleted,
+              accent: widget.accent,
+              onChanged: widget.onCompletedChanged,
+              semanticLabel: task.isCompleted
+                  ? l10n.markOpen(task.title)
+                  : l10n.markCompleted(task.title),
+            ),
+          ),
+          SizedBox(width: spacing.md),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                title,
+                if (task.notes.isNotEmpty) ...[
+                  SizedBox(height: spacing.xxs),
+                  Text(
+                    task.notes,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: typography.callout.copyWith(
+                      color: colors.textSecondary,
+                    ),
+                  ),
+                ],
+                ..._metadata(context),
+              ],
+            ),
+          ),
+          SizedBox(width: spacing.sm),
+          _TrailingButton(
+            lineHeight: lineHeight,
+            visible: revealButtons,
+            onFocusChange: _onButtonFocus,
+            child: AppIconButton(
+              icon: AppIcons.info,
+              semanticLabel: l10n.openDetails,
+              onPressed: widget.onOpenDetails,
+            ),
+          ),
+          _TrailingButton(
+            lineHeight: lineHeight,
+            visible: task.flagged || revealButtons,
+            onFocusChange: _onButtonFocus,
+            child: AppIconButton(
+              icon: task.flagged ? AppIcons.flagFilled : AppIcons.flagOutline,
+              semanticLabel: task.flagged ? l10n.unflagTask : l10n.flagTask,
+              active: task.flagged,
+              activeAccent: colors.hue(AppHue.orange),
+              onPressed: widget.onToggleFlag,
+            ),
+          ),
+        ],
+      ),
+    );
+
+    final highlighted = AppFocusRing(
+      visible: widget.selected && widget.focused && !_editing,
+      borderRadius: radius,
+      child: AnimatedContainer(
+        duration: motion.quick,
+        curve: motion.standardCurve,
+        decoration: BoxDecoration(
+          color: widget.dropParent
+              ? widget.accent.tint
+              : widget.selected
+              ? colors.fillSelected
+              : null,
+          borderRadius: radius,
+        ),
+        child: content,
+      ),
+    );
+
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onSelect,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            highlighted,
+            AppDivider(
+              indent: gutter + TaskRow.indentOf(tokens, widget.depth + 1),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _onButtonFocus(bool focused) => setState(() => _buttonFocused = focused);
+
+  List<Widget> _metadata(BuildContext context) {
+    final tokens = context.tokens;
+    final colors = tokens.colors;
+    final caption = tokens.typography.caption;
+    final l10n = AppLocalizations.of(context);
+    final task = widget.task;
+    final due = task.dueDate;
+    final overdue =
+        due != null && !task.isCompleted && due.isBefore(widget.today);
+
+    final parts = <Widget>[
+      if (due != null)
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // Overdue is marked by an icon as well as colour.
+            if (overdue) ...[
+              Icon(
+                AppIcons.overdue,
+                size: caption.fontSize,
+                color: colors.textDanger,
+              ),
+              SizedBox(width: tokens.spacing.xxs),
+            ],
+            Text(
+              shortDueLabel(context, due, widget.today),
+              style: caption.copyWith(
+                color: overdue ? colors.textDanger : colors.textSecondary,
+              ),
+            ),
+          ],
+        ),
+      if (widget.listLabel case final label?)
+        Text(
+          label,
+          style: caption.copyWith(
+            color: widget.listAccent?.text ?? colors.textSecondary,
+          ),
+        ),
+      if (widget.subtaskCount > 0)
+        Text(
+          l10n.subtaskCount(widget.subtaskCount),
+          style: caption.copyWith(color: colors.textSecondary),
+        ),
+    ];
+    if (parts.isEmpty) return const [];
+
+    final separator = Text(
+      ' · ',
+      style: caption.copyWith(color: colors.textSecondary),
+    );
+    return [
+      SizedBox(height: tokens.spacing.xxs),
+      Wrap(
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          for (var i = 0; i < parts.length; i++) ...[
+            if (i > 0) separator,
+            parts[i],
+          ],
+        ],
+      ),
+    ];
+  }
+}
+
+/// Icon button at the end of a row that fades in on hover or selection.
+///
+/// The button may be taller than one text line; it overflows vertically so
+/// it stays centred on the title.
+class _TrailingButton extends StatelessWidget {
+  const _TrailingButton({
+    required this.lineHeight,
+    required this.visible,
+    required this.onFocusChange,
+    required this.child,
+  });
+
+  final double lineHeight;
+  final bool visible;
+  final ValueChanged<bool> onFocusChange;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    return SizedBox(
+      width: tokens.metrics.controlHeight,
+      height: lineHeight,
+      child: OverflowBox(
+        maxHeight: tokens.metrics.controlHeight,
+        child: Focus(
+          canRequestFocus: false,
+          skipTraversal: true,
+          onFocusChange: onFocusChange,
+          child: AnimatedOpacity(
+            opacity: visible ? 1 : 0,
+            duration: tokens.motion.quick,
+            curve: tokens.motion.standardCurve,
+            child: child,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Compact copy of a task row that follows the pointer during a drag.
+class TaskDragPreview extends StatelessWidget {
+  const TaskDragPreview({super.key, required this.task, required this.accent});
+
+  final Task task;
+  final AppAccent accent;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        IgnorePointer(
+          child: AppCheckCircle(
+            checked: task.isCompleted,
+            accent: accent,
+            onChanged: (_) {},
+            semanticLabel: task.title,
+          ),
+        ),
+        SizedBox(width: tokens.spacing.md),
+        Flexible(
+          child: Text(
+            task.title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: tokens.typography.body.copyWith(
+              color: tokens.colors.textPrimary,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}

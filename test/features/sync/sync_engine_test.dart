@@ -1,0 +1,358 @@
+// Runs against a local fake server over real HTTP, so no testWidgets in
+// this file: its binding answers every HttpClient request with 400.
+import 'package:drift/native.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:todo_app/features/sync/dav_client.dart';
+import 'package:todo_app/features/sync/ics/ics.dart';
+import 'package:todo_app/features/sync/ics/vtodo.dart';
+import 'package:todo_app/features/sync/nextcloud_account.dart';
+import 'package:todo_app/features/sync/sync_engine.dart';
+import 'package:todo_app/features/tasks/data/task_database.dart';
+import 'package:todo_app/features/tasks/data/task_persistence.dart';
+import 'package:todo_app/features/tasks/data/task_store.dart';
+import 'package:todo_app/features/tasks/domain/models.dart';
+
+import '../../helpers/fake_caldav.dart';
+
+String _todo(String uid, String summary, {String extra = ''}) =>
+    'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Other//EN\r\n'
+    'BEGIN:VTODO\r\nUID:$uid\r\nDTSTAMP:20261201T080000Z\r\n'
+    'SUMMARY:$summary\r\n${extra}END:VTODO\r\nEND:VCALENDAR\r\n';
+
+void main() {
+  late FakeCalDav server;
+  late TaskDatabase db;
+  late TaskPersistence persistence;
+  late TaskStore store;
+
+  setUp(() async {
+    server = await FakeCalDav.start();
+    db = TaskDatabase(NativeDatabase.memory());
+    persistence = await TaskPersistence.open(db);
+    store = persistence.createStore();
+  });
+
+  tearDown(() async {
+    await persistence.flush();
+    await db.close();
+    await server.close();
+  });
+
+  Future<SyncReport> sync({NextcloudAccount? account}) async {
+    final dav = DavClient(account ?? server.account);
+    try {
+      return await SyncEngine(
+        local: persistence,
+        dav: dav,
+        clock: () => DateTime.utc(2026, 12, 9, 12),
+      ).sync();
+    } finally {
+      dav.close();
+    }
+  }
+
+  /// The task with [uid] as the server has it.
+  Task? serverTask(String uid) {
+    for (final ics in server.allResources.values) {
+      final task = taskFromIcs(ics, listId: '');
+      if (task?.id == uid) return task;
+    }
+    return null;
+  }
+
+  String hrefOf(String uid) => server.allResources.entries
+      .firstWhere((e) => taskFromIcs(e.value, listId: '')?.id == uid)
+      .key;
+
+  /// Saves a change to [uid] as another client would.
+  void editOnServer(String uid, Task Function(Task) change) {
+    final href = hrefOf(uid);
+    final calendar = href.substring(0, href.lastIndexOf('/') + 1);
+    final ics = server.allResources[href]!;
+    final edited = writeTaskIcs(
+      change(taskFromIcs(ics, listId: '')!),
+      base: ics,
+      now: DateTime.utc(2026, 12, 9, 11),
+    );
+    server.putResource(calendar, href.substring(calendar.length), edited);
+  }
+
+  test('the first sync uploads lists and tasks, the next one sends '
+      'nothing', () async {
+    final list = store.addList(name: 'Einkaufen', color: ListColor.green);
+    final milk = store.addTask(listId: list.id, title: 'Milch');
+    store.addTask(listId: list.id, title: 'Hafer', parentId: milk.id);
+
+    final first = await sync();
+    expect(first.pushed, 2);
+    final calendar = server.calendars.values.single;
+    expect(calendar.name, 'Einkaufen');
+    expect(calendar.color, '#34C759');
+    expect(serverTask(milk.id)!.title, 'Milch');
+    expect(
+      server.allResources.values.where((ics) => ics.contains('RELATED-TO')),
+      hasLength(1),
+    );
+
+    server.requests.clear();
+    final second = await sync();
+    expect(second.pushed + second.pulled, 0);
+    expect(server.requests.where((r) => r.startsWith('PUT')), isEmpty);
+  });
+
+  test('calendars with tasks become lists; events and event-only '
+      'calendars stay out', () async {
+    final personal = server.addCalendar(
+      'personal',
+      'Persönlich',
+      color: '#E0264BFF',
+    );
+    server.putResource(personal, 't1.ics', _todo('t1', 'Zahnarzt'));
+    server.putResource(
+      personal,
+      'e1.ics',
+      'BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:e1\r\nEND:VEVENT\r\n'
+          'END:VCALENDAR\r\n',
+    );
+    server.addCalendar('birthdays', 'Geburtstage', components: {'VEVENT'});
+
+    final report = await sync();
+    expect(report.pulled, 1);
+    expect(store.lists.map((l) => l.name), ['Persönlich']);
+    expect(store.lists.single.color, ListColor.pink);
+    expect(store.tasksOf(store.lists.single.id).single.title, 'Zahnarzt');
+  });
+
+  test('an unchanged calendar is not listed again', () async {
+    final personal = server.addCalendar('personal', 'Persönlich');
+    server.putResource(personal, 't1.ics', _todo('t1', 'Zahnarzt'));
+    await sync();
+
+    server.requests.clear();
+    await sync();
+    expect(server.requests.where((r) => r.startsWith('REPORT')), isEmpty);
+  });
+
+  test('edits to different fields on both sides are combined', () async {
+    final list = store.addList(name: 'Privat');
+    final task = store.addTask(listId: list.id, title: 'Steuer');
+    await sync();
+
+    editOnServer(task.id, (t) => t.copyWith(dueDate: DateTime(2026, 12, 31)));
+    store.renameTask(task.id, 'Steuererklärung');
+    await sync();
+
+    final here = store.taskById(task.id)!;
+    expect(here.title, 'Steuererklärung');
+    expect(here.dueDate, DateTime(2026, 12, 31));
+    final there = serverTask(task.id)!;
+    expect(there.title, 'Steuererklärung');
+    expect(there.dueDate, DateTime(2026, 12, 31));
+  });
+
+  test('the same field changed on both sides keeps the local edit', () async {
+    final list = store.addList(name: 'Privat');
+    final task = store.addTask(listId: list.id, title: 'Steuer');
+    await sync();
+
+    editOnServer(task.id, (t) => t.copyWith(title: 'Von dort'));
+    store.renameTask(task.id, 'Von hier');
+    await sync();
+
+    expect(store.taskById(task.id)!.title, 'Von hier');
+    expect(serverTask(task.id)!.title, 'Von hier');
+  });
+
+  test('properties other apps wrote survive an edit here', () async {
+    final personal = server.addCalendar('personal', 'Persönlich');
+    server.putResource(
+      personal,
+      't1.ics',
+      _todo(
+        't1',
+        'Zahnarzt',
+        extra:
+            'CATEGORIES:Gesundheit\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\n'
+            'TRIGGER:-PT1H\r\nEND:VALARM\r\n',
+      ),
+    );
+    await sync();
+
+    store.renameTask('t1', 'Zahnarzt anrufen');
+    await sync();
+
+    final ics = server.allResources['${personal}t1.ics']!;
+    final todo = mainTodo(IcsComponent.parse(ics))!;
+    expect(todo.property('SUMMARY')!.text, 'Zahnarzt anrufen');
+    expect(todo.property('CATEGORIES')!.value, 'Gesundheit');
+    expect(todo.component('VALARM'), isNotNull);
+  });
+
+  test('a conflicting upload is merged and sent again', () async {
+    final list = store.addList(name: 'Privat');
+    final task = store.addTask(listId: list.id, title: 'Steuer');
+    await sync();
+
+    store.renameTask(task.id, 'Steuer 2026');
+    server.conflictsBeforePut = 1;
+    await sync();
+
+    expect(serverTask(task.id)!.title, 'Steuer 2026');
+    expect(persistence.taskDirty(task.id), 0);
+  });
+
+  test('deletions go both ways', () async {
+    final list = store.addList(name: 'Privat');
+    final here = store.addTask(listId: list.id, title: 'Hier löschen');
+    final there = store.addTask(listId: list.id, title: 'Dort löschen');
+    await sync();
+
+    store.deleteTask(here.id);
+    server.deleteResource(hrefOf(there.id));
+    final report = await sync();
+
+    expect(report.deleted, 1);
+    expect(serverTask(here.id), isNull);
+    expect(store.taskById(there.id), isNull);
+    final rows = await db.select(db.taskRecords).get();
+    expect(rows, isEmpty);
+  });
+
+  test('a task deleted elsewhere while edited here comes back', () async {
+    final list = store.addList(name: 'Privat');
+    final task = store.addTask(listId: list.id, title: 'Wichtig');
+    await sync();
+
+    server.deleteResource(hrefOf(task.id));
+    store.renameTask(task.id, 'Sehr wichtig');
+    await sync();
+
+    expect(store.taskById(task.id)!.title, 'Sehr wichtig');
+    expect(serverTask(task.id)!.title, 'Sehr wichtig');
+  });
+
+  test('moving a task to another list moves it to that calendar', () async {
+    final home = store.addList(name: 'Privat');
+    final work = store.addList(name: 'Arbeit');
+    final task = store.addTask(listId: home.id, title: 'Bericht');
+    await sync();
+    final before = hrefOf(task.id);
+
+    store.moveTask(task.id, listId: work.id);
+    await sync();
+
+    final after = hrefOf(task.id);
+    expect(after, isNot(before));
+    expect(server.allResources.containsKey(before), isFalse);
+    final workCalendar = server.calendars.entries
+        .firstWhere((e) => e.value.name == 'Arbeit')
+        .key;
+    expect(after, startsWith(workCalendar));
+  });
+
+  test('a list made here joins a calendar of the same name', () async {
+    final shopping = server.addCalendar('einkaufen', 'Einkaufen');
+    server.putResource(shopping, 'm.ics', _todo('m', 'Milch'));
+    final list = store.addList(name: 'einkaufen', color: ListColor.green);
+    store.addTask(listId: list.id, title: 'Brot');
+
+    await sync();
+
+    expect(server.calendars, hasLength(1));
+    expect(server.calendars[shopping]!.resources, hasLength(2));
+    expect(store.lists.single.name, 'Einkaufen');
+    expect(
+      store.tasksOf(list.id).map((t) => t.title),
+      unorderedEquals(['Milch', 'Brot']),
+    );
+  });
+
+  test('list renames and deletions reach the server, and back', () async {
+    final keep = store.addList(name: 'Privat');
+    final drop = store.addList(name: 'Alt');
+    final other = server.addCalendar('other', 'Woanders');
+    await sync();
+    expect(store.lists, hasLength(3));
+
+    store.renameList(keep.id, 'Zuhause');
+    store.deleteList(drop.id);
+    server.calendars.remove(other);
+    await sync();
+
+    expect(server.calendars.values.map((c) => c.name), ['Zuhause']);
+    expect(store.lists.map((l) => l.name), ['Zuhause']);
+    final rows = await db.select(db.listRecords).get();
+    expect(rows.map((r) => r.name), ['Zuhause']);
+  });
+
+  test('another account gets everything as new', () async {
+    final list = store.addList(name: 'Privat');
+    store.addTask(listId: list.id, title: 'Steuer');
+    await sync();
+
+    final second = await FakeCalDav.start();
+    addTearDown(second.close);
+    await sync(account: second.account);
+
+    expect(second.calendars.values.single.name, 'Privat');
+    expect(second.allResources, hasLength(1));
+  });
+
+  test('wrong credentials stop the sync', () async {
+    final account = server.account;
+    await expectLater(
+      sync(
+        account: NextcloudAccount(
+          server: account.server,
+          user: account.user,
+          password: 'wrong',
+        ),
+      ),
+      throwsA(
+        isA<DavException>().having(
+          (e) => e.failure,
+          'failure',
+          SyncFailure.unauthorized,
+        ),
+      ),
+    );
+  });
+
+  test('a closed server counts as offline', () async {
+    final account = server.account;
+    await server.close();
+    await expectLater(
+      sync(account: account),
+      throwsA(
+        isA<DavException>().having(
+          (e) => e.failure,
+          'failure',
+          SyncFailure.offline,
+        ),
+      ),
+    );
+  });
+
+  test('sync state survives a restart', () async {
+    final list = store.addList(name: 'Privat');
+    final task = store.addTask(listId: list.id, title: 'Steuer');
+    await sync();
+    await persistence.flush();
+
+    persistence = await TaskPersistence.open(db);
+    store = persistence.createStore();
+    expect(persistence.taskDirty(task.id), 0);
+    server.requests.clear();
+    await sync();
+    expect(server.requests.where((r) => r.startsWith('PUT')), isEmpty);
+    expect(server.calendars, hasLength(1));
+  });
+
+  test('an edit made while an upload was under way is uploaded next time', () {
+    final list = store.addList(name: 'Privat');
+    final sent = store.addTask(listId: list.id, title: 'Alt');
+    store.renameTask(sent.id, 'Neu');
+    persistence.markTaskUploaded(sent, href: '/x.ics', etag: '"1"', ics: '');
+    expect(persistence.taskDirty(sent.id), isNot(0));
+  });
+}

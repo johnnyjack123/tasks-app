@@ -1,0 +1,478 @@
+// ignore: unused_import
+import 'package:intl/intl.dart' as intl;
+import 'app_localizations.dart';
+
+// ignore_for_file: type=lint
+
+/// The translations for German (`de`).
+class AppLocalizationsDe extends AppLocalizations {
+  AppLocalizationsDe([String locale = 'de']) : super(locale);
+
+  @override
+  String get smartToday => 'Heute';
+
+  @override
+  String get smartScheduled => 'Geplant';
+
+  @override
+  String get smartAll => 'Alle';
+
+  @override
+  String get smartFlagged => 'Markiert';
+
+  @override
+  String get myLists => 'Meine Listen';
+
+  @override
+  String get addList => 'Liste hinzufügen';
+
+  @override
+  String get newListName => 'Neue Liste';
+
+  @override
+  String get searchPlaceholder => 'Suchen';
+
+  @override
+  String get searchResults => 'Ergebnisse';
+
+  @override
+  String noSearchResults(String query) {
+    return 'Keine Treffer für „$query“';
+  }
+
+  @override
+  String get newTaskPlaceholder => 'Neue Aufgabe';
+
+  @override
+  String get completedSection => 'Erledigt';
+
+  @override
+  String completedCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count erledigte Aufgaben',
+      one: '1 erledigte Aufgabe',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get emptyTitle => 'Keine Aufgaben';
+
+  @override
+  String get emptyMessage => 'Alles erledigt. Genieß die freie Zeit.';
+
+  @override
+  String get overdue => 'Überfällig';
+
+  @override
+  String get today => 'Heute';
+
+  @override
+  String get tomorrow => 'Morgen';
+
+  @override
+  String get yesterday => 'Gestern';
+
+  @override
+  String subtaskCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Unteraufgaben',
+      one: '1 Unteraufgabe',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String markCompleted(String title) {
+    return '„$title“ als erledigt markieren';
+  }
+
+  @override
+  String markOpen(String title) {
+    return '„$title“ als offen markieren';
+  }
+
+  @override
+  String get flagTask => 'Markieren';
+
+  @override
+  String get unflagTask => 'Markierung entfernen';
+
+  @override
+  String get back => 'Zurück';
+
+  @override
+  String get designGallery => 'Design-Galerie';
+
+  @override
+  String get taskDetails => 'Details';
+
+  @override
+  String get openDetails => 'Details anzeigen';
+
+  @override
+  String get closeDetails => 'Details schließen';
+
+  @override
+  String get titlePlaceholder => 'Titel';
+
+  @override
+  String get notesPlaceholder => 'Notizen';
+
+  @override
+  String get dueDate => 'Datum';
+
+  @override
+  String get noDate => 'Kein Datum';
+
+  @override
+  String get nextWeek => 'Nächste Woche';
+
+  @override
+  String get list => 'Liste';
+
+  @override
+  String get subtasks => 'Unteraufgaben';
+
+  @override
+  String get newSubtaskPlaceholder => 'Neue Unteraufgabe';
+
+  @override
+  String get deleteTask => 'Aufgabe löschen';
+
+  @override
+  String taskDeleted(String title) {
+    return '„$title“ gelöscht';
+  }
+
+  @override
+  String get undo => 'Rückgängig';
+
+  @override
+  String get moveTo => 'Verschieben nach';
+
+  @override
+  String get indent => 'Zur Unteraufgabe machen';
+
+  @override
+  String get outdent => 'Aus Unteraufgabe lösen';
+
+  @override
+  String expandSubtasks(String title) {
+    return 'Unteraufgaben von „$title“ einblenden';
+  }
+
+  @override
+  String collapseSubtasks(String title) {
+    return 'Unteraufgaben von „$title“ ausblenden';
+  }
+
+  @override
+  String get previousMonth => 'Vorheriger Monat';
+
+  @override
+  String get nextMonth => 'Nächster Monat';
+
+  @override
+  String get listInfo => 'Listeninfo …';
+
+  @override
+  String get listName => 'Name';
+
+  @override
+  String get listColor => 'Farbe';
+
+  @override
+  String get listIcon => 'Symbol';
+
+  @override
+  String get deleteList => 'Liste löschen';
+
+  @override
+  String listDeleted(String name) {
+    return 'Liste „$name“ gelöscht';
+  }
+
+  @override
+  String get done => 'Fertig';
+
+  @override
+  String get markCompletedShort => 'Als erledigt markieren';
+
+  @override
+  String get markOpenShort => 'Als offen markieren';
+
+  @override
+  String get dueToday => 'Heute fällig';
+
+  @override
+  String get removeDate => 'Datum entfernen';
+
+  @override
+  String get editTitle => 'Titel bearbeiten';
+
+  @override
+  String get newTask => 'Neue Aufgabe';
+
+  @override
+  String colorName(String color) {
+    String _temp0 = intl.Intl.selectLogic(color, {
+      'red': 'Rot',
+      'orange': 'Orange',
+      'yellow': 'Gelb',
+      'green': 'Grün',
+      'mint': 'Mint',
+      'teal': 'Petrol',
+      'cyan': 'Cyan',
+      'blue': 'Blau',
+      'indigo': 'Indigo',
+      'purple': 'Lila',
+      'pink': 'Pink',
+      'brown': 'Braun',
+      'other': 'Graphit',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String iconName(String icon) {
+    String _temp0 = intl.Intl.selectLogic(icon, {
+      'house': 'Zuhause',
+      'briefcase': 'Arbeit',
+      'cart': 'Einkauf',
+      'airplane': 'Reise',
+      'lightbulb': 'Idee',
+      'book': 'Buch',
+      'gift': 'Geschenk',
+      'heart': 'Herz',
+      'star': 'Stern',
+      'other': 'Liste',
+    });
+    return '$_temp0';
+  }
+
+  @override
+  String movedToList(String name) {
+    return 'Nach „$name“ verschoben';
+  }
+
+  @override
+  String get keyCtrl => 'Strg';
+
+  @override
+  String get keyShift => 'Umschalt';
+
+  @override
+  String get keyDelete => 'Entf';
+
+  @override
+  String get moveUp => 'Nach oben';
+
+  @override
+  String get moveDown => 'Nach unten';
+
+  @override
+  String get listInfoTitle => 'Listeninfo';
+
+  @override
+  String get defaultListName => 'Persönlich';
+
+  @override
+  String get settings => 'Einstellungen';
+
+  @override
+  String get appearance => 'Erscheinungsbild';
+
+  @override
+  String get appearanceSystem => 'System';
+
+  @override
+  String get appearanceLight => 'Hell';
+
+  @override
+  String get appearanceDark => 'Dunkel';
+
+  @override
+  String get density => 'Dichte';
+
+  @override
+  String get densityComfortable => 'Komfortabel';
+
+  @override
+  String get densityCompact => 'Kompakt';
+
+  @override
+  String get separation => 'Abgrenzung';
+
+  @override
+  String get separationShadow => 'Schatten';
+
+  @override
+  String get separationHairline => 'Linien';
+
+  @override
+  String get corners => 'Ecken';
+
+  @override
+  String get cornersRounded => 'Rund';
+
+  @override
+  String get cornersSubtle => 'Dezent';
+
+  @override
+  String get liquidGlass => 'Liquid Glass';
+
+  @override
+  String get liquidGlassHint => 'Menüs, Panels und Leisten aus Glas';
+
+  @override
+  String get mica => 'Mica';
+
+  @override
+  String get micaHint => 'Windows-Hintergrund hinter der Seitenleiste';
+
+  @override
+  String get minimizeWindow => 'Minimieren';
+
+  @override
+  String get maximizeWindow => 'Maximieren';
+
+  @override
+  String get restoreWindow => 'Verkleinern';
+
+  @override
+  String get closeWindow => 'Schließen';
+
+  @override
+  String get language => 'Sprache';
+
+  @override
+  String get languageName => 'Deutsch';
+
+  @override
+  String get languageSystem => 'System';
+
+  @override
+  String get cancel => 'Abbrechen';
+
+  @override
+  String get syncSection => 'Nextcloud';
+
+  @override
+  String get accountNotConnected => 'Nicht verbunden';
+
+  @override
+  String accountSummary(String user, String host) {
+    return '$user auf $host';
+  }
+
+  @override
+  String get accountConnect => 'Verbinden …';
+
+  @override
+  String get accountEdit => 'Ändern …';
+
+  @override
+  String get accountSignOut => 'Abmelden';
+
+  @override
+  String get accountTitle => 'Mit Nextcloud verbinden';
+
+  @override
+  String get accountPrivacy =>
+      'Die Anmeldedaten bleiben auf diesem Gerät, das Passwort wird verschlüsselt gespeichert.';
+
+  @override
+  String get accountServer => 'Server-Adresse';
+
+  @override
+  String get accountServerPlaceholder => 'cloud.example.com';
+
+  @override
+  String get accountUser => 'Benutzername';
+
+  @override
+  String get accountPassword => 'App-Passwort';
+
+  @override
+  String get accountPasswordKept => 'Gespeichert';
+
+  @override
+  String get accountPasswordHint =>
+      'Erstellen kannst du es in Nextcloud unter Persönliche Einstellungen → Sicherheit → Geräte & Sitzungen.';
+
+  @override
+  String get accountChecking => 'Verbindung wird geprüft …';
+
+  @override
+  String get accountSave => 'Verbinden';
+
+  @override
+  String get accountSaveAnyway => 'Trotzdem speichern';
+
+  @override
+  String get accountErrorAddress => 'Gib die Adresse deiner Nextcloud ein.';
+
+  @override
+  String get accountErrorFields =>
+      'Gib deinen Benutzernamen und ein App-Passwort ein.';
+
+  @override
+  String get accountErrorUnauthorized =>
+      'Benutzername oder App-Passwort stimmt nicht.';
+
+  @override
+  String get accountErrorNotNextcloud =>
+      'Unter dieser Adresse antwortet keine Nextcloud.';
+
+  @override
+  String get accountErrorCertificate =>
+      'Das Zertifikat des Servers ist nicht vertrauenswürdig.';
+
+  @override
+  String get accountErrorUnreachable =>
+      'Der Server ist gerade nicht erreichbar. Du kannst trotzdem speichern.';
+
+  @override
+  String get accountInsecure =>
+      'Diese Adresse ist unverschlüsselt (http), das Passwort ginge im Klartext übers Netz.';
+
+  @override
+  String get accountConnected => 'Mit Nextcloud verbunden';
+
+  @override
+  String get syncNow => 'Jetzt synchronisieren';
+
+  @override
+  String get syncStatusSyncing => 'Wird synchronisiert …';
+
+  @override
+  String syncStatusSynced(DateTime time) {
+    final intl.DateFormat timeDateFormat = intl.DateFormat.Hm(localeName);
+    final String timeString = timeDateFormat.format(time);
+
+    return 'Synchronisiert um $timeString';
+  }
+
+  @override
+  String get syncStatusNever => 'Noch nicht synchronisiert';
+
+  @override
+  String get syncStatusOffline => 'Offline – Änderungen gehen später raus';
+
+  @override
+  String get syncErrorUnauthorized =>
+      'Nextcloud hat die Anmeldung abgelehnt. Prüfe das App-Passwort.';
+
+  @override
+  String get syncErrorCertificate =>
+      'Dem Zertifikat des Servers wird nicht vertraut.';
+
+  @override
+  String get syncErrorServer =>
+      'Synchronisierung fehlgeschlagen, wird erneut versucht.';
+}

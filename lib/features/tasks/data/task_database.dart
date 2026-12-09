@@ -1,0 +1,158 @@
+import 'package:drift/drift.dart';
+import 'package:drift_flutter/drift_flutter.dart';
+import 'package:path_provider/path_provider.dart';
+
+part 'task_database.g.dart';
+
+/// Fields whose local edits have not reached the server yet, as bits of the
+/// `dirty_fields` columns.
+///
+/// Tracking edits per field lets the sync merge a conflicting server version
+/// field by field instead of letting one side win wholesale.
+enum SyncField {
+  title,
+  notes,
+  dueDate,
+  priority,
+  completed,
+  parent,
+  sortOrder,
+  list,
+  name,
+  color,
+  icon;
+
+  int get bit => 1 << index;
+
+  static int maskOf(Iterable<SyncField> fields) =>
+      fields.fold(0, (mask, field) => mask | field.bit);
+
+  static Set<SyncField> fromMask(int mask) => {
+    for (final field in values)
+      if (mask & field.bit != 0) field,
+  };
+}
+
+/// Task lists; one per CalDAV calendar collection once synced.
+@DataClassName('ListRecord')
+class ListRecords extends Table {
+  @override
+  String get tableName => 'lists';
+
+  TextColumn get id => text()();
+  TextColumn get name => text()();
+
+  /// [ListColor] name.
+  TextColumn get color => text()();
+
+  /// [ListIcon] name.
+  TextColumn get icon => text()();
+  IntColumn get sortOrder => integer()();
+
+  /// Collection URL on the server; null for lists that were never synced.
+  TextColumn get remoteHref => text().nullable()();
+
+  /// RFC 6578 sync token of the last successful pull.
+  TextColumn get syncToken => text().nullable()();
+
+  /// Bitmask of [SyncField]s edited since the last sync.
+  IntColumn get dirtyFields => integer().withDefault(const Constant(0))();
+
+  /// Tombstone: deleted locally, delete on the server at the next sync.
+  BoolColumn get deleted => boolean().withDefault(const Constant(false))();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
+/// Tasks; one VTODO resource each once synced.
+@DataClassName('TaskRecord')
+class TaskRecords extends Table {
+  @override
+  String get tableName => 'tasks';
+
+  /// iCalendar UID.
+  TextColumn get id => text()();
+  TextColumn get listId => text()();
+  TextColumn get parentId => text().nullable()();
+  TextColumn get title => text()();
+  TextColumn get notes => text().withDefault(const Constant(''))();
+
+  /// Date only, `YYYY-MM-DD`; maps to `DUE;VALUE=DATE`.
+  TextColumn get dueDate => text().nullable()();
+
+  /// iCalendar PRIORITY, 0 (undefined) to 9.
+  IntColumn get priority => integer().withDefault(const Constant(0))();
+
+  /// Milliseconds since the epoch, UTC.
+  IntColumn get completedAt => integer().nullable()();
+  IntColumn get sortOrder => integer()();
+
+  /// Milliseconds since the epoch, UTC; for CREATED and LAST-MODIFIED.
+  IntColumn get createdAt => integer()();
+  IntColumn get modifiedAt => integer()();
+
+  /// Resource URL on the server; null until the task was first uploaded.
+  TextColumn get href => text().nullable()();
+  TextColumn get etag => text().nullable()();
+
+  /// The iCalendar text last agreed with the server: the common ancestor
+  /// for three-way merges, and the source of properties this app does not
+  /// edit (alarms, categories, …) so they survive a round trip.
+  TextColumn get baseIcs => text().nullable()();
+
+  /// Bitmask of [SyncField]s edited since the last sync.
+  IntColumn get dirtyFields => integer().withDefault(const Constant(0))();
+
+  /// Tombstone: deleted locally, delete on the server at the next sync.
+  BoolColumn get deleted => boolean().withDefault(const Constant(false))();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
+/// App preferences as key/value pairs; see `AppSettingsStore`.
+@DataClassName('SettingRecord')
+class SettingRecords extends Table {
+  @override
+  String get tableName => 'settings';
+
+  TextColumn get key => text()();
+  TextColumn get value => text()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {key};
+}
+
+@DriftDatabase(tables: [ListRecords, TaskRecords, SettingRecords])
+class TaskDatabase extends _$TaskDatabase {
+  TaskDatabase(super.executor);
+
+  /// Opens the database file in the app's support directory
+  /// (`%APPDATA%` on Windows), not in the user's Documents.
+  factory TaskDatabase.open() => TaskDatabase(
+    driftDatabase(
+      name: 'tasks',
+      native: const DriftNativeOptions(
+        databaseDirectory: getApplicationSupportDirectory,
+      ),
+    ),
+  );
+
+  @override
+  int get schemaVersion => 2;
+
+  @override
+  MigrationStrategy get migration => MigrationStrategy(
+    onCreate: (m) => m.createAll(),
+    onUpgrade: (m, from, to) async {
+      // v2 adds the settings table.
+      if (from < 2) await m.createTable(settingRecords);
+    },
+    beforeOpen: (details) async {
+      // Write-ahead logging keeps the frequent small writes (every
+      // keystroke in the notes) cheap and readers unblocked.
+      await customStatement('PRAGMA journal_mode = WAL');
+    },
+  );
+}

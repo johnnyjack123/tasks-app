@@ -1,0 +1,908 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:intl/intl.dart' as intl;
+
+import 'app_localizations_de.dart';
+import 'app_localizations_en.dart';
+
+// ignore_for_file: type=lint
+
+/// Callers can lookup localized strings with an instance of AppLocalizations
+/// returned by `AppLocalizations.of(context)`.
+///
+/// Applications need to include `AppLocalizations.delegate()` in their app's
+/// `localizationDelegates` list, and the locales they support in the app's
+/// `supportedLocales` list. For example:
+///
+/// ```dart
+/// import 'l10n/app_localizations.dart';
+///
+/// return MaterialApp(
+///   localizationsDelegates: AppLocalizations.localizationsDelegates,
+///   supportedLocales: AppLocalizations.supportedLocales,
+///   home: MyApplicationHome(),
+/// );
+/// ```
+///
+/// ## Update pubspec.yaml
+///
+/// Please make sure to update your pubspec.yaml to include the following
+/// packages:
+///
+/// ```yaml
+/// dependencies:
+///   # Internationalization support.
+///   flutter_localizations:
+///     sdk: flutter
+///   intl: any # Use the pinned version from flutter_localizations
+///
+///   # Rest of dependencies
+/// ```
+///
+/// ## iOS Applications
+///
+/// iOS applications define key application metadata, including supported
+/// locales, in an Info.plist file that is built into the application bundle.
+/// To configure the locales supported by your app, you’ll need to edit this
+/// file.
+///
+/// First, open your project’s ios/Runner.xcworkspace Xcode workspace file.
+/// Then, in the Project Navigator, open the Info.plist file under the Runner
+/// project’s Runner folder.
+///
+/// Next, select the Information Property List item, select Add Item from the
+/// Editor menu, then select Localizations from the pop-up menu.
+///
+/// Select and expand the newly-created Localizations item then, for each
+/// locale your application supports, add a new item and select the locale
+/// you wish to add from the pop-up menu in the Value field. This list should
+/// be consistent with the languages listed in the AppLocalizations.supportedLocales
+/// property.
+abstract class AppLocalizations {
+  AppLocalizations(String locale)
+    : localeName = intl.Intl.canonicalizedLocale(locale.toString());
+
+  final String localeName;
+
+  static AppLocalizations of(BuildContext context) {
+    return Localizations.of<AppLocalizations>(context, AppLocalizations)!;
+  }
+
+  static const LocalizationsDelegate<AppLocalizations> delegate =
+      _AppLocalizationsDelegate();
+
+  /// A list of this localizations delegate along with the default localizations
+  /// delegates.
+  ///
+  /// Returns a list of localizations delegates containing this delegate along with
+  /// GlobalMaterialLocalizations.delegate, GlobalCupertinoLocalizations.delegate,
+  /// and GlobalWidgetsLocalizations.delegate.
+  ///
+  /// Additional delegates can be added by appending to this list in
+  /// MaterialApp. This list does not have to be used at all if a custom list
+  /// of delegates is preferred or required.
+  static const List<LocalizationsDelegate<dynamic>> localizationsDelegates =
+      <LocalizationsDelegate<dynamic>>[
+        delegate,
+        GlobalMaterialLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+      ];
+
+  /// A list of this localizations delegate's supported locales.
+  static const List<Locale> supportedLocales = <Locale>[
+    Locale('de'),
+    Locale('en'),
+  ];
+
+  /// No description provided for @smartToday.
+  ///
+  /// In en, this message translates to:
+  /// **'Today'**
+  String get smartToday;
+
+  /// No description provided for @smartScheduled.
+  ///
+  /// In en, this message translates to:
+  /// **'Scheduled'**
+  String get smartScheduled;
+
+  /// No description provided for @smartAll.
+  ///
+  /// In en, this message translates to:
+  /// **'All'**
+  String get smartAll;
+
+  /// No description provided for @smartFlagged.
+  ///
+  /// In en, this message translates to:
+  /// **'Flagged'**
+  String get smartFlagged;
+
+  /// No description provided for @myLists.
+  ///
+  /// In en, this message translates to:
+  /// **'My Lists'**
+  String get myLists;
+
+  /// No description provided for @addList.
+  ///
+  /// In en, this message translates to:
+  /// **'Add List'**
+  String get addList;
+
+  /// No description provided for @newListName.
+  ///
+  /// In en, this message translates to:
+  /// **'New List'**
+  String get newListName;
+
+  /// No description provided for @searchPlaceholder.
+  ///
+  /// In en, this message translates to:
+  /// **'Search'**
+  String get searchPlaceholder;
+
+  /// No description provided for @searchResults.
+  ///
+  /// In en, this message translates to:
+  /// **'Results'**
+  String get searchResults;
+
+  /// No description provided for @noSearchResults.
+  ///
+  /// In en, this message translates to:
+  /// **'No results for “{query}”'**
+  String noSearchResults(String query);
+
+  /// No description provided for @newTaskPlaceholder.
+  ///
+  /// In en, this message translates to:
+  /// **'New Task'**
+  String get newTaskPlaceholder;
+
+  /// Header of the foldable section with completed tasks at the end of a list.
+  ///
+  /// In en, this message translates to:
+  /// **'Completed'**
+  String get completedSection;
+
+  /// Spoken label of the completed section header.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 completed task} other{{count} completed tasks}}'**
+  String completedCount(int count);
+
+  /// No description provided for @emptyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No Tasks'**
+  String get emptyTitle;
+
+  /// No description provided for @emptyMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Everything is done. Enjoy the free time.'**
+  String get emptyMessage;
+
+  /// No description provided for @overdue.
+  ///
+  /// In en, this message translates to:
+  /// **'Overdue'**
+  String get overdue;
+
+  /// No description provided for @today.
+  ///
+  /// In en, this message translates to:
+  /// **'Today'**
+  String get today;
+
+  /// No description provided for @tomorrow.
+  ///
+  /// In en, this message translates to:
+  /// **'Tomorrow'**
+  String get tomorrow;
+
+  /// No description provided for @yesterday.
+  ///
+  /// In en, this message translates to:
+  /// **'Yesterday'**
+  String get yesterday;
+
+  /// No description provided for @subtaskCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 subtask} other{{count} subtasks}}'**
+  String subtaskCount(int count);
+
+  /// No description provided for @markCompleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Mark “{title}” as completed'**
+  String markCompleted(String title);
+
+  /// No description provided for @markOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Mark “{title}” as open'**
+  String markOpen(String title);
+
+  /// No description provided for @flagTask.
+  ///
+  /// In en, this message translates to:
+  /// **'Flag'**
+  String get flagTask;
+
+  /// No description provided for @unflagTask.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove Flag'**
+  String get unflagTask;
+
+  /// No description provided for @back.
+  ///
+  /// In en, this message translates to:
+  /// **'Back'**
+  String get back;
+
+  /// No description provided for @designGallery.
+  ///
+  /// In en, this message translates to:
+  /// **'Design Gallery'**
+  String get designGallery;
+
+  /// No description provided for @taskDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'Details'**
+  String get taskDetails;
+
+  /// No description provided for @openDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'Show Details'**
+  String get openDetails;
+
+  /// No description provided for @closeDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'Close Details'**
+  String get closeDetails;
+
+  /// No description provided for @titlePlaceholder.
+  ///
+  /// In en, this message translates to:
+  /// **'Title'**
+  String get titlePlaceholder;
+
+  /// No description provided for @notesPlaceholder.
+  ///
+  /// In en, this message translates to:
+  /// **'Notes'**
+  String get notesPlaceholder;
+
+  /// No description provided for @dueDate.
+  ///
+  /// In en, this message translates to:
+  /// **'Date'**
+  String get dueDate;
+
+  /// No description provided for @noDate.
+  ///
+  /// In en, this message translates to:
+  /// **'No Date'**
+  String get noDate;
+
+  /// No description provided for @nextWeek.
+  ///
+  /// In en, this message translates to:
+  /// **'Next Week'**
+  String get nextWeek;
+
+  /// No description provided for @list.
+  ///
+  /// In en, this message translates to:
+  /// **'List'**
+  String get list;
+
+  /// No description provided for @subtasks.
+  ///
+  /// In en, this message translates to:
+  /// **'Subtasks'**
+  String get subtasks;
+
+  /// No description provided for @newSubtaskPlaceholder.
+  ///
+  /// In en, this message translates to:
+  /// **'New Subtask'**
+  String get newSubtaskPlaceholder;
+
+  /// No description provided for @deleteTask.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete Task'**
+  String get deleteTask;
+
+  /// No description provided for @taskDeleted.
+  ///
+  /// In en, this message translates to:
+  /// **'“{title}” deleted'**
+  String taskDeleted(String title);
+
+  /// No description provided for @undo.
+  ///
+  /// In en, this message translates to:
+  /// **'Undo'**
+  String get undo;
+
+  /// No description provided for @moveTo.
+  ///
+  /// In en, this message translates to:
+  /// **'Move to'**
+  String get moveTo;
+
+  /// No description provided for @indent.
+  ///
+  /// In en, this message translates to:
+  /// **'Make Subtask'**
+  String get indent;
+
+  /// No description provided for @outdent.
+  ///
+  /// In en, this message translates to:
+  /// **'Move Out of Parent'**
+  String get outdent;
+
+  /// No description provided for @expandSubtasks.
+  ///
+  /// In en, this message translates to:
+  /// **'Show Subtasks of “{title}”'**
+  String expandSubtasks(String title);
+
+  /// No description provided for @collapseSubtasks.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide Subtasks of “{title}”'**
+  String collapseSubtasks(String title);
+
+  /// No description provided for @previousMonth.
+  ///
+  /// In en, this message translates to:
+  /// **'Previous Month'**
+  String get previousMonth;
+
+  /// No description provided for @nextMonth.
+  ///
+  /// In en, this message translates to:
+  /// **'Next Month'**
+  String get nextMonth;
+
+  /// No description provided for @listInfo.
+  ///
+  /// In en, this message translates to:
+  /// **'List Info…'**
+  String get listInfo;
+
+  /// No description provided for @listName.
+  ///
+  /// In en, this message translates to:
+  /// **'Name'**
+  String get listName;
+
+  /// No description provided for @listColor.
+  ///
+  /// In en, this message translates to:
+  /// **'Color'**
+  String get listColor;
+
+  /// No description provided for @listIcon.
+  ///
+  /// In en, this message translates to:
+  /// **'Icon'**
+  String get listIcon;
+
+  /// No description provided for @deleteList.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete List'**
+  String get deleteList;
+
+  /// No description provided for @listDeleted.
+  ///
+  /// In en, this message translates to:
+  /// **'List “{name}” deleted'**
+  String listDeleted(String name);
+
+  /// No description provided for @done.
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get done;
+
+  /// No description provided for @markCompletedShort.
+  ///
+  /// In en, this message translates to:
+  /// **'Mark as Completed'**
+  String get markCompletedShort;
+
+  /// No description provided for @markOpenShort.
+  ///
+  /// In en, this message translates to:
+  /// **'Mark as Open'**
+  String get markOpenShort;
+
+  /// No description provided for @dueToday.
+  ///
+  /// In en, this message translates to:
+  /// **'Due Today'**
+  String get dueToday;
+
+  /// No description provided for @removeDate.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove Date'**
+  String get removeDate;
+
+  /// No description provided for @editTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit Title'**
+  String get editTitle;
+
+  /// No description provided for @newTask.
+  ///
+  /// In en, this message translates to:
+  /// **'New Task'**
+  String get newTask;
+
+  /// No description provided for @colorName.
+  ///
+  /// In en, this message translates to:
+  /// **'{color, select, red{Red} orange{Orange} yellow{Yellow} green{Green} mint{Mint} teal{Teal} cyan{Cyan} blue{Blue} indigo{Indigo} purple{Purple} pink{Pink} brown{Brown} other{Graphite}}'**
+  String colorName(String color);
+
+  /// No description provided for @iconName.
+  ///
+  /// In en, this message translates to:
+  /// **'{icon, select, house{Home} briefcase{Work} cart{Shopping} airplane{Travel} lightbulb{Idea} book{Book} gift{Gift} heart{Heart} star{Star} other{List}}'**
+  String iconName(String icon);
+
+  /// No description provided for @movedToList.
+  ///
+  /// In en, this message translates to:
+  /// **'Moved to “{name}”'**
+  String movedToList(String name);
+
+  /// No description provided for @keyCtrl.
+  ///
+  /// In en, this message translates to:
+  /// **'Ctrl'**
+  String get keyCtrl;
+
+  /// No description provided for @keyShift.
+  ///
+  /// In en, this message translates to:
+  /// **'Shift'**
+  String get keyShift;
+
+  /// No description provided for @keyDelete.
+  ///
+  /// In en, this message translates to:
+  /// **'Del'**
+  String get keyDelete;
+
+  /// No description provided for @moveUp.
+  ///
+  /// In en, this message translates to:
+  /// **'Move Up'**
+  String get moveUp;
+
+  /// No description provided for @moveDown.
+  ///
+  /// In en, this message translates to:
+  /// **'Move Down'**
+  String get moveDown;
+
+  /// No description provided for @listInfoTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'List Info'**
+  String get listInfoTitle;
+
+  /// No description provided for @defaultListName.
+  ///
+  /// In en, this message translates to:
+  /// **'Personal'**
+  String get defaultListName;
+
+  /// No description provided for @settings.
+  ///
+  /// In en, this message translates to:
+  /// **'Settings'**
+  String get settings;
+
+  /// No description provided for @appearance.
+  ///
+  /// In en, this message translates to:
+  /// **'Appearance'**
+  String get appearance;
+
+  /// No description provided for @appearanceSystem.
+  ///
+  /// In en, this message translates to:
+  /// **'System'**
+  String get appearanceSystem;
+
+  /// No description provided for @appearanceLight.
+  ///
+  /// In en, this message translates to:
+  /// **'Light'**
+  String get appearanceLight;
+
+  /// No description provided for @appearanceDark.
+  ///
+  /// In en, this message translates to:
+  /// **'Dark'**
+  String get appearanceDark;
+
+  /// No description provided for @density.
+  ///
+  /// In en, this message translates to:
+  /// **'Density'**
+  String get density;
+
+  /// No description provided for @densityComfortable.
+  ///
+  /// In en, this message translates to:
+  /// **'Comfortable'**
+  String get densityComfortable;
+
+  /// No description provided for @densityCompact.
+  ///
+  /// In en, this message translates to:
+  /// **'Compact'**
+  String get densityCompact;
+
+  /// No description provided for @separation.
+  ///
+  /// In en, this message translates to:
+  /// **'Separation'**
+  String get separation;
+
+  /// No description provided for @separationShadow.
+  ///
+  /// In en, this message translates to:
+  /// **'Shadows'**
+  String get separationShadow;
+
+  /// No description provided for @separationHairline.
+  ///
+  /// In en, this message translates to:
+  /// **'Lines'**
+  String get separationHairline;
+
+  /// No description provided for @corners.
+  ///
+  /// In en, this message translates to:
+  /// **'Corners'**
+  String get corners;
+
+  /// No description provided for @cornersRounded.
+  ///
+  /// In en, this message translates to:
+  /// **'Rounded'**
+  String get cornersRounded;
+
+  /// No description provided for @cornersSubtle.
+  ///
+  /// In en, this message translates to:
+  /// **'Subtle'**
+  String get cornersSubtle;
+
+  /// No description provided for @liquidGlass.
+  ///
+  /// In en, this message translates to:
+  /// **'Liquid Glass'**
+  String get liquidGlass;
+
+  /// No description provided for @liquidGlassHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Menus, panels and bars made of glass'**
+  String get liquidGlassHint;
+
+  /// No description provided for @mica.
+  ///
+  /// In en, this message translates to:
+  /// **'Mica'**
+  String get mica;
+
+  /// No description provided for @micaHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Windows backdrop behind the sidebar'**
+  String get micaHint;
+
+  /// No description provided for @minimizeWindow.
+  ///
+  /// In en, this message translates to:
+  /// **'Minimize'**
+  String get minimizeWindow;
+
+  /// No description provided for @maximizeWindow.
+  ///
+  /// In en, this message translates to:
+  /// **'Maximize'**
+  String get maximizeWindow;
+
+  /// No description provided for @restoreWindow.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore Down'**
+  String get restoreWindow;
+
+  /// No description provided for @closeWindow.
+  ///
+  /// In en, this message translates to:
+  /// **'Close'**
+  String get closeWindow;
+
+  /// No description provided for @language.
+  ///
+  /// In en, this message translates to:
+  /// **'Language'**
+  String get language;
+
+  /// The name of this language, written in it. The language setting lists every translation by this name.
+  ///
+  /// In en, this message translates to:
+  /// **'English'**
+  String get languageName;
+
+  /// No description provided for @languageSystem.
+  ///
+  /// In en, this message translates to:
+  /// **'System'**
+  String get languageSystem;
+
+  /// No description provided for @cancel.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get cancel;
+
+  /// No description provided for @syncSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Nextcloud'**
+  String get syncSection;
+
+  /// No description provided for @accountNotConnected.
+  ///
+  /// In en, this message translates to:
+  /// **'Not connected'**
+  String get accountNotConnected;
+
+  /// No description provided for @accountSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'{user} on {host}'**
+  String accountSummary(String user, String host);
+
+  /// No description provided for @accountConnect.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect…'**
+  String get accountConnect;
+
+  /// No description provided for @accountEdit.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit…'**
+  String get accountEdit;
+
+  /// No description provided for @accountSignOut.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign Out'**
+  String get accountSignOut;
+
+  /// No description provided for @accountTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect to Nextcloud'**
+  String get accountTitle;
+
+  /// No description provided for @accountPrivacy.
+  ///
+  /// In en, this message translates to:
+  /// **'Your sign-in stays on this device; the password is stored encrypted.'**
+  String get accountPrivacy;
+
+  /// No description provided for @accountServer.
+  ///
+  /// In en, this message translates to:
+  /// **'Server address'**
+  String get accountServer;
+
+  /// No description provided for @accountServerPlaceholder.
+  ///
+  /// In en, this message translates to:
+  /// **'cloud.example.com'**
+  String get accountServerPlaceholder;
+
+  /// No description provided for @accountUser.
+  ///
+  /// In en, this message translates to:
+  /// **'User name'**
+  String get accountUser;
+
+  /// No description provided for @accountPassword.
+  ///
+  /// In en, this message translates to:
+  /// **'App password'**
+  String get accountPassword;
+
+  /// Placeholder of the empty password field when a password is already stored; leaving it empty keeps that one.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved'**
+  String get accountPasswordKept;
+
+  /// No description provided for @accountPasswordHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Create one in Nextcloud under Personal settings → Security → Devices & sessions.'**
+  String get accountPasswordHint;
+
+  /// No description provided for @accountChecking.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking the connection…'**
+  String get accountChecking;
+
+  /// No description provided for @accountSave.
+  ///
+  /// In en, this message translates to:
+  /// **'Connect'**
+  String get accountSave;
+
+  /// No description provided for @accountSaveAnyway.
+  ///
+  /// In en, this message translates to:
+  /// **'Save Anyway'**
+  String get accountSaveAnyway;
+
+  /// No description provided for @accountErrorAddress.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter the address of your Nextcloud.'**
+  String get accountErrorAddress;
+
+  /// No description provided for @accountErrorFields.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter your user name and an app password.'**
+  String get accountErrorFields;
+
+  /// No description provided for @accountErrorUnauthorized.
+  ///
+  /// In en, this message translates to:
+  /// **'The user name or app password is wrong.'**
+  String get accountErrorUnauthorized;
+
+  /// No description provided for @accountErrorNotNextcloud.
+  ///
+  /// In en, this message translates to:
+  /// **'No Nextcloud answers at this address.'**
+  String get accountErrorNotNextcloud;
+
+  /// No description provided for @accountErrorCertificate.
+  ///
+  /// In en, this message translates to:
+  /// **'The server\'s certificate is not trusted.'**
+  String get accountErrorCertificate;
+
+  /// No description provided for @accountErrorUnreachable.
+  ///
+  /// In en, this message translates to:
+  /// **'The server can\'t be reached right now. You can save anyway.'**
+  String get accountErrorUnreachable;
+
+  /// No description provided for @accountInsecure.
+  ///
+  /// In en, this message translates to:
+  /// **'This address is not encrypted (http); the password would be sent in plain text.'**
+  String get accountInsecure;
+
+  /// No description provided for @accountConnected.
+  ///
+  /// In en, this message translates to:
+  /// **'Connected to Nextcloud'**
+  String get accountConnected;
+
+  /// No description provided for @syncNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync now'**
+  String get syncNow;
+
+  /// No description provided for @syncStatusSyncing.
+  ///
+  /// In en, this message translates to:
+  /// **'Syncing…'**
+  String get syncStatusSyncing;
+
+  /// No description provided for @syncStatusSynced.
+  ///
+  /// In en, this message translates to:
+  /// **'Synced at {time}'**
+  String syncStatusSynced(DateTime time);
+
+  /// No description provided for @syncStatusNever.
+  ///
+  /// In en, this message translates to:
+  /// **'Not synced yet'**
+  String get syncStatusNever;
+
+  /// No description provided for @syncStatusOffline.
+  ///
+  /// In en, this message translates to:
+  /// **'Offline – changes go out later'**
+  String get syncStatusOffline;
+
+  /// No description provided for @syncErrorUnauthorized.
+  ///
+  /// In en, this message translates to:
+  /// **'Nextcloud refused the sign-in. Check the app password.'**
+  String get syncErrorUnauthorized;
+
+  /// No description provided for @syncErrorCertificate.
+  ///
+  /// In en, this message translates to:
+  /// **'The server\'s certificate is not trusted.'**
+  String get syncErrorCertificate;
+
+  /// No description provided for @syncErrorServer.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync failed; it will be tried again.'**
+  String get syncErrorServer;
+}
+
+class _AppLocalizationsDelegate
+    extends LocalizationsDelegate<AppLocalizations> {
+  const _AppLocalizationsDelegate();
+
+  @override
+  Future<AppLocalizations> load(Locale locale) {
+    return SynchronousFuture<AppLocalizations>(lookupAppLocalizations(locale));
+  }
+
+  @override
+  bool isSupported(Locale locale) =>
+      <String>['de', 'en'].contains(locale.languageCode);
+
+  @override
+  bool shouldReload(_AppLocalizationsDelegate old) => false;
+}
+
+AppLocalizations lookupAppLocalizations(Locale locale) {
+  // Lookup logic when only language code is specified.
+  switch (locale.languageCode) {
+    case 'de':
+      return AppLocalizationsDe();
+    case 'en':
+      return AppLocalizationsEn();
+  }
+
+  throw FlutterError(
+    'AppLocalizations.delegate failed to load unsupported locale "$locale". This is likely '
+    'an issue with the localizations generation tool. Please file an issue '
+    'on GitHub with a reproducible sample app and the gen-l10n configuration '
+    'that was used.',
+  );
+}

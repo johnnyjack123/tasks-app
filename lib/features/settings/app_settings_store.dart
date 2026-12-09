@@ -1,0 +1,148 @@
+import 'package:flutter/widgets.dart';
+
+import '../../design/design.dart';
+import '../../l10n/app_localizations.dart';
+import '../../platform/secret_cipher.dart';
+import '../sync/nextcloud_account.dart';
+import '../tasks/data/task_database.dart';
+import 'language_controller.dart';
+
+/// Reads and writes app preferences in the database's settings table.
+class AppSettingsStore {
+  AppSettingsStore(this._db);
+
+  final TaskDatabase _db;
+
+  Future<Map<String, String>> load() async {
+    final rows = await _db.select(_db.settingRecords).get();
+    return {for (final row in rows) row.key: row.value};
+  }
+
+  Future<void> save(Map<String, String> values) {
+    return _db.batch((batch) {
+      batch.insertAllOnConflictUpdate(_db.settingRecords, [
+        for (final MapEntry(:key, :value) in values.entries)
+          SettingRecordsCompanion.insert(key: key, value: value),
+      ]);
+    });
+  }
+
+  Future<void> remove(Iterable<String> keys) {
+    final doomed = keys.toList();
+    return (_db.delete(
+      _db.settingRecords,
+    )..where((row) => row.key.isIn(doomed))).go();
+  }
+
+  /// Restores [controller] from the stored values, then saves every change
+  /// it reports.
+  Future<void> bindTheme(ThemeController controller) async {
+    applyThemeSettings(controller, await load());
+    controller.addListener(() => save(themeSettings(controller)));
+  }
+
+  /// Like [bindTheme], for the UI language.
+  Future<void> bindLanguage(LanguageController controller) async {
+    controller.locale = languageFromSettings(await load());
+    controller.addListener(
+      () => save({_language: controller.locale?.languageCode ?? _system}),
+    );
+  }
+
+  /// Like [bindTheme], for the Nextcloud account; the password is stored
+  /// sealed by [cipher].
+  Future<void> bindAccount(
+    AccountController controller,
+    SecretCipher cipher,
+  ) async {
+    controller.account = await accountFromSettings(await load(), cipher);
+    controller.addListener(() async {
+      final account = controller.account;
+      if (account == null) {
+        remove(const [_accountServer, _accountUser, _accountPassword]);
+        return;
+      }
+      final sealed = await cipher.seal(account.password);
+      // Signed out or changed again while sealing: that change saves.
+      if (controller.account != account) return;
+      save({
+        _accountServer: account.server.toString(),
+        _accountUser: account.user,
+        _accountPassword: sealed,
+      });
+    });
+  }
+}
+
+const _language = 'language';
+const _system = 'system';
+const _accountServer = 'account.server';
+const _accountUser = 'account.user';
+const _accountPassword = 'account.password';
+
+/// The stored language; null (follow the system) for anything that is not a
+/// translated language, e.g. one a newer version added.
+Locale? languageFromSettings(Map<String, String> values) {
+  final code = values[_language];
+  return AppLocalizations.supportedLocales
+      .where((locale) => locale.languageCode == code)
+      .firstOrNull;
+}
+
+/// The stored account; its password is empty when [cipher] cannot open it,
+/// e.g. in a database copied from another Windows account.
+Future<NextcloudAccount?> accountFromSettings(
+  Map<String, String> values,
+  SecretCipher cipher,
+) async {
+  final server = Uri.tryParse(values[_accountServer] ?? '');
+  final user = values[_accountUser];
+  if (server == null || !server.hasScheme || user == null) return null;
+  final sealed = values[_accountPassword];
+  return NextcloudAccount(
+    server: server,
+    user: user,
+    password: sealed == null ? '' : await cipher.open(sealed) ?? '',
+  );
+}
+
+const _mode = 'theme.mode';
+const _density = 'theme.density';
+const _separation = 'theme.separation';
+const _shape = 'theme.shape';
+const _material = 'theme.material';
+const _backdrop = 'theme.backdrop';
+
+/// The theme preferences as storable strings (enum names).
+Map<String, String> themeSettings(ThemeController controller) {
+  final config = controller.config;
+  return {
+    _mode: controller.mode.name,
+    _density: config.density.name,
+    _separation: config.separation.name,
+    _shape: config.shape.name,
+    _material: config.material.name,
+    _backdrop: config.backdrop.name,
+  };
+}
+
+/// Applies stored values; unknown or missing ones keep their defaults, so
+/// settings written by a newer version never break an older one.
+void applyThemeSettings(
+  ThemeController controller,
+  Map<String, String> values,
+) {
+  T pick<T extends Enum>(List<T> options, String key, T fallback) =>
+      options.asNameMap()[values[key]] ?? fallback;
+
+  final config = controller.config;
+  controller
+    ..mode = pick(AppThemeMode.values, _mode, controller.mode)
+    ..config = AppThemeConfig(
+      density: pick(AppDensity.values, _density, config.density),
+      separation: pick(AppSeparation.values, _separation, config.separation),
+      shape: pick(AppShape.values, _shape, config.shape),
+      material: pick(AppMaterial.values, _material, config.material),
+      backdrop: pick(AppWindowBackdrop.values, _backdrop, config.backdrop),
+    );
+}

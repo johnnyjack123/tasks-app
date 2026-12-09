@@ -1,0 +1,49 @@
+name: todo_app
+description: "Offline-first task manager with CalDAV sync and an Apple-inspired UI."
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.12.2
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  cupertino_icons: ^1.0.9
+  intl: any
+  drift: ^2.35.4
+  drift_flutter: ^0.3.1
+  path_provider: ^2.1.6
+  window_manager: ^0.5.2
+  ffi: ^2.1.4
+  xml: ^7.0.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  drift_dev: ^2.35.3
+  build_runner: ^2.15.1
+
+flutter:
+  generate: true
+  uses-material-design: false
+
+  # Liquid Glass rim refraction; runs where Impeller renders (Android, iOS).
+  shaders:
+    - shaders/liquid_glass.frag
+
+  # Inter is bundled instead of fetched at runtime so the app renders identically offline.
+  fonts:
+    - family: Inter
+      fonts:
+        - asset: assets/fonts/inter/Inter-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/inter/Inter-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/inter/Inter-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/inter/Inter-Bold.ttf
+          weight: 700

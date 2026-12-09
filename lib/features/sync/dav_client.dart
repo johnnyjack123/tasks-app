@@ -1,0 +1,515 @@
+/// The CalDAV requests the sync needs (RFC 4791, RFC 4918), and nothing
+/// more.
+library;
+
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:xml/xml.dart';
+
+import '../tasks/domain/models.dart' show newUid;
+import 'nextcloud_account.dart';
+
+/// Why talking to the server failed.
+enum SyncFailure {
+  /// No connection; worth retrying later without telling anyone.
+  offline,
+
+  /// The server refused the credentials.
+  unauthorized,
+
+  /// The TLS certificate is not trusted.
+  certificate,
+
+  /// The server answered, but not as expected.
+  server,
+}
+
+class DavException implements Exception {
+  const DavException(this.failure, [this.detail]);
+
+  final SyncFailure failure;
+  final String? detail;
+
+  @override
+  String toString() =>
+      'DavException(${failure.name}${detail == null ? '' : ', $detail'})';
+}
+
+/// HTTP 412: the server's version is not the one the request assumed.
+class PreconditionFailed implements Exception {
+  const PreconditionFailed();
+}
+
+/// A calendar collection that can hold tasks.
+class RemoteCalendar {
+  const RemoteCalendar({
+    required this.href,
+    required this.name,
+    this.color,
+    this.token,
+  });
+
+  /// Path on the server, ending in a slash.
+  final String href;
+  final String name;
+
+  /// `#RRGGBB` or `#RRGGBBAA`, as Apple's calendar-color property has it.
+  final String? color;
+
+  /// Changes whenever anything in the collection changes (the sync-token,
+  /// or the older getctag).
+  final String? token;
+}
+
+/// A calendar resource as the server has it.
+class RemoteResource {
+  const RemoteResource({
+    required this.href,
+    required this.etag,
+    required this.ics,
+  });
+
+  final String href;
+  final String? etag;
+  final String ics;
+}
+
+class DavResponse {
+  const DavResponse(this.status, this.body, {this.etag, this.location});
+
+  final int status;
+  final String body;
+  final String? etag;
+  final String? location;
+
+  bool get ok => status >= 200 && status < 300;
+}
+
+const _dav = 'DAV:';
+const _caldav = 'urn:ietf:params:xml:ns:caldav';
+const _calendarServer = 'http://calendarserver.org/ns/';
+const _apple = 'http://apple.com/ns/ical/';
+
+/// Redirects that keep the method; 303 would turn it into a GET.
+const _redirects = {301, 302, 307, 308};
+
+class DavClient {
+  DavClient(
+    this.account, {
+    HttpClient? client,
+    this.timeout = const Duration(seconds: 30),
+  }) : _http = client ?? HttpClient(),
+       _ownsClient = client == null {
+    _http.connectionTimeout = timeout;
+  }
+
+  final NextcloudAccount account;
+  final Duration timeout;
+  final HttpClient _http;
+  final bool _ownsClient;
+
+  late final String _authorization =
+      'Basic ${base64.encode(utf8.encode('${account.user}:${account.password}'))}';
+
+  void close() {
+    if (_ownsClient) _http.close(force: true);
+  }
+
+  /// The server URL of [href], a path the server returned.
+  Uri uriOf(String href) => account.server.resolve(href);
+
+  /// The path of [href], so hrefs from different responses compare equal
+  /// whether the server sent them as paths or as full URLs.
+  String canonical(String href) => uriOf(href).path;
+
+  /// Sends one request, following redirects within the same server.
+  ///
+  /// Throws [DavException] for network and certificate errors, 401, and
+  /// server errors (5xx); every other status is the caller's to judge.
+  Future<DavResponse> send(
+    String method,
+    Uri uri, {
+    String? body,
+    Map<String, String> headers = const {},
+    String contentType = 'application/xml; charset=utf-8',
+  }) async {
+    try {
+      for (var hop = 0; hop < 3; hop++) {
+        final request = await _http.openUrl(method, uri).timeout(timeout);
+        request
+          ..followRedirects = false
+          ..headers.set(HttpHeaders.authorizationHeader, _authorization);
+        headers.forEach(request.headers.set);
+        if (body != null) {
+          request.headers.set(HttpHeaders.contentTypeHeader, contentType);
+          request.add(utf8.encode(body));
+        }
+        final response = await request.close().timeout(timeout);
+        final bytes = await response
+            .fold<BytesBuilder>(BytesBuilder(), (b, chunk) => b..add(chunk))
+            .timeout(timeout);
+
+        // HttpClientResponse.isRedirect only covers GET, HEAD and POST.
+        final location = response.headers.value(HttpHeaders.locationHeader);
+        if (_redirects.contains(response.statusCode) && location != null) {
+          final next = uri.resolve(location);
+          // The credentials go to this server only, and never in plain text
+          // once it spoke TLS.
+          final leaves =
+              next.host != uri.host ||
+              (uri.isScheme('https') && !next.isScheme('https'));
+          if (leaves) {
+            throw DavException(SyncFailure.server, 'redirect to $next');
+          }
+          uri = next;
+          continue;
+        }
+        if (response.statusCode == 401) {
+          throw const DavException(SyncFailure.unauthorized);
+        }
+        if (response.statusCode >= 500) {
+          throw DavException(
+            SyncFailure.server,
+            '$method $uri: HTTP ${response.statusCode}',
+          );
+        }
+        return DavResponse(
+          response.statusCode,
+          utf8.decode(bytes.takeBytes(), allowMalformed: true),
+          etag: response.headers.value(HttpHeaders.etagHeader),
+          location: location,
+        );
+      }
+      throw DavException(SyncFailure.server, 'too many redirects at $uri');
+    } on HandshakeException {
+      throw const DavException(SyncFailure.certificate);
+    } on SocketException catch (error) {
+      throw DavException(SyncFailure.offline, error.message);
+    } on TimeoutException {
+      throw const DavException(SyncFailure.offline, 'timeout');
+    } on HttpException catch (error) {
+      throw DavException(SyncFailure.offline, error.message);
+    }
+  }
+
+  /// Where the account's calendars live (RFC 4791 §6.2.1), found through
+  /// its principal (RFC 5397).
+  Future<String> calendarHome() async {
+    final principal = await _hrefProperty(
+      account.davRoot,
+      'current-user-principal',
+      _dav,
+    );
+    return _hrefProperty(uriOf(principal), 'calendar-home-set', _caldav);
+  }
+
+  /// The calendars in [home] that can hold tasks.
+  Future<List<RemoteCalendar>> calendars(String home) async {
+    final entries = await _multistatus(
+      'PROPFIND',
+      uriOf(home),
+      depth: '1',
+      body: _xml(
+        '<d:propfind $_namespaces><d:prop>'
+        '<d:resourcetype/><d:displayname/><d:sync-token/><cs:getctag/>'
+        '<c:supported-calendar-component-set/><a:calendar-color/>'
+        '</d:prop></d:propfind>',
+      ),
+    );
+    final calendars = <RemoteCalendar>[];
+    for (final entry in entries) {
+      if (entry.href == canonical(home)) continue;
+      final type = entry.props['{$_dav}resourcetype'];
+      final isCalendar =
+          type?.childElements.any(
+            (e) => e.localName == 'calendar' && e.namespaceUri == _caldav,
+          ) ??
+          false;
+      if (!isCalendar) continue;
+      // Without the property a calendar takes every component type.
+      final components =
+          entry.props['{$_caldav}supported-calendar-component-set'];
+      final takesTasks =
+          components == null ||
+          components.childElements.any(
+            (e) => e.localName == 'comp' && e.getAttribute('name') == 'VTODO',
+          );
+      if (!takesTasks) continue;
+      final name = entry.props['{$_dav}displayname']?.innerText.trim();
+      final color = entry.props['{$_apple}calendar-color']?.innerText.trim();
+      final token =
+          entry.props['{$_dav}sync-token']?.innerText.trim() ??
+          entry.props['{$_calendarServer}getctag']?.innerText.trim();
+      calendars.add(
+        RemoteCalendar(
+          href: entry.href,
+          name: name == null || name.isEmpty ? _lastSegment(entry.href) : name,
+          color: color == null || color.isEmpty ? null : color,
+          token: token == null || token.isEmpty ? null : token,
+        ),
+      );
+    }
+    return calendars;
+  }
+
+  /// The ETag of every task in [calendar], by href. Events are left out
+  /// by the query, so a busy personal calendar costs nothing.
+  Future<Map<String, String>> taskEtags(String calendar) async {
+    final entries = await _multistatus(
+      'REPORT',
+      uriOf(calendar),
+      depth: '1',
+      body: _xml(
+        '<c:calendar-query $_namespaces><d:prop><d:getetag/></d:prop>'
+        '<c:filter><c:comp-filter name="VCALENDAR">'
+        '<c:comp-filter name="VTODO"/></c:comp-filter></c:filter>'
+        '</c:calendar-query>',
+      ),
+    );
+    return {
+      for (final entry in entries)
+        if (entry.href != canonical(calendar) &&
+            entry.props['{$_dav}getetag'] != null)
+          entry.href: entry.props['{$_dav}getetag']!.innerText.trim(),
+    };
+  }
+
+  /// Downloads [hrefs] from [calendar], in batches.
+  Future<List<RemoteResource>> fetch(
+    String calendar,
+    List<String> hrefs,
+  ) async {
+    const batch = 100;
+    final resources = <RemoteResource>[];
+    for (var start = 0; start < hrefs.length; start += batch) {
+      final part = hrefs.skip(start).take(batch);
+      final entries = await _multistatus(
+        'REPORT',
+        uriOf(calendar),
+        depth: '1',
+        body: _xml(
+          '<c:calendar-multiget $_namespaces><d:prop><d:getetag/>'
+          '<c:calendar-data/></d:prop>'
+          '${part.map((h) => '<d:href>${_escape(uriOf(h).path)}</d:href>').join()}'
+          '</c:calendar-multiget>',
+        ),
+      );
+      for (final entry in entries) {
+        final data = entry.props['{$_caldav}calendar-data']?.innerText;
+        if (data == null || data.isEmpty) continue;
+        resources.add(
+          RemoteResource(
+            href: entry.href,
+            etag: entry.props['{$_dav}getetag']?.innerText.trim(),
+            ics: data,
+          ),
+        );
+      }
+    }
+    return resources;
+  }
+
+  /// One resource, or null if it is gone.
+  Future<RemoteResource?> get(String href) async {
+    final response = await send('GET', uriOf(href));
+    if (response.status == 404 || response.status == 410) return null;
+    _expectOk(response, 'GET $href');
+    return RemoteResource(
+      href: canonical(href),
+      etag: response.etag,
+      ics: response.body,
+    );
+  }
+
+  /// Uploads [ics] to [href]: as a new resource without an [etag], else
+  /// only if the server still has version [etag].
+  ///
+  /// Returns the new ETag, which servers may leave out when they changed
+  /// the data on the way in (RFC 4791 §5.3.4).
+  Future<String?> put(String href, String ics, {String? etag}) async {
+    final response = await send(
+      'PUT',
+      uriOf(href),
+      body: ics,
+      contentType: 'text/calendar; charset=utf-8',
+      headers: etag == null ? {'If-None-Match': '*'} : {'If-Match': etag},
+    );
+    if (response.status == 412) throw const PreconditionFailed();
+    _expectOk(response, 'PUT $href');
+    return response.etag;
+  }
+
+  /// Deletes [href], only if it still is version [etag] when one is given.
+  /// A resource that is already gone counts as deleted.
+  Future<void> delete(String href, {String? etag}) async {
+    final response = await send(
+      'DELETE',
+      uriOf(href),
+      headers: etag == null ? const {} : {'If-Match': etag},
+    );
+    if (response.status == 412) throw const PreconditionFailed();
+    if (response.status == 404 || response.status == 410) return;
+    _expectOk(response, 'DELETE $href');
+  }
+
+  /// Creates a calendar for tasks in [home] and returns its href.
+  Future<String> makeCalendar(
+    String home, {
+    required String name,
+    String? color,
+  }) async {
+    final href = '${canonical(home)}${newUid()}/';
+    final response = await send(
+      'MKCALENDAR',
+      uriOf(href),
+      body: _xml(
+        '<c:mkcalendar $_namespaces><d:set><d:prop>'
+        '<d:displayname>${_escape(name)}</d:displayname>'
+        '${color == null ? '' : '<a:calendar-color>${_escape(color)}</a:calendar-color>'}'
+        '<c:supported-calendar-component-set><c:comp name="VTODO"/>'
+        '</c:supported-calendar-component-set>'
+        '</d:prop></d:set></c:mkcalendar>',
+      ),
+    );
+    _expectOk(response, 'MKCALENDAR $href');
+    return href;
+  }
+
+  Future<void> updateCalendar(
+    String href, {
+    required String name,
+    String? color,
+  }) async {
+    final response = await send(
+      'PROPPATCH',
+      uriOf(href),
+      body: _xml(
+        '<d:propertyupdate $_namespaces><d:set><d:prop>'
+        '<d:displayname>${_escape(name)}</d:displayname>'
+        '${color == null ? '' : '<a:calendar-color>${_escape(color)}</a:calendar-color>'}'
+        '</d:prop></d:set></d:propertyupdate>',
+      ),
+    );
+    _expectOk(response, 'PROPPATCH $href');
+  }
+
+  Future<void> deleteCalendar(String href) => delete(href);
+
+  Future<String> _hrefProperty(Uri uri, String name, String namespace) async {
+    final prefix = namespace == _dav ? 'd' : 'c';
+    final entries = await _multistatus(
+      'PROPFIND',
+      uri,
+      depth: '0',
+      body: _xml(
+        '<d:propfind $_namespaces><d:prop><$prefix:$name/></d:prop>'
+        '</d:propfind>',
+      ),
+    );
+    for (final entry in entries) {
+      final href = entry.props['{$namespace}$name']
+          ?.findElements('href', namespaceUri: _dav)
+          .firstOrNull
+          ?.innerText
+          .trim();
+      if (href != null && href.isNotEmpty) return canonical(href);
+    }
+    throw DavException(SyncFailure.server, 'no $name at $uri');
+  }
+
+  Future<List<_Entry>> _multistatus(
+    String method,
+    Uri uri, {
+    required String depth,
+    required String body,
+  }) async {
+    final response = await send(
+      method,
+      uri,
+      body: body,
+      headers: {'Depth': depth},
+    );
+    if (response.status != 207) {
+      throw DavException(
+        SyncFailure.server,
+        '$method $uri: HTTP ${response.status}',
+      );
+    }
+    final XmlDocument document;
+    try {
+      document = XmlDocument.parse(response.body);
+    } on XmlException catch (error) {
+      throw DavException(SyncFailure.server, '$method $uri: ${error.message}');
+    }
+    final entries = <_Entry>[];
+    for (final element in document.findAllElements(
+      'response',
+      namespaceUri: _dav,
+    )) {
+      final href = element
+          .getElement('href', namespaceUri: _dav)
+          ?.innerText
+          .trim();
+      if (href == null || href.isEmpty) continue;
+      final props = <String, XmlElement>{};
+      for (final propstat in element.findElements(
+        'propstat',
+        namespaceUri: _dav,
+      )) {
+        final status = _statusOf(
+          propstat.getElement('status', namespaceUri: _dav)?.innerText,
+        );
+        if (status == null || status < 200 || status >= 300) continue;
+        for (final prop in propstat.findElements('prop', namespaceUri: _dav)) {
+          for (final value in prop.childElements) {
+            props['{${value.namespaceUri}}${value.localName}'] = value;
+          }
+        }
+      }
+      entries.add(_Entry(canonical(href), props));
+    }
+    return entries;
+  }
+
+  void _expectOk(DavResponse response, String what) {
+    if (!response.ok) {
+      throw DavException(SyncFailure.server, '$what: HTTP ${response.status}');
+    }
+  }
+}
+
+class _Entry {
+  const _Entry(this.href, this.props);
+
+  final String href;
+
+  /// Properties the server returned with a 2xx status, keyed `{ns}name`.
+  final Map<String, XmlElement> props;
+}
+
+const _namespaces =
+    'xmlns:d="DAV:" xmlns:c="$_caldav" xmlns:cs="$_calendarServer" '
+    'xmlns:a="$_apple"';
+
+String _xml(String body) => '<?xml version="1.0" encoding="utf-8"?>$body';
+
+String _escape(String text) => text
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;');
+
+/// `HTTP/1.1 200 OK` → 200.
+int? _statusOf(String? line) {
+  if (line == null) return null;
+  final match = RegExp(r'\s(\d{3})\b').firstMatch(line);
+  return match == null ? null : int.parse(match.group(1)!);
+}
+
+String _lastSegment(String href) {
+  final segments = Uri.parse(href).pathSegments.where((s) => s.isNotEmpty);
+  return segments.isEmpty ? href : Uri.decodeComponent(segments.last);
+}

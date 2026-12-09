@@ -1,0 +1,397 @@
+import 'dart:math' as math;
+
+import 'package:flutter/cupertino.dart';
+import 'package:flutter/services.dart';
+
+import '../../design/design.dart';
+import '../../design/gallery/design_gallery.dart';
+import '../../l10n/app_localizations.dart';
+import '../../platform/window_chrome.dart';
+import '../settings/language_controller.dart';
+import '../settings/settings_sheet.dart';
+import '../sync/nextcloud_account.dart';
+import '../sync/sync_controller.dart';
+import '../tasks/data/task_store.dart';
+import '../tasks/domain/models.dart';
+import '../tasks/ui/list_editor.dart';
+import '../tasks/ui/task_actions.dart';
+import '../tasks/ui/task_inspector.dart';
+import '../tasks/ui/task_pane.dart';
+import '../tasks/ui/task_view_controller.dart';
+import 'destination.dart';
+import 'sidebar.dart';
+
+/// Top-level layout: sidebar, content and details panel side by side, or
+/// one at a time on narrow windows.
+class AppShell extends StatefulWidget {
+  const AppShell({
+    super.key,
+    required this.store,
+    required this.themeController,
+    required this.languageController,
+    this.accountController,
+    this.syncController,
+    this.systemBackdropAvailable = false,
+  });
+
+  final TaskStore store;
+  final ThemeController themeController;
+  final LanguageController languageController;
+
+  /// Null where the account cannot be stored safely; see [showSettings].
+  final AccountController? accountController;
+  final SyncController? syncController;
+  final bool systemBackdropAvailable;
+
+  @override
+  State<AppShell> createState() => _AppShellState();
+}
+
+class _AppShellState extends State<AppShell> {
+  Destination _destination = const SmartDestination(SmartList.today);
+  bool _narrowShowsContent = false;
+
+  final TaskViewController _view = TaskViewController();
+  final TextEditingController _search = TextEditingController();
+  final FocusNode _searchFocus = FocusNode(debugLabel: 'search');
+  final FocusNode _newTaskFocus = FocusNode(debugLabel: 'new task');
+
+  @override
+  void dispose() {
+    _view.dispose();
+    _search.dispose();
+    _searchFocus.dispose();
+    _newTaskFocus.dispose();
+    super.dispose();
+  }
+
+  TaskStore get _store => widget.store;
+  TaskActions get _actions => TaskActions(context, _store, _view);
+  bool get _searching => _search.text.trim().isNotEmpty;
+
+  void _select(Destination destination) {
+    _search.clear();
+    _view.clear();
+    setState(() {
+      _destination = destination;
+      _narrowShowsContent = true;
+    });
+  }
+
+  void _addList() {
+    final l10n = AppLocalizations.of(context);
+    final list = _store.addList(name: l10n.newListName);
+    _select(ListDestination(list.id));
+  }
+
+  void _editList(String listId) {
+    showListEditor(
+      context,
+      store: _store,
+      listId: listId,
+      onDelete: () => _deleteList(listId),
+    );
+  }
+
+  void _deleteList(String listId) {
+    final l10n = AppLocalizations.of(context);
+    final deleted = _store.deleteList(listId);
+    if (deleted == null) return;
+    if (_destination == ListDestination(listId)) {
+      _select(const SmartDestination(SmartList.today));
+    }
+    AppToastHost.show(
+      context,
+      message: l10n.listDeleted(deleted.list.name),
+      actionLabel: l10n.undo,
+      onAction: () => _store.restoreList(deleted),
+    );
+  }
+
+  void _taskDroppedOnSmartList(String taskId, SmartList kind) {
+    switch (kind) {
+      case SmartList.today:
+        _actions.setDueToday(taskId);
+      case SmartList.flagged:
+        _store.updateTask(taskId, flagged: true);
+      case SmartList.scheduled || SmartList.all:
+        break;
+    }
+  }
+
+  void _clearSearch() {
+    if (!_searching && !_searchFocus.hasFocus) return;
+    _search.clear();
+    _searchFocus.unfocus();
+    setState(() {});
+  }
+
+  void _openSettings() {
+    showSettings(
+      context,
+      controller: widget.themeController,
+      language: widget.languageController,
+      account: widget.accountController,
+      sync: widget.syncController,
+      systemBackdropAvailable: widget.systemBackdropAvailable,
+    );
+  }
+
+  void _openDesignGallery() {
+    Navigator.of(
+      context,
+    ).push(CupertinoPageRoute<void>(builder: (_) => const DesignGallery()));
+  }
+
+  Map<ShortcutActivator, VoidCallback> get _shortcuts => {
+    const SingleActivator(LogicalKeyboardKey.keyN, control: true):
+        _newTaskFocus.requestFocus,
+    const SingleActivator(LogicalKeyboardKey.keyN, meta: true):
+        _newTaskFocus.requestFocus,
+    const SingleActivator(LogicalKeyboardKey.keyF, control: true):
+        _searchFocus.requestFocus,
+    const SingleActivator(LogicalKeyboardKey.keyF, meta: true):
+        _searchFocus.requestFocus,
+    const SingleActivator(LogicalKeyboardKey.comma, control: true):
+        _openSettings,
+    const SingleActivator(LogicalKeyboardKey.comma, meta: true): _openSettings,
+    const SingleActivator(LogicalKeyboardKey.escape): _clearSearch,
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    final metrics = tokens.metrics;
+
+    return CallbackShortcuts(
+      bindings: _shortcuts,
+      child: FocusScope(
+        autofocus: true,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final narrow =
+                constraints.maxWidth < metrics.narrowLayoutBreakpoint;
+            final sidebar = Sidebar(
+              sync: widget.syncController,
+              store: _store,
+              selected: _searching ? null : _destination,
+              onSelect: _select,
+              searchController: _search,
+              searchFocusNode: _searchFocus,
+              onSearchChanged: (_) => setState(() {
+                if (_searching) _narrowShowsContent = true;
+              }),
+              onAddList: _addList,
+              onEditList: _editList,
+              onDeleteList: _deleteList,
+              onTaskDroppedOnList: _actions.moveToList,
+              onTaskDroppedOnSmartList: _taskDroppedOnSmartList,
+              onOpenSettings: _openSettings,
+              onOpenDesignGallery: _openDesignGallery,
+            );
+            final content = TaskPane(
+              store: _store,
+              view: _view,
+              destination: _destination,
+              searchQuery: _search.text,
+              newTaskFocusNode: _newTaskFocus,
+              onOpenListInfo: _editList,
+              onBack: narrow
+                  ? () => setState(() => _narrowShowsContent = false)
+                  : null,
+            );
+
+            if (narrow) {
+              // Android's back button closes the details, then returns to
+              // the sidebar, and only then leaves the app.
+              return PopScope(
+                canPop: !_narrowShowsContent,
+                onPopInvokedWithResult: (didPop, _) {
+                  if (didPop) return;
+                  if (_view.detailsId != null) {
+                    _view.closeDetails();
+                  } else {
+                    setState(() => _narrowShowsContent = false);
+                  }
+                },
+                child: _narrowShowsContent
+                    ? _DetailsLayout(
+                        store: _store,
+                        view: _view,
+                        docked: false,
+                        child: content,
+                      )
+                    : sidebar,
+              );
+            }
+            final contentWidth =
+                constraints.maxWidth - metrics.sidebarWidth - metrics.hairline;
+            return Row(
+              children: [
+                SizedBox(width: metrics.sidebarWidth, child: sidebar),
+                const AppVerticalDivider(),
+                Expanded(
+                  child: _DetailsLayout(
+                    store: _store,
+                    view: _view,
+                    docked:
+                        contentWidth - metrics.inspectorWidth >=
+                        metrics.inspectorDockMinContent,
+                    child: content,
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
+
+/// Shows the details panel next to the content when there is room, or
+/// floating over it when there is not, sliding it in and out.
+class _DetailsLayout extends StatefulWidget {
+  const _DetailsLayout({
+    required this.store,
+    required this.view,
+    required this.docked,
+    required this.child,
+  });
+
+  final TaskStore store;
+  final TaskViewController view;
+  final bool docked;
+  final Widget child;
+
+  @override
+  State<_DetailsLayout> createState() => _DetailsLayoutState();
+}
+
+class _DetailsLayoutState extends State<_DetailsLayout> {
+  /// Keeps the panel's content while it animates out.
+  String? _shownId;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    final motion = tokens.motion;
+    final width = tokens.metrics.inspectorWidth;
+    final margin = tokens.spacing.sm;
+    final captionHeight = captionInset(context).height;
+    final media = MediaQuery.of(context);
+    final store = widget.store;
+    final view = widget.view;
+
+    return ListenableBuilder(
+      listenable: Listenable.merge([view, store]),
+      builder: (context, _) {
+        final id = view.detailsId;
+        final open = id != null && store.taskById(id) != null;
+        if (open) _shownId = id;
+        final shownId = _shownId;
+        final panel = shownId == null
+            ? null
+            : CallbackShortcuts(
+                bindings: {
+                  const SingleActivator(LogicalKeyboardKey.escape):
+                      view.closeDetails,
+                },
+                child: FocusTraversalGroup(
+                  child: TaskInspector(
+                    store: store,
+                    view: view,
+                    taskId: shownId,
+                  ),
+                ),
+              );
+
+        return TweenAnimationBuilder<double>(
+          tween: Tween(end: open ? 1 : 0),
+          duration: open ? motion.standard : motion.exit,
+          curve: open ? motion.enterCurve : motion.exitCurve,
+          onEnd: () {
+            if (!open && _shownId != null) setState(() => _shownId = null);
+          },
+          child: panel,
+          builder: (context, t, panel) {
+            final visible = panel != null && t > 0;
+            if (widget.docked) {
+              return Row(
+                children: [
+                  Expanded(
+                    child: CaptionClearance(
+                      fraction: visible ? 1 - t : 1,
+                      child: widget.child,
+                    ),
+                  ),
+                  if (visible)
+                    SizedBox(
+                      width: width * t,
+                      child: ClipRect(
+                        child: OverflowBox(
+                          alignment: AlignmentDirectional.centerStart,
+                          minWidth: width,
+                          maxWidth: width,
+                          child: Row(
+                            children: [
+                              const AppVerticalDivider(),
+                              Expanded(
+                                child: ColoredBox(
+                                  color: tokens.colors.sidebar,
+                                  child: panel,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              );
+            }
+            return LayoutBuilder(
+              builder: (context, constraints) {
+                final panelWidth = math.min(
+                  width,
+                  constraints.maxWidth - 2 * margin,
+                );
+                return Stack(
+                  children: [
+                    Positioned.fill(child: widget.child),
+                    if (visible)
+                      PositionedDirectional(
+                        top: captionHeight + margin + media.padding.top,
+                        bottom:
+                            margin +
+                            math.max(
+                              media.viewInsets.bottom,
+                              media.padding.bottom,
+                            ),
+                        end: margin,
+                        width: panelWidth,
+                        child: Opacity(
+                          opacity: t,
+                          child: Transform.translate(
+                            offset: Offset((1 - t) * (panelWidth + margin), 0),
+                            child: AppSurface(
+                              level: AppSurfaceLevel.overlay,
+                              // Floats below the caption buttons already.
+                              child: CaptionClearance(
+                                fraction: 0,
+                                child: panel,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                );
+              },
+            );
+          },
+        );
+      },
+    );
+  }
+}

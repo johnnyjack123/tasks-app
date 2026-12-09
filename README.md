@@ -1,0 +1,181 @@
+# Tasks
+
+Offline-first task manager with CalDAV sync (Nextcloud) and an Apple-Reminders-inspired UI.
+Flutter, Windows first, Android second; macOS, Linux and iOS from the same code base.
+
+Status: lists, subtasks, details panel, drag & drop (mouse and touch) and keyboard control work and are
+stored in SQLite. Completed tasks move into a collapsible "Completed" section at the end of each list.
+Tasks and lists sync with a Nextcloud account over CalDAV (see [Sync](#sync)). Custom title bar, Mica
+(drawn by the app, see below) and an optional Liquid Glass material are in. The UI is in German and
+English (Settings → Language); the app is called "Tasks" in every language.
+
+## Run
+
+```sh
+flutter run -d windows                    # debug, hot reload; empty database plus one list
+flutter run -d windows --dart-define=DEMO=true  # built-in sample data, nothing is saved
+flutter build windows --release           # build/windows/arm64/runner/Release/todo_app.exe on ARM64
+flutter build apk --release --target-platform android-arm64  # build/app/outputs/flutter-apk/app-release.apk
+```
+
+The release APK is signed with the debug key: fine for installing on your own phone, not for a store.
+
+### Install on Windows
+
+```sh
+flutter build windows --release
+powershell -ExecutionPolicy Bypass -File tool\install_windows.ps1
+```
+
+Copies the build to `%LOCALAPPDATA%\Programs\Tasks`, adds "Tasks" to the Start menu and an entry
+under Settings → Apps (which uninstalls it). No administrator rights. Run it again after a new build to
+update; it closes a running copy first. `-Name` changes the Start menu name.
+
+Data lives in `%APPDATA%\dev.todoapp\todo_app\tasks.sqlite` (tasks, lists, settings; WAL mode).
+`CompanyName` and `ProductName` in `windows/runner/Runner.rc` determine that path; do not change them casually.
+
+### Shortcuts
+
+| Keys | Action |
+|---|---|
+| `Ctrl+N` / `Ctrl+F` / `Ctrl+,` | new task / search / settings |
+| `↑` `↓` | select task; `Ctrl+↑` `Ctrl+↓` move it |
+| `Space` / `Enter` | complete / edit title |
+| `Ctrl+I` | details panel |
+| `Ctrl+Shift+F` / `Ctrl+T` | flag / due today |
+| `Del` | delete (with undo) |
+| `Tab` / `Shift+Tab` | indent / outdent (list views) |
+| `→` `←` | expand / collapse subtasks |
+| `Esc` | close details, deselect, clear search |
+
+On touch screens, a long press picks up a task or list to drag it; holding still without moving opens
+its menu instead (completed tasks open the menu at once). Android's back button closes the details,
+then returns from a list to the sidebar.
+
+In debug builds the brush icon at the bottom of the sidebar opens the **design gallery**.
+
+### Native ARM64 on Windows on ARM
+
+`flutter build windows` targets the architecture of the Dart SDK that runs it. The SDK zip ships an x64
+Dart, which runs emulated and therefore builds x64. To switch an existing SDK to native ARM64, delete
+`bin\cache\engine-dart-sdk.stamp` and `bin\cache\flutter_tools.stamp` in the Flutter folder and run
+`flutter --version`; it downloads the ARM64 Dart and engine. `dart --version` should then say `windows_arm64`.
+
+## Tests
+
+```sh
+flutter test --exclude-tags golden          # logic, widgets, persistence, WCAG contrast of all tokens
+flutter test --tags golden                  # compare visual goldens (Windows on ARM64 only)
+flutter test --tags golden --update-goldens # regenerate after intended visual changes
+flutter test --enable-impeller test/design/glass_shader_test.dart  # the Liquid Glass shader (skipped otherwise)
+```
+
+HTTP tests (the CalDAV client and sync against `test/helpers/fake_caldav.dart`) live in files without
+`testWidgets`: the widget test binding answers every HTTP request with 400.
+
+## Structure
+
+```
+lib/
+  design/               design system; feature code imports only design.dart
+    tokens/             colours, typography, spacing/metrics/radii, motion, elevation, glass, icons
+    theme/              AppThemeData (resolves tokens per brightness, density, separation, shape,
+                        material, window backdrop)
+    components/         primitives built only from semantic tokens
+    gallery/            every component in every state, light and dark side by side
+  features/
+    tasks/domain/       Task and TaskList, shaped after iCalendar VTODO
+    tasks/data/         TaskStore (in-memory source of truth), Drift database, TaskPersistence
+                        (writes changes with per-field dirty bits for the sync)
+    tasks/ui/           task list, rows, details panel, list editor, drag & drop
+    settings/           settings sheet, language choice, and their storage
+    sync/               Nextcloud account and sheet; ics/ (lossless iCalendar, VTODO mapping),
+                        dav_client, merge, sync_engine, sync_controller (when to sync), sync_button
+    shell/              sidebar, layout, navigation, shortcuts
+  platform/             window chrome (title bar, caption buttons) behind an interface; the
+                        wallpaper source for Mica and the password cipher (DPAPI via dart:ffi,
+                        Android Keystore via a method channel)
+  l10n/                 ARB files (de, en); generated by `flutter gen-l10n`
+shaders/                liquid_glass.frag, the rim refraction on Impeller
+tool/                   install scripts; app_icon/ draws the icon in Dart and writes .ico and
+                        Android mipmaps: `flutter test tool/app_icon/generate_app_icon_test.dart`
+```
+
+After changing tables in `task_database.dart`, run `dart run build_runner build`, bump `schemaVersion`
+and add a step to `onUpgrade`: databases from earlier versions exist on users' machines.
+
+### Why Mica is drawn by the app
+
+Windows composes its Mica material only where a window is transparent to DWM, and the Flutter
+surface reaches DWM opaque: with Mica (`DWMWA_SYSTEMBACKDROP_TYPE`) set on the window it stays black.
+So the app paints Mica itself, the way Windows builds it: the desktop wallpaper
+(`%APPDATA%\Microsoft\Windows\Themes\TranscodedWallpaper`), heavily blurred, luminosity-blended
+with the theme tint and veiled by it, cut to the window's position on its monitor
+(`lib/platform/wallpaper_backdrop.dart`, `AppWallpaperBackdrop`). The runner reports every move and
+resize on the `todo_app/window_events` channel. An inactive window shows the plain tint, as Mica does.
+Other windows never show through; nothing in Flutter can see behind its own window.
+
+### Sync
+
+`SyncEngine.sync()` (`lib/features/sync/sync_engine.dart`) runs one round against the account's CalDAV home:
+
+- **Lists ↔ calendars** that hold VTODOs. A new local list first claims an existing calendar of the same
+  name, otherwise gets a new one (MKCALENDAR). Name and colour sync; icon and order stay local.
+- **Tasks ↔ VTODO resources.** Unchanged calendars are skipped by their sync token (or ctag). Otherwise
+  the etags are listed (calendar-query) and only changed resources fetched (calendar-multiget).
+- **No merge conflicts:** every local change marks its fields dirty (`TaskPersistence`). Pulling, the
+  server's version is taken except for the fields changed here, which win. Pushing uses `If-Match`; a 412
+  means the server changed meanwhile, so the task is pulled, merged the same way and pushed again.
+- **Unknown properties survive:** each task keeps the server's ICS, and writing only replaces the
+  properties the app owns, so alarms, categories or attachments set elsewhere are kept.
+- **Deletions** go both ways. Exception: a task deleted on the server but edited here is uploaded again,
+  so the edit is not lost. Moving a task to another list is a PUT in the new calendar plus a DELETE.
+- **Failures:** offline, wrong password or an untrusted certificate end the round; any other error skips
+  that item and is retried next round.
+
+`SyncController` decides when: at start, 2 s after the last local edit, every 5 minutes, when the app
+returns to the foreground, and from the button in the sidebar footer, which also shows the state.
+Signing in to another account resets the sync state, so the new server is filled from the local data.
+
+### Languages
+
+Every UI text is a key in `lib/l10n/app_<code>.arb` (English is the template). To add a language, add
+`app_<code>.arb` with every key, including `languageName` (the language's name in itself), and run
+`flutter gen-l10n`; the language setting lists it by itself. `test/l10n/arb_parity_test.dart` fails if a
+file lacks a key.
+
+### Account storage
+
+The Nextcloud address and user name are stored in the settings table. The app password is sealed
+(`lib/platform/secret_cipher.dart`), so a copied database does not reveal it:
+
+- **Windows:** DPAPI, bound to the Windows user account; the same protection the Windows credential
+  manager uses for its entries.
+- **Android:** AES-GCM with a key in the Android Keystore (`android/.../SecretBox.kt`), which never leaves
+  the device. A backup restored on another phone cannot open it; the app then asks for the password again.
+
+Other platforms need their own `SecretCipher` (Keychain, libsecret) before the account settings show there.
+
+### Liquid Glass
+
+`AppSurface` builds the material from backdrop filters: blur, saturation, tint and sheen, plus a rim that
+bends what lies beyond the panel's edge into it, like the lip of a lens.
+
+- **Android and iOS (Impeller):** the rim is a fragment shader (`shaders/liquid_glass.frag`, passed to
+  `ImageFilter.shader`). It moves every pixel smoothly along the edge's normal and bends red, green and
+  blue slightly differently, the faint colour fringe of real glass.
+- **Windows and Linux (Skia):** shader filters on the backdrop need Impeller, which Flutter does not use
+  there yet. The rim is imitated with a few scaled copies of the backdrop, each clipped to a ring.
+
+Only what the app itself draws can be refracted: Flutter cannot see behind its own window.
+
+### Design-token rules
+
+- Components use semantic tokens only (`colors.textSecondary`, `spacing.md`, `motion.quick`), never literal values.
+- Every theme axis is a token switch: light/dark, density (comfortable/compact), separation (shadow/hairline),
+  shape (rounded/subtle), material (solid/Liquid Glass), window backdrop (solid/Mica), motion
+  (standard/reduced, following the OS setting).
+- Floating surfaces go through `AppSurface`, the one place where the material changes.
+- `test/design/contrast_test.dart` enforces WCAG contrast for every foreground/background pairing, including
+  text on glass over the app's own surfaces.
+- New or changed components get an entry in the design gallery, checked in light and dark.

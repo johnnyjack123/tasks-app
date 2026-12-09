@@ -1,0 +1,326 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:todo_app/features/sync/nextcloud_account.dart';
+import 'package:xml/xml.dart';
+
+/// A calendar on the [FakeCalDav] server.
+class FakeCalendar {
+  FakeCalendar(
+    this.name, {
+    this.color,
+    this.components = const {'VEVENT', 'VTODO'},
+  });
+
+  String name;
+  String? color;
+  final Set<String> components;
+
+  /// Resources by href: iCalendar text and ETag.
+  final resources = <String, ({String ics, String etag})>{};
+  int version = 1;
+}
+
+/// An in-process CalDAV server that answers like Nextcloud (sabre/dav)
+/// for the requests the sync makes.
+///
+/// Only for tests without `testWidgets`, whose binding replaces every
+/// HttpClient with one that answers 400.
+class FakeCalDav {
+  FakeCalDav._(this._server);
+
+  static const user = 'anna';
+  static const password = 'secret';
+  static const _root = '/remote.php/dav/';
+  static const _principal = '/remote.php/dav/principals/users/anna/';
+  static const home = '/remote.php/dav/calendars/anna/';
+
+  static Future<FakeCalDav> start() async {
+    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    final fake = FakeCalDav._(server);
+    server.listen(fake._handle);
+    return fake;
+  }
+
+  final HttpServer _server;
+
+  /// Calendars by href.
+  final calendars = <String, FakeCalendar>{};
+
+  /// `METHOD path` of every request, for checking what the sync sent.
+  final requests = <String>[];
+
+  /// Answer the next PUT with 412, as if another client saved first.
+  int conflictsBeforePut = 0;
+
+  var _etags = 0;
+
+  NextcloudAccount get account => NextcloudAccount(
+    server: Uri.parse('http://127.0.0.1:${_server.port}'),
+    user: user,
+    password: password,
+  );
+
+  Future<void> close() => _server.close(force: true);
+
+  String addCalendar(
+    String slug,
+    String name, {
+    String? color,
+    Set<String> components = const {'VEVENT', 'VTODO'},
+  }) {
+    final href = '$home$slug/';
+    calendars[href] = FakeCalendar(name, color: color, components: components);
+    return href;
+  }
+
+  /// Saves [ics] as another client would; returns the resource href.
+  String putResource(String calendarHref, String name, String ics) {
+    final href = '$calendarHref$name';
+    final calendar = calendars[calendarHref]!;
+    calendar.resources[href] = (ics: ics, etag: _nextEtag());
+    calendar.version++;
+    return href;
+  }
+
+  void deleteResource(String href) {
+    final calendar = calendars[_collectionOf(href)]!;
+    calendar.resources.remove(href);
+    calendar.version++;
+  }
+
+  /// Every task resource's text, by href.
+  Map<String, String> get allResources => {
+    for (final calendar in calendars.values)
+      for (final MapEntry(:key, :value) in calendar.resources.entries)
+        key: value.ics,
+  };
+
+  String _nextEtag() => '"${++_etags}"';
+
+  String _collectionOf(String href) =>
+      href.substring(0, href.lastIndexOf('/', href.length - 2) + 1);
+
+  Future<void> _handle(HttpRequest request) async {
+    final body = await utf8.decoder.bind(request).join();
+    final path = Uri.decodeFull(request.uri.path);
+    requests.add('${request.method} $path');
+    final response = request.response;
+    final expected = 'Basic ${base64.encode(utf8.encode('$user:$password'))}';
+    if (request.headers.value(HttpHeaders.authorizationHeader) != expected) {
+      response.statusCode = 401;
+      await response.close();
+      return;
+    }
+
+    switch (request.method) {
+      case 'PROPFIND':
+        await _propfind(request, path);
+      case 'REPORT':
+        await _report(request, path, body);
+      case 'GET':
+        final resource = calendars[_collectionOf(path)]?.resources[path];
+        if (resource == null) {
+          response.statusCode = 404;
+        } else {
+          response.headers.set(HttpHeaders.etagHeader, resource.etag);
+          response.write(resource.ics);
+        }
+      case 'PUT':
+        _put(request, path, body);
+      case 'DELETE':
+        _delete(request, path);
+      case 'MKCALENDAR':
+        final props = XmlDocument.parse(body);
+        calendars[path] = FakeCalendar(
+          props
+              .findAllElements('displayname', namespaceUri: 'DAV:')
+              .first
+              .innerText,
+          color: props
+              .findAllElements(
+                'calendar-color',
+                namespaceUri: 'http://apple.com/ns/ical/',
+              )
+              .firstOrNull
+              ?.innerText,
+          components: {'VTODO'},
+        );
+        response.statusCode = 201;
+      case 'PROPPATCH':
+        final props = XmlDocument.parse(body);
+        final calendar = calendars[path]!;
+        calendar.name = props
+            .findAllElements('displayname', namespaceUri: 'DAV:')
+            .first
+            .innerText;
+        calendar.color = props
+            .findAllElements(
+              'calendar-color',
+              namespaceUri: 'http://apple.com/ns/ical/',
+            )
+            .firstOrNull
+            ?.innerText;
+        calendar.version++;
+        response.statusCode = 207;
+        response.write(
+          _multistatus(['<d:response><d:href>$path</d:href></d:response>']),
+        );
+      default:
+        response.statusCode = 405;
+    }
+    await response.close();
+  }
+
+  Future<void> _propfind(HttpRequest request, String path) async {
+    final response = request.response;
+    response.statusCode = 207;
+    if (path == _root) {
+      response.write(
+        _multistatus([
+          _entry(
+            path,
+            '<d:current-user-principal><d:href>$_principal</d:href>'
+            '</d:current-user-principal>',
+          ),
+        ]),
+      );
+    } else if (path == _principal) {
+      response.write(
+        _multistatus([
+          _entry(
+            path,
+            '<c:calendar-home-set><d:href>$home</d:href>'
+            '</c:calendar-home-set>',
+          ),
+        ]),
+      );
+    } else if (path == home) {
+      response.write(
+        _multistatus([
+          _entry(home, '<d:resourcetype><d:collection/></d:resourcetype>'),
+          // Not a calendar: must be skipped.
+          _entry(
+            '${home}inbox/',
+            '<d:resourcetype><d:collection/><c:schedule-inbox/></d:resourcetype>',
+          ),
+          for (final MapEntry(key: href, value: calendar) in calendars.entries)
+            _entry(
+              href,
+              '<d:resourcetype><d:collection/><c:calendar/></d:resourcetype>'
+              '<d:displayname>${_escape(calendar.name)}</d:displayname>'
+              '<d:sync-token>http://sabre.io/ns/sync/${calendar.version}</d:sync-token>'
+              '<c:supported-calendar-component-set>'
+              '${calendar.components.map((c) => '<c:comp name="$c"/>').join()}'
+              '</c:supported-calendar-component-set>'
+              '${calendar.color == null ? '' : '<a:calendar-color>${calendar.color}</a:calendar-color>'}',
+            ),
+        ]),
+      );
+    } else {
+      response.statusCode = 404;
+    }
+  }
+
+  Future<void> _report(HttpRequest request, String path, String body) async {
+    final response = request.response;
+    final calendar = calendars[path];
+    if (calendar == null) {
+      response.statusCode = 404;
+      return;
+    }
+    response.statusCode = 207;
+    if (body.contains('calendar-query')) {
+      response.write(
+        _multistatus([
+          for (final MapEntry(key: href, value: resource)
+              in calendar.resources.entries)
+            if (resource.ics.contains('BEGIN:VTODO'))
+              _entry(href, '<d:getetag>${_escape(resource.etag)}</d:getetag>'),
+        ]),
+      );
+      return;
+    }
+    final hrefs = XmlDocument.parse(body)
+        .findAllElements('href', namespaceUri: 'DAV:')
+        .map((e) => Uri.decodeFull(e.innerText));
+    response.write(
+      _multistatus([
+        for (final href in hrefs)
+          if (calendar.resources[href] case final resource?)
+            _entry(
+              href,
+              '<d:getetag>${_escape(resource.etag)}</d:getetag>'
+              '<c:calendar-data>${_escape(resource.ics)}</c:calendar-data>',
+            )
+          else
+            '<d:response><d:href>$href</d:href>'
+                '<d:status>HTTP/1.1 404 Not Found</d:status></d:response>',
+      ]),
+    );
+  }
+
+  void _put(HttpRequest request, String path, String body) {
+    final response = request.response;
+    final calendar = calendars[_collectionOf(path)];
+    if (calendar == null) {
+      response.statusCode = 409;
+      return;
+    }
+    final existing = calendar.resources[path];
+    final ifMatch = request.headers.value('If-Match');
+    final ifNoneMatch = request.headers.value('If-None-Match');
+    if (conflictsBeforePut > 0) {
+      conflictsBeforePut--;
+      response.statusCode = 412;
+      return;
+    }
+    if ((ifMatch != null && existing?.etag != ifMatch) ||
+        (ifNoneMatch == '*' && existing != null)) {
+      response.statusCode = 412;
+      return;
+    }
+    final etag = _nextEtag();
+    calendar.resources[path] = (ics: body, etag: etag);
+    calendar.version++;
+    response
+      ..statusCode = existing == null ? 201 : 204
+      ..headers.set(HttpHeaders.etagHeader, etag);
+  }
+
+  void _delete(HttpRequest request, String path) {
+    final response = request.response;
+    if (calendars.remove(path) != null) {
+      response.statusCode = 204;
+      return;
+    }
+    final calendar = calendars[_collectionOf(path)];
+    final existing = calendar?.resources[path];
+    if (existing == null) {
+      response.statusCode = 404;
+      return;
+    }
+    final ifMatch = request.headers.value('If-Match');
+    if (ifMatch != null && ifMatch != existing.etag) {
+      response.statusCode = 412;
+      return;
+    }
+    calendar!.resources.remove(path);
+    calendar.version++;
+    response.statusCode = 204;
+  }
+
+  String _entry(String href, String props) =>
+      '<d:response><d:href>$href</d:href><d:propstat><d:prop>$props</d:prop>'
+      '<d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>';
+
+  String _multistatus(List<String> responses) =>
+      '<?xml version="1.0"?><d:multistatus xmlns:d="DAV:" '
+      'xmlns:c="urn:ietf:params:xml:ns:caldav" '
+      'xmlns:a="http://apple.com/ns/ical/">${responses.join()}</d:multistatus>';
+
+  String _escape(String text) => text
+      .replaceAll('&', '&amp;')
+      .replaceAll('<', '&lt;')
+      .replaceAll('>', '&gt;');
+}

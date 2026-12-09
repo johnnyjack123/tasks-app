@@ -1,0 +1,658 @@
+import 'dart:async';
+
+import 'package:drift/drift.dart';
+import 'package:flutter/foundation.dart';
+
+import '../../sync/merge.dart';
+import '../domain/models.dart';
+import 'task_database.dart';
+import 'task_store.dart';
+
+/// Connects a [TaskStore] to the database: loads it at startup and writes
+/// every change back.
+///
+/// Writes are coalesced: all changes made in one event-loop turn go to the
+/// database in a single transaction, so rapid edits (typing notes, dragging)
+/// stay cheap. Each write also records which fields changed, which the sync
+/// later uses to merge conflicts field by field.
+///
+/// The sync goes through here too (the methods after [flush]), so the
+/// store, this object's copy of the data and the database always agree,
+/// even when the user edits while a sync is under way.
+class TaskPersistence implements TaskStoreSink {
+  TaskPersistence._(
+    this._db,
+    this._clock,
+    this._lists,
+    this._tasks,
+    this._listDirty,
+    this._taskDirty,
+    this._deletedListIds,
+    this._deletedTaskIds,
+  );
+
+  /// Reads all lists and tasks that are not deleted.
+  static Future<TaskPersistence> open(
+    TaskDatabase db, {
+    DateTime Function()? clock,
+  }) async {
+    final lists = await db.select(db.listRecords).get();
+    final tasks = await db.select(db.taskRecords).get();
+    return TaskPersistence._(
+      db,
+      clock ?? DateTime.now,
+      {
+        for (final row in lists)
+          if (!row.deleted) row.id: _listFromRecord(row),
+      },
+      {
+        for (final row in tasks)
+          if (!row.deleted) row.id: _taskFromRecord(row),
+      },
+      {
+        for (final row in lists)
+          if (!row.deleted && row.dirtyFields != 0) row.id: row.dirtyFields,
+      },
+      {
+        for (final row in tasks)
+          if (!row.deleted && row.dirtyFields != 0) row.id: row.dirtyFields,
+      },
+      {
+        for (final row in lists)
+          if (row.deleted) row.id,
+      },
+      {
+        for (final row in tasks)
+          if (row.deleted) row.id,
+      },
+    );
+  }
+
+  final TaskDatabase _db;
+  final DateTime Function() _clock;
+
+  /// The state the database has (or is about to have), to diff against.
+  final Map<String, TaskList> _lists;
+  final Map<String, Task> _tasks;
+
+  /// [SyncField] masks of edits not uploaded yet, kept current with every
+  /// edit, so a merge never misses one still on its way to the database.
+  final Map<String, int> _listDirty;
+  final Map<String, int> _taskDirty;
+
+  /// Deleted here and not yet on the server, so an incoming server version
+  /// does not bring them back.
+  final Set<String> _deletedListIds;
+  final Set<String> _deletedTaskIds;
+
+  TaskStore? _store;
+  // A counter, since a bare ChangeNotifier cannot be notified from outside.
+  final _localEdits = ValueNotifier(0);
+
+  /// Notifies after each local edit, never for changes from the server.
+  Listenable get localEdits => _localEdits;
+
+  final Map<String, _Pending<TaskList>> _pendingLists = {};
+  final Map<String, _Pending<Task>> _pendingTasks = {};
+  Future<void> _writing = Future.value();
+  bool _scheduled = false;
+
+  /// A store holding the loaded data that reports its changes back here.
+  TaskStore createStore({DateTime Function()? clock}) => _store = TaskStore(
+    lists: _lists.values,
+    tasks: _tasks.values,
+    clock: clock ?? _clock,
+    sink: this,
+  );
+
+  @override
+  void listsChanged(Iterable<TaskList> upserted, Iterable<TaskList> deleted) {
+    for (final list in upserted) {
+      final before = _lists[list.id];
+      _lists[list.id] = list;
+      final fields = before == null
+          ? _allListFields
+          : _changedListFields(before, list);
+      _listDirty[list.id] = (_listDirty[list.id] ?? 0) | fields;
+      _deletedListIds.remove(list.id);
+      _pendingLists.putIfAbsent(list.id, _Pending.new)
+        ..value = list
+        ..deleted = false
+        ..fields |= fields;
+    }
+    for (final list in deleted) {
+      _lists.remove(list.id);
+      _listDirty.remove(list.id);
+      _deletedListIds.add(list.id);
+      _pendingLists.putIfAbsent(list.id, _Pending.new)
+        ..value = list
+        ..deleted = true;
+    }
+    _schedule();
+    _localEdits.value++;
+  }
+
+  @override
+  void tasksChanged(Iterable<Task> upserted, Iterable<Task> deleted) {
+    for (final task in upserted) {
+      final before = _tasks[task.id];
+      _tasks[task.id] = task;
+      final fields = before == null
+          ? _allTaskFields
+          : _changedTaskFields(before, task);
+      _taskDirty[task.id] = (_taskDirty[task.id] ?? 0) | fields;
+      _deletedTaskIds.remove(task.id);
+      _pendingTasks.putIfAbsent(task.id, _Pending.new)
+        ..value = task
+        ..deleted = false
+        ..fields |= fields;
+    }
+    for (final task in deleted) {
+      _tasks.remove(task.id);
+      _taskDirty.remove(task.id);
+      _deletedTaskIds.add(task.id);
+      _pendingTasks.putIfAbsent(task.id, _Pending.new)
+        ..value = task
+        ..deleted = true;
+    }
+    _schedule();
+    _localEdits.value++;
+  }
+
+  /// Writes everything pending; completes when it is on disk.
+  Future<void> flush() {
+    _writing = _writing.then((_) => _write());
+    return _writing;
+  }
+
+  void _schedule() {
+    if (_scheduled) return;
+    _scheduled = true;
+    scheduleMicrotask(flush);
+  }
+
+  /// Runs [write] after everything queued before it, in order with the
+  /// coalesced edits.
+  Future<void> _enqueue(Future<void> Function() write) {
+    _writing = _writing.then((_) => write());
+    return _writing;
+  }
+
+  // The sync's side. Values written to the database are computed when the
+  // write runs, so edits made in between are never overwritten.
+
+  /// All rows, deleted ones included, once pending edits are written.
+  Future<({List<ListRecord> lists, List<TaskRecord> tasks})>
+  syncSnapshot() async {
+    await flush();
+    return (
+      lists: await _db.select(_db.listRecords).get(),
+      tasks: await _db.select(_db.taskRecords).get(),
+    );
+  }
+
+  Iterable<TaskList> get currentLists => _lists.values;
+  Iterable<Task> get currentTasks => _tasks.values;
+  int listDirty(String id) => _listDirty[id] ?? 0;
+  int taskDirty(String id) => _taskDirty[id] ?? 0;
+
+  /// Takes the server's version of a task, keeping fields edited here since
+  /// the last upload (see [mergeTask]). Returns the task as it is now, or
+  /// null if it was deleted here, which the server has yet to learn.
+  Task? acceptRemoteTask(
+    Task remote, {
+    required String href,
+    required String? etag,
+    required String ics,
+  }) {
+    final id = remote.id;
+    if (_deletedTaskIds.contains(id)) return null;
+    final local = _tasks[id];
+    final merged = local == null
+        ? remote
+        : mergeTask(remote: remote, local: local, dirty: taskDirty(id));
+    if (merged != local) {
+      _tasks[id] = merged;
+      _pendingTasks[id]?.value = merged;
+      _store?.applyRemote(tasks: [merged]);
+    }
+    _enqueue(() async {
+      final current = _tasks[id];
+      if (current == null) return;
+      final row = await (_db.select(
+        _db.taskRecords,
+      )..where((t) => t.id.equals(id))).getSingleOrNull();
+      final now = _clock().toUtc().millisecondsSinceEpoch;
+      await _db
+          .into(_db.taskRecords)
+          .insertOnConflictUpdate(
+            _taskCompanion(
+              current,
+              createdAt: row?.createdAt ?? now,
+              now: now,
+            ).copyWith(
+              href: Value(href),
+              etag: Value(etag),
+              baseIcs: Value(ics),
+              dirtyFields: Value(taskDirty(id)),
+            ),
+          );
+    });
+    return merged;
+  }
+
+  /// The server no longer has the task. It goes here too, unless it was
+  /// edited since the last upload: then it is uploaded again as new.
+  void dropRemoteTask(String id) {
+    if (taskDirty(id) != 0 && _tasks.containsKey(id)) {
+      _taskDirty[id] = _allTaskFields;
+      _enqueue(
+        () =>
+            (_db.update(_db.taskRecords)..where((t) => t.id.equals(id))).write(
+              TaskRecordsCompanion(
+                href: const Value(null),
+                etag: const Value(null),
+                baseIcs: const Value(null),
+                dirtyFields: Value(taskDirty(id)),
+              ),
+            ),
+      );
+      return;
+    }
+    _tasks.remove(id);
+    _taskDirty.remove(id);
+    _pendingTasks.remove(id);
+    _store?.applyRemote(removedTasks: [id]);
+    _enqueue(
+      () => (_db.delete(_db.taskRecords)..where((t) => t.id.equals(id))).go(),
+    );
+  }
+
+  /// [sent] reached the server as [ics] at [href]. Edits made since it was
+  /// read stay marked for the next upload.
+  void markTaskUploaded(
+    Task sent, {
+    required String href,
+    required String? etag,
+    required String ics,
+  }) {
+    if (_tasks[sent.id] == sent) _taskDirty.remove(sent.id);
+    _enqueue(
+      () => (_db.update(_db.taskRecords)..where((t) => t.id.equals(sent.id)))
+          .write(
+            TaskRecordsCompanion(
+              href: Value(href),
+              etag: Value(etag),
+              baseIcs: Value(ics),
+              dirtyFields: Value(taskDirty(sent.id)),
+            ),
+          ),
+    );
+  }
+
+  /// The deletion of a task reached the server.
+  void purgeTask(String id) {
+    _deletedTaskIds.remove(id);
+    _enqueue(
+      () => (_db.delete(
+        _db.taskRecords,
+      )..where((t) => t.id.equals(id) & t.deleted)).go(),
+    );
+  }
+
+  /// Takes the server's name and colour of a list (see [mergeList]), or
+  /// adds a list the server has and this device does not. Returns the list
+  /// as it is now, or null if it was deleted here.
+  TaskList? acceptRemoteList(TaskList remote, {required String href}) {
+    final id = remote.id;
+    if (_deletedListIds.contains(id)) return null;
+    final local = _lists[id];
+    final merged = local == null
+        ? remote
+        : mergeList(remote: remote, local: local, dirty: listDirty(id));
+    if (merged != local) {
+      _lists[id] = merged;
+      _pendingLists[id]?.value = merged;
+      _store?.applyRemote(lists: [merged]);
+    }
+    _enqueue(() async {
+      final current = _lists[id];
+      if (current == null) return;
+      await _db
+          .into(_db.listRecords)
+          .insertOnConflictUpdate(
+            _listCompanion(current).copyWith(
+              remoteHref: Value(href),
+              dirtyFields: Value(listDirty(id)),
+            ),
+          );
+    });
+    return merged;
+  }
+
+  /// Connects a list made here to a calendar that already exists, whose
+  /// name and colour then win.
+  void linkList(String id, {required String href}) {
+    _listDirty.remove(id);
+    _enqueue(() async {
+      final current = _lists[id];
+      if (current == null) return;
+      await _db
+          .into(_db.listRecords)
+          .insertOnConflictUpdate(
+            _listCompanion(current).copyWith(
+              remoteHref: Value(href),
+              dirtyFields: Value(listDirty(id)),
+            ),
+          );
+    });
+  }
+
+  /// The server deleted the calendar; the list and its tasks go too.
+  void dropRemoteList(String id) {
+    final taskIds = [
+      for (final task in _tasks.values)
+        if (task.listId == id) task.id,
+    ];
+    _lists.remove(id);
+    _listDirty.remove(id);
+    _pendingLists.remove(id);
+    for (final taskId in taskIds) {
+      _tasks.remove(taskId);
+      _taskDirty.remove(taskId);
+      _pendingTasks.remove(taskId);
+    }
+    _store?.applyRemote(removedLists: [id], removedTasks: taskIds);
+    _enqueue(() async {
+      await (_db.delete(
+        _db.taskRecords,
+      )..where((t) => t.listId.equals(id))).go();
+      await (_db.delete(_db.listRecords)..where((l) => l.id.equals(id))).go();
+    });
+  }
+
+  /// [sent] reached the server at [href].
+  void markListUploaded(TaskList sent, {required String href}) {
+    if (_lists[sent.id] == sent) _listDirty.remove(sent.id);
+    _enqueue(
+      () => (_db.update(_db.listRecords)..where((l) => l.id.equals(sent.id)))
+          .write(
+            ListRecordsCompanion(
+              remoteHref: Value(href),
+              dirtyFields: Value(listDirty(sent.id)),
+            ),
+          ),
+    );
+  }
+
+  /// Remembers the calendar's change token from the last complete pull.
+  void setListToken(String id, String? token) => _enqueue(
+    () => (_db.update(_db.listRecords)..where((l) => l.id.equals(id))).write(
+      ListRecordsCompanion(syncToken: Value(token)),
+    ),
+  );
+
+  /// The deletion of a list reached the server, which took its tasks along.
+  void purgeList(String id) {
+    _deletedListIds.remove(id);
+    _enqueue(() async {
+      await (_db.delete(
+        _db.taskRecords,
+      )..where((t) => t.listId.equals(id) & t.deleted)).go();
+      await (_db.delete(
+        _db.listRecords,
+      )..where((l) => l.id.equals(id) & l.deleted)).go();
+    });
+  }
+
+  /// Makes sure the sync data belongs to [account] (server and user): for
+  /// another account, everything counts as never uploaded, so it is copied
+  /// to the new server instead of mixed up with the old one's paths.
+  Future<void> bindSyncAccount(String account) async {
+    await flush();
+    const key = 'sync.account';
+    final row = await (_db.select(
+      _db.settingRecords,
+    )..where((s) => s.key.equals(key))).getSingleOrNull();
+    if (row?.value == account) return;
+    if (row != null) await _forgetServer();
+    await _db
+        .into(_db.settingRecords)
+        .insertOnConflictUpdate(
+          SettingRecordsCompanion(key: const Value(key), value: Value(account)),
+        );
+  }
+
+  Future<void> _forgetServer() {
+    for (final id in _lists.keys) {
+      _listDirty[id] = _allListFields;
+    }
+    for (final id in _tasks.keys) {
+      _taskDirty[id] = _allTaskFields;
+    }
+    _deletedListIds.clear();
+    _deletedTaskIds.clear();
+    return _enqueue(
+      () => _db.transaction(() async {
+        await (_db.delete(_db.taskRecords)..where((t) => t.deleted)).go();
+        await (_db.delete(_db.listRecords)..where((l) => l.deleted)).go();
+        await _db
+            .update(_db.taskRecords)
+            .write(
+              TaskRecordsCompanion(
+                href: const Value(null),
+                etag: const Value(null),
+                baseIcs: const Value(null),
+                dirtyFields: Value(_allTaskFields),
+              ),
+            );
+        await _db
+            .update(_db.listRecords)
+            .write(
+              ListRecordsCompanion(
+                remoteHref: const Value(null),
+                syncToken: const Value(null),
+                dirtyFields: Value(_allListFields),
+              ),
+            );
+      }),
+    );
+  }
+
+  Future<void> _write() async {
+    _scheduled = false;
+    if (_pendingLists.isEmpty && _pendingTasks.isEmpty) return;
+    final lists = Map.of(_pendingLists);
+    final tasks = Map.of(_pendingTasks);
+    _pendingLists.clear();
+    _pendingTasks.clear();
+    final now = _clock().toUtc().millisecondsSinceEpoch;
+
+    await _db.transaction(() async {
+      await _writeLists(lists);
+      await _writeTasks(tasks, now);
+    });
+  }
+
+  Future<void> _writeLists(Map<String, _Pending<TaskList>> pending) async {
+    final table = _db.listRecords;
+    final existing = {
+      for (final row in await (_db.select(
+        table,
+      )..where((l) => l.id.isIn(pending.keys))).get())
+        row.id: row,
+    };
+    for (final MapEntry(key: id, value: change) in pending.entries) {
+      final row = existing[id];
+      if (change.deleted) {
+        if (row == null) continue;
+        if (row.remoteHref == null) {
+          await (_db.delete(table)..where((l) => l.id.equals(id))).go();
+        } else {
+          await (_db.update(table)..where((l) => l.id.equals(id))).write(
+            const ListRecordsCompanion(deleted: Value(true)),
+          );
+        }
+        continue;
+      }
+      final list = change.value!;
+      await _db
+          .into(table)
+          .insertOnConflictUpdate(
+            _listCompanion(list).copyWith(
+              dirtyFields: Value((row?.dirtyFields ?? 0) | change.fields),
+            ),
+          );
+    }
+  }
+
+  Future<void> _writeTasks(Map<String, _Pending<Task>> pending, int now) async {
+    final table = _db.taskRecords;
+    final existing = {
+      for (final row in await (_db.select(
+        table,
+      )..where((t) => t.id.isIn(pending.keys))).get())
+        row.id: row,
+    };
+    for (final MapEntry(key: id, value: change) in pending.entries) {
+      final row = existing[id];
+      if (change.deleted) {
+        if (row == null) continue;
+        // Never uploaded: nothing to delete on the server, forget it.
+        if (row.href == null) {
+          await (_db.delete(table)..where((t) => t.id.equals(id))).go();
+        } else {
+          await (_db.update(table)..where((t) => t.id.equals(id))).write(
+            TaskRecordsCompanion(
+              deleted: const Value(true),
+              modifiedAt: Value(now),
+            ),
+          );
+        }
+        continue;
+      }
+      final task = change.value!;
+      await _db
+          .into(table)
+          .insertOnConflictUpdate(
+            _taskCompanion(
+              task,
+              createdAt: row?.createdAt ?? now,
+              now: now,
+            ).copyWith(
+              dirtyFields: Value((row?.dirtyFields ?? 0) | change.fields),
+            ),
+          );
+    }
+  }
+}
+
+ListRecordsCompanion _listCompanion(TaskList list) => ListRecordsCompanion(
+  id: Value(list.id),
+  name: Value(list.name),
+  color: Value(list.color.name),
+  icon: Value(list.icon.name),
+  sortOrder: Value(list.sortOrder),
+  deleted: const Value(false),
+);
+
+TaskRecordsCompanion _taskCompanion(
+  Task task, {
+  required int createdAt,
+  required int now,
+}) => TaskRecordsCompanion(
+  id: Value(task.id),
+  listId: Value(task.listId),
+  parentId: Value(task.parentId),
+  title: Value(task.title),
+  notes: Value(task.notes),
+  dueDate: Value(_formatDate(task.dueDate)),
+  priority: Value(task.priority),
+  completedAt: Value(task.completedAt?.toUtc().millisecondsSinceEpoch),
+  sortOrder: Value(task.sortOrder),
+  createdAt: Value(createdAt),
+  modifiedAt: Value(now),
+  deleted: const Value(false),
+);
+
+class _Pending<T> {
+  T? value;
+  bool deleted = false;
+  int fields = 0;
+}
+
+final int _allListFields = SyncField.maskOf([
+  SyncField.name,
+  SyncField.color,
+  SyncField.icon,
+]);
+
+final int _allTaskFields = SyncField.maskOf([
+  SyncField.title,
+  SyncField.notes,
+  SyncField.dueDate,
+  SyncField.priority,
+  SyncField.completed,
+  SyncField.parent,
+  SyncField.sortOrder,
+  SyncField.list,
+]);
+
+/// List order is local only (CalDAV has no standard for it), so it is not a
+/// sync field.
+int _changedListFields(TaskList a, TaskList b) => SyncField.maskOf([
+  if (a.name != b.name) SyncField.name,
+  if (a.color != b.color) SyncField.color,
+  if (a.icon != b.icon) SyncField.icon,
+]);
+
+int _changedTaskFields(Task a, Task b) => SyncField.maskOf([
+  if (a.title != b.title) SyncField.title,
+  if (a.notes != b.notes) SyncField.notes,
+  if (a.dueDate != b.dueDate) SyncField.dueDate,
+  if (a.priority != b.priority) SyncField.priority,
+  if (a.completedAt != b.completedAt) SyncField.completed,
+  if (a.parentId != b.parentId) SyncField.parent,
+  if (a.sortOrder != b.sortOrder) SyncField.sortOrder,
+  if (a.listId != b.listId) SyncField.list,
+]);
+
+TaskList _listFromRecord(ListRecord row) => TaskList(
+  id: row.id,
+  name: row.name,
+  color: ListColor.values.asNameMap()[row.color] ?? ListColor.blue,
+  icon: ListIcon.values.asNameMap()[row.icon] ?? ListIcon.list,
+  sortOrder: row.sortOrder,
+);
+
+Task _taskFromRecord(TaskRecord row) => Task(
+  id: row.id,
+  listId: row.listId,
+  parentId: row.parentId,
+  title: row.title,
+  notes: row.notes,
+  dueDate: _parseDate(row.dueDate),
+  priority: row.priority,
+  completedAt: row.completedAt == null
+      ? null
+      : DateTime.fromMillisecondsSinceEpoch(
+          row.completedAt!,
+          isUtc: true,
+        ).toLocal(),
+  sortOrder: row.sortOrder,
+);
+
+String? _formatDate(DateTime? date) {
+  if (date == null) return null;
+  String two(int n) => n.toString().padLeft(2, '0');
+  return '${date.year.toString().padLeft(4, '0')}-${two(date.month)}-${two(date.day)}';
+}
+
+DateTime? _parseDate(String? text) {
+  if (text == null) return null;
+  final parts = text.split('-');
+  if (parts.length != 3) return null;
+  final [year, month, day] = parts.map(int.tryParse).toList();
+  if (year == null || month == null || day == null) return null;
+  return DateTime(year, month, day);
+}

@@ -1,0 +1,244 @@
+{
+  "@@locale": "en",
+  "smartToday": "Today",
+  "smartScheduled": "Scheduled",
+  "smartAll": "All",
+  "smartFlagged": "Flagged",
+  "myLists": "My Lists",
+  "addList": "Add List",
+  "newListName": "New List",
+  "searchPlaceholder": "Search",
+  "searchResults": "Results",
+  "noSearchResults": "No results for “{query}”",
+  "@noSearchResults": {
+    "placeholders": {
+      "query": {
+        "type": "String"
+      }
+    }
+  },
+  "newTaskPlaceholder": "New Task",
+  "completedSection": "Completed",
+  "@completedSection": {
+    "description": "Header of the foldable section with completed tasks at the end of a list."
+  },
+  "completedCount": "{count, plural, =1{1 completed task} other{{count} completed tasks}}",
+  "@completedCount": {
+    "description": "Spoken label of the completed section header.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "emptyTitle": "No Tasks",
+  "emptyMessage": "Everything is done. Enjoy the free time.",
+  "overdue": "Overdue",
+  "today": "Today",
+  "tomorrow": "Tomorrow",
+  "yesterday": "Yesterday",
+  "subtaskCount": "{count, plural, =1{1 subtask} other{{count} subtasks}}",
+  "@subtaskCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "markCompleted": "Mark “{title}” as completed",
+  "@markCompleted": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "markOpen": "Mark “{title}” as open",
+  "@markOpen": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "flagTask": "Flag",
+  "unflagTask": "Remove Flag",
+  "back": "Back",
+  "designGallery": "Design Gallery",
+  "taskDetails": "Details",
+  "openDetails": "Show Details",
+  "closeDetails": "Close Details",
+  "titlePlaceholder": "Title",
+  "notesPlaceholder": "Notes",
+  "dueDate": "Date",
+  "noDate": "No Date",
+  "nextWeek": "Next Week",
+  "list": "List",
+  "subtasks": "Subtasks",
+  "newSubtaskPlaceholder": "New Subtask",
+  "deleteTask": "Delete Task",
+  "taskDeleted": "“{title}” deleted",
+  "@taskDeleted": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "undo": "Undo",
+  "moveTo": "Move to",
+  "indent": "Make Subtask",
+  "outdent": "Move Out of Parent",
+  "expandSubtasks": "Show Subtasks of “{title}”",
+  "@expandSubtasks": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "collapseSubtasks": "Hide Subtasks of “{title}”",
+  "@collapseSubtasks": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "previousMonth": "Previous Month",
+  "nextMonth": "Next Month",
+  "listInfo": "List Info…",
+  "listName": "Name",
+  "listColor": "Color",
+  "listIcon": "Icon",
+  "deleteList": "Delete List",
+  "listDeleted": "List “{name}” deleted",
+  "@listDeleted": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "done": "Done",
+  "markCompletedShort": "Mark as Completed",
+  "markOpenShort": "Mark as Open",
+  "dueToday": "Due Today",
+  "removeDate": "Remove Date",
+  "editTitle": "Edit Title",
+  "newTask": "New Task",
+  "colorName": "{color, select, red{Red} orange{Orange} yellow{Yellow} green{Green} mint{Mint} teal{Teal} cyan{Cyan} blue{Blue} indigo{Indigo} purple{Purple} pink{Pink} brown{Brown} other{Graphite}}",
+  "@colorName": {
+    "placeholders": {
+      "color": {
+        "type": "String"
+      }
+    }
+  },
+  "iconName": "{icon, select, house{Home} briefcase{Work} cart{Shopping} airplane{Travel} lightbulb{Idea} book{Book} gift{Gift} heart{Heart} star{Star} other{List}}",
+  "@iconName": {
+    "placeholders": {
+      "icon": {
+        "type": "String"
+      }
+    }
+  },
+  "movedToList": "Moved to “{name}”",
+  "@movedToList": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "keyCtrl": "Ctrl",
+  "keyShift": "Shift",
+  "keyDelete": "Del",
+  "moveUp": "Move Up",
+  "moveDown": "Move Down",
+  "listInfoTitle": "List Info",
+  "defaultListName": "Personal",
+  "settings": "Settings",
+  "appearance": "Appearance",
+  "appearanceSystem": "System",
+  "appearanceLight": "Light",
+  "appearanceDark": "Dark",
+  "density": "Density",
+  "densityComfortable": "Comfortable",
+  "densityCompact": "Compact",
+  "separation": "Separation",
+  "separationShadow": "Shadows",
+  "separationHairline": "Lines",
+  "corners": "Corners",
+  "cornersRounded": "Rounded",
+  "cornersSubtle": "Subtle",
+  "liquidGlass": "Liquid Glass",
+  "liquidGlassHint": "Menus, panels and bars made of glass",
+  "mica": "Mica",
+  "micaHint": "Windows backdrop behind the sidebar",
+  "minimizeWindow": "Minimize",
+  "maximizeWindow": "Maximize",
+  "restoreWindow": "Restore Down",
+  "closeWindow": "Close",
+  "language": "Language",
+  "languageName": "English",
+  "@languageName": {
+    "description": "The name of this language, written in it. The language setting lists every translation by this name."
+  },
+  "languageSystem": "System",
+  "cancel": "Cancel",
+  "syncSection": "Nextcloud",
+  "accountNotConnected": "Not connected",
+  "accountSummary": "{user} on {host}",
+  "@accountSummary": {
+    "placeholders": {
+      "user": {
+        "type": "String"
+      },
+      "host": {
+        "type": "String"
+      }
+    }
+  },
+  "accountConnect": "Connect…",
+  "accountEdit": "Edit…",
+  "accountSignOut": "Sign Out",
+  "accountTitle": "Connect to Nextcloud",
+  "accountPrivacy": "Your sign-in stays on this device; the password is stored encrypted.",
+  "accountServer": "Server address",
+  "accountServerPlaceholder": "cloud.example.com",
+  "accountUser": "User name",
+  "accountPassword": "App password",
+  "accountPasswordKept": "Saved",
+  "@accountPasswordKept": {
+    "description": "Placeholder of the empty password field when a password is already stored; leaving it empty keeps that one."
+  },
+  "accountPasswordHint": "Create one in Nextcloud under Personal settings → Security → Devices & sessions.",
+  "accountChecking": "Checking the connection…",
+  "accountSave": "Connect",
+  "accountSaveAnyway": "Save Anyway",
+  "accountErrorAddress": "Enter the address of your Nextcloud.",
+  "accountErrorFields": "Enter your user name and an app password.",
+  "accountErrorUnauthorized": "The user name or app password is wrong.",
+  "accountErrorNotNextcloud": "No Nextcloud answers at this address.",
+  "accountErrorCertificate": "The server's certificate is not trusted.",
+  "accountErrorUnreachable": "The server can't be reached right now. You can save anyway.",
+  "accountInsecure": "This address is not encrypted (http); the password would be sent in plain text.",
+  "accountConnected": "Connected to Nextcloud",
+  "syncNow": "Sync now",
+  "syncStatusSyncing": "Syncing…",
+  "syncStatusSynced": "Synced at {time}",
+  "@syncStatusSynced": {
+    "placeholders": {
+      "time": {
+        "type": "DateTime",
+        "format": "Hm"
+      }
+    }
+  },
+  "syncStatusNever": "Not synced yet",
+  "syncStatusOffline": "Offline – changes go out later",
+  "syncErrorUnauthorized": "Nextcloud refused the sign-in. Check the app password.",
+  "syncErrorCertificate": "The server's certificate is not trusted.",
+  "syncErrorServer": "Sync failed; it will be tried again."
+}

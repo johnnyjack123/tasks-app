@@ -92,6 +92,14 @@ On touch screens, a long press picks up a task or list to drag it; holding still
 its menu instead (completed tasks open the menu at once). Android's back button closes the details,
 then returns from a list to the sidebar.
 
+Swiping a task works as in iOS lists (`AppSwipeActions`): toward the end uncovers **Done** (or
+**Reopen**), toward the start **Details**, **Flag** and **Delete**. A long swipe past about half the row
+runs the outermost button at once (done, or delete with undo), with a haptic tick at the threshold. One
+row is open at a time; a tap, scrolling or opening another row closes it. Screen readers get the same
+actions as custom actions of the row. With touch, task rows are one finger target (44 px) tall: title and
+circle are centred in that first line, and the circle takes taps across the gutter and the gap to the
+title.
+
 In debug builds the brush icon at the bottom of the sidebar opens the **design gallery**.
 
 ### Native ARM64 on Windows on ARM
@@ -271,6 +279,11 @@ Settings → Data:
   ([reference](https://developers.google.com/workspace/tasks/reference/rest/v1/tasks)); Takeout may
   carry times (`scheduled_time`), which the import uses when present.
 
+  Takeout also keeps every past occurrence of a repeating task, including the ones never done, which
+  Google hides (`visibility: PAST_HIDDEN`); a daily series leaves hundreds. The import leaves those out,
+  and importing again removes the ones an earlier version added if they are still open. The app has no
+  repeating tasks yet, so a series that is still running comes over only as its past, done occurrences.
+
 ### Languages
 
 Every UI text is a key in `lib/l10n/app_<code>.arb` (English is the template). To add a language, add
@@ -305,7 +318,11 @@ bends what lies beyond the panel's edge into it, like the lip of a lens.
 - **Windows and Linux (Skia):** shader filters on the backdrop need Impeller, which Flutter does not use
   there yet. The rim is imitated with a few scaled copies of the backdrop, each clipped to a ring.
 
-Only what the app itself draws can be refracted: Flutter cannot see behind its own window.
+Only what the app itself draws can be refracted: Flutter cannot see behind its own window. Native code
+would not change that on Windows: the compositor lends an app what lies behind its window only through
+`HostBackdropBrush`, whose effect graph takes blur, tint, saturation and lighting but no displacement or
+pixel shader ([Win2D: `DisplacementMapEffect` is NoComposition](https://microsoft.github.io/Win2D/WinUI2/html/T_Microsoft_Graphics_Canvas_Effects_DisplacementMapEffect.htm)),
+so it can blur the desktop behind the window but not bend it.
 
 ### Design-token rules
 

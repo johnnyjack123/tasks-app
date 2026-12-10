@@ -5,6 +5,8 @@ import 'dart:io';
 import 'package:ffi/ffi.dart';
 import 'package:flutter/services.dart';
 
+import 'secret_service_cipher.dart';
+
 /// Encrypts small secrets, such as the account password, so that only the
 /// current user on this device can read them back. The sealed text can then
 /// sit in an ordinary file or database.
@@ -20,6 +22,7 @@ abstract interface class SecretCipher {
   static SecretCipher? forPlatform() => switch (Platform.operatingSystem) {
     'windows' => const DpapiCipher(),
     'android' => const AndroidKeystoreCipher(),
+    'linux' => const SecretServiceCipher(),
     _ => null,
   };
 }

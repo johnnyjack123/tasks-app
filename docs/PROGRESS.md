@@ -71,26 +71,25 @@ None blocking.
 - Per-monitor wallpapers, snap layouts, `AppDragFlight` gallery entry, persisting collapsed subtasks.
 - **Goldens** only compare on Windows ARM64.
 
-## Verification state (2026-12-10)
+## Verification state (2026-12-10, v0.5.0)
 
-- `flutter analyze`: no issues. `flutter test`: 249 passed, 2 skipped (the shader tests, which need
-  `--enable-impeller`). New this round:
-  - VTODO ATTACH and Apple location VALARM, read from a foreign task and written back losslessly;
-  - attachment service against the fake server (now with WebDAV files): copy in, upload into a
-    folder per task without overwriting, download once then cache, no password to foreign hosts,
-    removing keeps the server file;
-  - file drop on a task row through simulated platform messages (hover, leave, drop, miss);
-  - migrations v1, v3 → v4, and a v4 database set back to 3 by an older app;
-  - merge keeps files waiting for upload; backups carry links and places but not local copies;
-  - golden `app_details_attachments_light.png` (location row read-only, pending PDF, remote image
-    with save disabled without an account), reviewed.
-- Builds: `flutter build windows --release` OK; `flutter build apk --release --target-platform
-  android-arm64` OK (20.8 MB, includes lintVital) with the Kotlin widget, geofencing and FileOpener.
-- v0.3.0 released with both assets after fixing the Android build tools.
-- **Not verified**: anything on a real phone (reminders, geofences and the held-until-unlocked path,
-  widget, place search, opening files), a real Nextcloud upload, OLE drag in/out with a real mouse in
-  the built app (the drop path is covered by the simulated test only), toast click with the app
-  closed.
+- `flutter analyze`: no issues. `flutter test --concurrency=4`: 249 passed, 2 skipped (shader tests,
+  need `--enable-impeller`). The default concurrency hung twice with no tester process alive while
+  two Gradle daemons held the RAM (2.3 GB free); `gradlew --stop` and 4 workers fixed it.
+  - `background_sync_test.dart` now also checks the `afterSync` hook (not called without an account,
+    gets the synced store otherwise).
+- GitHub Actions run 48545347913 (dispatched on main, before the version bump): Windows x64, Linux
+  x64 and Linux arm64 all green (2–4 min each). The keyring tests (3) passed against a real
+  gnome-keyring on both Linux runners. Artifacts checked: x86-64 setup exe and zip, x86-64 and
+  aarch64 ELF binaries with `libsqlite3.so` bundled.
+- Local: `flutter build windows --release` and `flutter build apk --release` OK (APK 20.9 MB;
+  `SyncWorker` kept by R8, work-runtime merged). `package_windows.ps1` built zip + setup; the setup
+  is ARM64, `asInvoker`, and its payload unpacks with the system tar.
+- **Not verified**: the Android background run on a device (WorkManager scheduling, the headless
+  engine, the awaitIdle gate), the Linux app's window and keyring prompt on a real desktop (WSL could
+  not start its VM), installing from the setup exe end to end (would replace the user's install),
+  plus everything listed before: phone features, real Nextcloud upload, OLE drag with a real mouse,
+  toast click with the app closed.
 
 ---
 

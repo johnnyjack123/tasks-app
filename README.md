@@ -25,24 +25,34 @@ The release APK is signed with the debug key: fine for installing on your own ph
 
 ### Releases
 
-Every version people use is a GitHub release with the Windows builds and the APK attached:
+Every version people use is a GitHub release with all builds attached. Nothing is built locally:
 
 ```sh
 # bump version: in pubspec.yaml, commit, then
-powershell -ExecutionPolicy Bypass -File tool\release.ps1
+powershell -ExecutionPolicy Bypass -File toolelease.ps1 [-NotesFile notes.md]
 ```
 
-It builds both and packs the Windows build (`tool/package_windows.ps1`) twice: a zip with `install.ps1`
-and a double-clickable `Install.cmd`, and `Tasks-<version>-windows-<arch>-setup.exe`, the same as a
-self-extracting IExpress package that installs and starts the app. A Flutter app is an exe plus its
-engine DLL and data folder, so the exe alone cannot run; the setup is the one file to download. Then
-it pushes, tags `v<version>` and creates the release.
+The script pushes, tags the commit `v<version>` with the notes as the tag message, and pushes the tag.
+That starts `.github/workflows/release.yml`, whose jobs run in parallel, each on a runner of its own
+architecture (nothing emulated): tests and analysis on Windows on ARM (where the goldens are made),
+Windows arm64 and x64, Linux x64 and arm64 (with the keyring test against a real gnome-keyring), and
+the arm64 APK. When all are green it publishes the release. Started by hand from the Actions tab, it
+builds a branch and keeps the files as run artifacts instead. `.github/workflows/ci.yml` runs analysis
+and tests on every push to `main`.
 
-Publishing the release starts `.github/workflows/desktop.yml`, which builds Windows x64, Linux x64
-and Linux arm64 on runners of those architectures (nothing emulated) and attaches them a few minutes
-later. Started by hand from the Actions tab without a tag, it builds a branch and keeps the files as
-run artifacts, to try a change first. The Linux runs also test the keyring code against a real
-gnome-keyring.
+The Windows build is packed (`tool/package_windows.ps1`) twice: a zip with `install.ps1` and a
+double-clickable `Install.cmd`, and `Tasks-<version>-windows-<arch>-setup.exe`, the same as a
+self-extracting IExpress package that installs and starts the app. A Flutter app is an exe plus its
+engine DLL and data folder, so the exe alone cannot run; the setup is the one file to download.
+
+The APK is signed with the debug key the earlier releases were built with, so it installs over them.
+The workflow takes that key from the repository secret `ANDROID_DEBUG_KEYSTORE` (the base64 of
+`~/.android/debug.keystore`) and refuses to release without it:
+
+```powershell
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("$HOME\.android\debug.keystore")) |
+    gh secret set ANDROID_DEBUG_KEYSTORE --repo johnnyjack123/tasks-app
+```
 
 ### Install on Windows
 
@@ -72,7 +82,7 @@ and libsecret for the Nextcloud password; desktops have both. Reminders and back
 Windows and Android only so far.
 
 To build it yourself (`flutter build linux --release`), see the packages the workflow installs in
-`.github/workflows/desktop.yml`; `tool/package_linux.sh` packs the build like a release.
+`.github/workflows/release.yml`; `tool/package_linux.sh` packs the build like a release.
 
 ### Shortcuts
 

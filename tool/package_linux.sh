@@ -2,7 +2,7 @@
 # Packs the Linux release build (`flutter build linux --release`) into
 # Tasks-<version>-linux-<arch>.tar.gz: the app folder, its icon, install.sh
 # and uninstall.sh. Prints the path of the archive.
-# Used by .github/workflows/desktop.yml.
+# Used by .github/workflows/release.yml.
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)

@@ -1,27 +1,27 @@
 <#
 .SYNOPSIS
-Builds the app for Windows and Android and publishes both as a GitHub
-release of the version in pubspec.yaml.
+Releases the version in pubspec.yaml: pushes the commit and a tag, and
+GitHub Actions builds and publishes the rest.
 
 .DESCRIPTION
 Bump `version:` in pubspec.yaml and commit first: the release is tagged on
-the current commit, so the tree must be clean. The script then
-  1. builds the Windows release and an arm64 APK (skip with -SkipBuild),
-  2. packs the Windows build into a zip and a setup exe
-     (tool\package_windows.ps1),
-  3. pushes the commit, tags it v<version> and creates the GitHub release
-     with those and Tasks-<version>-android-arm64.apk attached.
-Publishing the release starts .github/workflows/desktop.yml, which adds
-the x64 Windows and the Linux builds.
+the current commit, so the tree must be clean. The script pushes, then tags
+the commit v<version> with the release notes as the tag's message and pushes
+the tag. That starts .github/workflows/release.yml, which tests and builds
+Windows arm64 and x64, Linux x64 and arm64 and the Android APK in parallel on
+GitHub's runners and publishes the release with all of them. Nothing is
+built here, so the build does not compete with the rest of the machine for
+memory.
 Release notes default to the commit subjects since the previous tag.
 
 .EXAMPLE
-powershell -ExecutionPolicy Bypass -File tool\release.ps1
+powershell -ExecutionPolicy Bypass -File tool\release.ps1 -NotesFile notes.md
 #>
 param(
-    [switch]$SkipBuild,
     # Markdown for the release page instead of the commit subjects.
-    [string]$Notes
+    [string]$Notes,
+    # A file with that Markdown.
+    [string]$NotesFile
 )
 
 $ErrorActionPreference = 'Stop'
@@ -40,22 +40,7 @@ $tag = "v$version"
 if (git status --porcelain) { throw 'Commit everything first: the release is tagged on the current commit.' }
 if (git tag --list $tag) { throw "$tag exists already. Bump the version in pubspec.yaml." }
 
-if (-not $SkipBuild) {
-    Invoke-Checked flutter @('build', 'windows', '--release')
-    Invoke-Checked flutter @('build', 'apk', '--release', '--target-platform', 'android-arm64')
-}
-
-$apk = 'build\app\outputs\flutter-apk\app-release.apk'
-if (-not (Test-Path $apk)) { throw 'No release APK found.' }
-
-$out = Join-Path $root 'build\release'
-if (Test-Path $out) { Remove-Item -Recurse -Force $out }
-# The zip and the setup exe; fails unless the build carries this version.
-$windowsFiles = @(& (Join-Path $PSScriptRoot 'package_windows.ps1') -Root $root -OutDir $out)
-$arch = ([IO.Path]::GetFileNameWithoutExtension($windowsFiles[0]) -split '-')[-1]
-$apkOut = Join-Path $out "Tasks-$version-android-arm64.apk"
-Copy-Item $apk $apkOut
-
+if ($NotesFile) { $Notes = Get-Content -Raw -Encoding UTF8 $NotesFile }
 if (-not $Notes) {
     # Windows PowerShell turns a native tool's stderr into a terminating
     # error under 'Stop'; the first release has no previous tag to find.
@@ -65,19 +50,13 @@ if (-not $Notes) {
     $range = if ($previous) { "$previous..HEAD" } else { 'HEAD' }
     $Notes = (git log --pretty='- %s' $range) -join "`n"
 }
-$notesFile = Join-Path $out 'notes.md'
-Set-Content -Encoding utf8 -Path $notesFile -Value @"
-$Notes
-
-**Windows:** download and run ``Tasks-$version-windows-<arm64|x64>-setup.exe``, or unzip the zip and double-click ``Install.cmd``. Both install for the current user, without administrator rights, and update an earlier installation; your tasks are kept. Windows warns about an unknown publisher because the app is not signed: choose *More info*, then *Run anyway*. The $arch build is attached right away; the x64 and Linux builds follow a few minutes later from GitHub Actions.
-
-**Linux:** unpack ``Tasks-$version-linux-<x64|arm64>.tar.gz`` and run ``./install.sh``.
-
-**Android:** open the APK on the phone and allow installing from this source. It is signed with the debug key, so it installs over earlier builds from this repository but not over a store version.
-"@
+$message = Join-Path ([IO.Path]::GetTempPath()) "tasks-$tag-notes.md"
+[IO.File]::WriteAllText($message, $Notes, (New-Object Text.UTF8Encoding $false))
 
 Invoke-Checked git @('push')
-Invoke-Checked git @('tag', $tag)
+# --cleanup=verbatim keeps Markdown headings, which git would otherwise take
+# for comments and drop.
+Invoke-Checked git @('tag', '--annotate', '--cleanup=verbatim', '--file', $message, $tag)
 Invoke-Checked git @('push', 'origin', $tag)
-Invoke-Checked gh (@('release', 'create', $tag) + $windowsFiles + @($apkOut, '--title', "Tasks $version", '--notes-file', $notesFile))
-Write-Output "Released $tag"
+Remove-Item $message
+Write-Output "Pushed $tag; GitHub Actions builds and publishes it in a few minutes (gh run watch)."

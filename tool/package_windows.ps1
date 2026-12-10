@@ -12,7 +12,7 @@ A Flutter app is an exe plus its engine DLL and data folder, so the exe
 alone cannot run; the setup is the single file to download.
 
 Writes the paths of the created files to the pipeline. Used by release.ps1
-and by .github/workflows/desktop.yml.
+and by .github/workflows/release.yml.
 
 .EXAMPLE
 powershell -ExecutionPolicy Bypass -File tool\package_windows.ps1

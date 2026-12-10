@@ -36,6 +36,7 @@ class GoogleTask {
     this.parentId,
     this.position = '',
     this.links = const [],
+    this.hidden = false,
   });
 
   /// Reads the JSON both sources use; null for entries that are not
@@ -45,11 +46,14 @@ class GoogleTask {
     if (id is! String || json['deleted'] == true) return null;
     final completed = json['status'] == 'completed';
     final scheduled = _scheduledStart(json['scheduled_time']);
+    final visibility = json['visibility'];
     return GoogleTask(
       id: id,
       title: (json['title'] as String? ?? '').trim(),
       notes: (json['notes'] as String? ?? '').trim(),
       completed: completed,
+      hidden:
+          !completed && visibility is String && visibility.endsWith('HIDDEN'),
       completedAt: completed
           ? _parseInstant(json['completed']) ?? _parseInstant(json['updated'])
           : null,
@@ -86,6 +90,11 @@ class GoogleTask {
 
   /// E.g. the mail a task was created from in Gmail.
   final List<({String description, String url})> links;
+
+  /// An open task Google no longer shows. Takeout keeps every past
+  /// occurrence of a repeating task, also the ones never done, and marks
+  /// those `visibility: PAST_HIDDEN`; a daily series leaves hundreds.
+  final bool hidden;
 }
 
 /// Reads a Google Takeout export of Tasks.
@@ -216,12 +225,14 @@ class GoogleTasksClient {
   }
 }
 
-/// What importing [GoogleTaskList]s would add.
+/// What importing [GoogleTaskList]s would add, and what it would clean up.
 class GoogleImportPlan {
   const GoogleImportPlan({
     required this.newLists,
     required this.tasks,
     required this.completedCount,
+    this.hiddenCount = 0,
+    this.staleIds = const [],
   });
 
   /// Lists that do not exist here by name and are created.
@@ -231,7 +242,15 @@ class GoogleImportPlan {
   final List<Task> tasks;
   final int completedCount;
 
-  ({int lists, int tasks}) apply(
+  /// Tasks left out because Google hides them ([GoogleTask.hidden]).
+  final int hiddenCount;
+
+  /// Hidden tasks that an earlier import added (before 0.6.0 it took them
+  /// along, or they were shown back then) and that are still open here;
+  /// [apply] deletes them.
+  final List<String> staleIds;
+
+  ({int lists, int tasks, int removed}) apply(
     TaskStore store, {
     required bool includeCompleted,
   }) {
@@ -243,20 +262,24 @@ class GoogleImportPlan {
           ];
     // Lists that would stay empty are not worth creating.
     final used = {for (final task in chosen) task.listId};
-    return store.insertMissing(
+    final removed = store.deleteTasks(staleIds).length;
+    final added = store.insertMissing(
       lists: [
         for (final list in newLists)
           if (used.contains(list.id)) list,
       ],
       tasks: chosen,
     );
+    return (lists: added.lists, tasks: added.tasks, removed: removed);
   }
 }
 
 /// Maps Google's lists onto this app: a list whose name exists here
-/// (ignoring case) takes its tasks, any other becomes a new list.
+/// (ignoring case) takes its tasks, any other becomes a new list. Tasks
+/// Google hides are left out.
 ///
-/// Task ids derive from Google's, so importing twice adds nothing twice.
+/// Task ids derive from Google's, so importing twice adds nothing twice,
+/// and a hidden task an earlier import added can be found again.
 GoogleImportPlan planGoogleImport(
   TaskStore store,
   List<GoogleTaskList> source, {
@@ -269,6 +292,19 @@ GoogleImportPlan planGoogleImport(
       ? 0
       : store.lists.last.sortOrder + sortOrderStep;
   final tasks = <Task>[];
+  var hiddenCount = 0;
+  final staleIds = <String>[];
+
+  for (final googleList in source) {
+    for (final task in googleList.tasks) {
+      if (!task.hidden) continue;
+      hiddenCount++;
+      final id = _localId('task', task.id);
+      if (store.taskById(id) case final earlier? when !earlier.isCompleted) {
+        staleIds.add(id);
+      }
+    }
+  }
 
   for (final googleList in source) {
     final name = googleList.title.isEmpty ? 'Google Tasks' : googleList.title;
@@ -294,13 +330,19 @@ GoogleImportPlan planGoogleImport(
     newLists: newLists,
     tasks: tasks,
     completedCount: tasks.where((t) => t.isCompleted).length,
+    hiddenCount: hiddenCount,
+    staleIds: staleIds,
   );
 }
 
 List<Task> _tasksOf(GoogleTaskList list, String listId, DateTime now) {
-  final known = {for (final task in list.tasks) task.id};
+  final shown = [
+    for (final task in list.tasks)
+      if (!task.hidden) task,
+  ];
+  final known = {for (final task in shown) task.id};
   final siblings = <String?, List<GoogleTask>>{};
-  for (final task in list.tasks) {
+  for (final task in shown) {
     final parent = known.contains(task.parentId) ? task.parentId : null;
     siblings.putIfAbsent(parent, () => []).add(task);
   }

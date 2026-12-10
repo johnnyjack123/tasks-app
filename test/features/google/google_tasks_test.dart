@@ -171,7 +171,7 @@ void main() {
         parseTakeout(_takeout),
         now: now,
       ).apply(store, includeCompleted: true);
-      expect(first, (lists: 1, tasks: 5));
+      expect(first, (lists: 1, tasks: 5, removed: 0));
       for (final list in store.lists) {
         for (final task in store.tasksOf(list.id)) {
           expect(task.id, matches(RegExp(r'^[A-Za-z0-9._-]+$')));
@@ -182,7 +182,7 @@ void main() {
         parseTakeout(_takeout),
         now: now,
       ).apply(store, includeCompleted: true);
-      expect(second, (lists: 0, tasks: 0));
+      expect(second, (lists: 0, tasks: 0, removed: 0));
     });
 
     test('without completed tasks, lists that would stay empty are not '
@@ -193,8 +193,99 @@ void main() {
         parseTakeout(_takeout),
         now: now,
       ).apply(store, includeCompleted: false);
-      expect(added, (lists: 0, tasks: 3));
+      expect(added, (lists: 0, tasks: 3, removed: 0));
       expect(store.lists.map((l) => l.name), ['Meine Aufgaben']);
+    });
+
+    group('repeating tasks', () {
+      Map<String, Object?> occurrence(
+        String id, {
+        required bool done,
+        bool hidden = true,
+      }) => {
+        'kind': 'tasks#task',
+        'id': id,
+        'title': 'Water the plants',
+        'status': done ? 'completed' : 'needsAction',
+        if (done) 'completed': '2026-12-01T18:00:00.000Z',
+        'task_recurrence_id': 'R1',
+        if (hidden) 'visibility': 'PAST_HIDDEN',
+        'scheduled_time': [
+          {'current': true, 'start': '2026-12-01T17:00:00Z'},
+        ],
+      };
+
+      List<GoogleTaskList> export(List<Map<String, Object?>> tasks) =>
+          parseTakeout(
+            jsonEncode({
+              'kind': 'tasks#taskLists',
+              'items': [
+                {
+                  'kind': 'tasks#taskList',
+                  'id': 'L1',
+                  'title': 'Meine Aufgaben',
+                  'items': tasks,
+                },
+              ],
+            }),
+          );
+
+      test('missed occurrences Google hides are left out, done ones '
+          'stay as history', () {
+        final store = storeWith([mine]);
+        final plan = planGoogleImport(
+          store,
+          export([
+            occurrence('missed', done: false),
+            occurrence('done', done: true),
+            occurrence('open', done: false, hidden: false),
+          ]),
+          now: now,
+        );
+        expect(plan.hiddenCount, 1);
+        expect(plan.staleIds, isEmpty);
+        expect(plan.apply(store, includeCompleted: true), (
+          lists: 0,
+          tasks: 2,
+          removed: 0,
+        ));
+        final tasks = store.tasksOf('mine');
+        expect(tasks.where((t) => t.isCompleted), hasLength(1));
+        expect(tasks.where((t) => !t.isCompleted), hasLength(1));
+      });
+
+      test('importing again removes the missed occurrences an earlier '
+          'import added, unless they were ticked off since', () {
+        final store = storeWith([mine]);
+        // What versions before 0.6.0 did: every occurrence came in.
+        planGoogleImport(
+          store,
+          export([
+            occurrence('missed-1', done: false, hidden: false),
+            occurrence('missed-2', done: false, hidden: false),
+          ]),
+          now: now,
+        ).apply(store, includeCompleted: true);
+        final ticked = store.tasksOf('mine').last;
+        store.setCompleted(ticked.id, true);
+
+        final plan = planGoogleImport(
+          store,
+          export([
+            occurrence('missed-1', done: false),
+            occurrence('missed-2', done: false),
+          ]),
+          now: now,
+        );
+        expect(plan.hiddenCount, 2);
+        expect(plan.staleIds, hasLength(1));
+        expect(plan.apply(store, includeCompleted: true), (
+          lists: 0,
+          tasks: 0,
+          removed: 1,
+        ));
+        expect(store.tasksOf('mine').map((t) => t.id), [ticked.id]);
+      });
     });
   });
 

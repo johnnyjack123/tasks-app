@@ -263,6 +263,23 @@ class TaskStore extends ChangeNotifier {
     return removed;
   }
 
+  /// Deletes several tasks with their subtasks in one change, so a
+  /// clean-up of hundreds does not notify for each.
+  DeletedTasks deleteTasks(Iterable<String> ids) {
+    final removed = <String, Task>{};
+    for (final id in ids) {
+      final task = _tasks[id];
+      if (task == null) continue;
+      removed[id] = task;
+      for (final descendant in _descendantsOf(id)) {
+        removed[descendant.id] = descendant;
+      }
+    }
+    final list = removed.values.toList();
+    _removeTasks(list);
+    return list;
+  }
+
   void restoreTasks(DeletedTasks tasks) {
     final restorable = tasks
         .where((t) => _lists.containsKey(t.listId))

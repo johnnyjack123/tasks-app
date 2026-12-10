@@ -152,12 +152,20 @@ class _GoogleImportSheetState extends State<_GoogleImportSheet> {
   }
 
   void _import(AppLocalizations l10n) {
-    final added = _plan!.apply(
+    final result = _plan!.apply(
       widget.store,
       includeCompleted: _includeCompleted,
     );
+    final added = (lists: result.lists, tasks: result.tasks);
+    final message = switch (result.removed) {
+      0 => importMessage(l10n, added),
+      final removed when added.lists == 0 && added.tasks == 0 =>
+        l10n.googleRemoved(removed),
+      final removed =>
+        '${importMessage(l10n, added)} · ${l10n.googleRemoved(removed)}',
+    };
     Navigator.of(context).pop();
-    AppToastHost.show(context, message: importMessage(l10n, added));
+    AppToastHost.show(context, message: message);
   }
 
   @override
@@ -233,6 +241,17 @@ class _GoogleImportSheetState extends State<_GoogleImportSheet> {
         if (plan.newLists.length < _listCount) ...[
           SizedBox(height: spacing.xs),
           Text(l10n.googleExistingLists, style: caption),
+        ],
+        if (plan.hiddenCount > 0) ...[
+          SizedBox(height: spacing.xs),
+          Text(
+            [
+              l10n.googleHiddenSkipped(plan.hiddenCount),
+              if (plan.staleIds.isNotEmpty)
+                l10n.googleStaleRemoved(plan.staleIds.length),
+            ].join(' '),
+            style: caption,
+          ),
         ],
         SizedBox(height: spacing.md),
         Row(

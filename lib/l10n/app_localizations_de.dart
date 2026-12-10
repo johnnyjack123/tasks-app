@@ -611,6 +611,41 @@ class AppLocalizationsDe extends AppLocalizations {
       'Die Anmeldung hat zu lange gedauert. Versuch es noch einmal.';
 
   @override
+  String googleHiddenSkipped(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$count verpasste Wiederholungen, die Google ausblendet, bleiben weg.',
+      one: '1 verpasste Wiederholung, die Google ausblendet, bleibt weg.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String googleStaleRemoved(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other:
+          '$count davon kamen mit einem früheren Import herein und werden entfernt.',
+      one: '1 davon kam mit einem früheren Import herein und wird entfernt.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String googleRemoved(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count verpasste Wiederholungen entfernt',
+      one: '1 verpasste Wiederholung entfernt',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String googleRefused(String detail) {
     return 'Google hat abgelehnt: $detail';
   }

@@ -613,6 +613,39 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String googleHiddenSkipped(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count missed repeats, which Google hides, are left out.',
+      one: '1 missed repeat, which Google hides, is left out.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String googleStaleRemoved(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count of them came in with an earlier import and are removed.',
+      one: '1 of them came in with an earlier import and is removed.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String googleRemoved(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count missed repeats removed',
+      one: '1 missed repeat removed',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String get googleOffline => 'Google cannot be reached. Are you online?';
 
   @override

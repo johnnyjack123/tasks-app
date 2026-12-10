@@ -316,6 +316,31 @@
     }
   },
   "googleExistingLists": "Tasks of lists with the same name go into the existing list.",
+  "googleHiddenSkipped": "{count, plural, =1{1 missed repeat, which Google hides, is left out.} other{{count} missed repeats, which Google hides, are left out.}}",
+  "@googleHiddenSkipped": {
+    "description": "Past occurrences of repeating Google tasks that were never done; Google no longer shows them.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "googleStaleRemoved": "{count, plural, =1{1 of them came in with an earlier import and is removed.} other{{count} of them came in with an earlier import and are removed.}}",
+  "@googleStaleRemoved": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "googleRemoved": "{count, plural, =1{1 missed repeat removed} other{{count} missed repeats removed}}",
+  "@googleRemoved": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "googleIncludeCompleted": "Import completed tasks",
   "googleImportNow": "Import",
   "googleDenied": "Access was declined in Google.",

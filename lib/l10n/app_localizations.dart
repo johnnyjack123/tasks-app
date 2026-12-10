@@ -1034,6 +1034,24 @@ abstract class AppLocalizations {
   /// **'Tasks of lists with the same name go into the existing list.'**
   String get googleExistingLists;
 
+  /// Past occurrences of repeating Google tasks that were never done; Google no longer shows them.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 missed repeat, which Google hides, is left out.} other{{count} missed repeats, which Google hides, are left out.}}'**
+  String googleHiddenSkipped(int count);
+
+  /// No description provided for @googleStaleRemoved.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 of them came in with an earlier import and is removed.} other{{count} of them came in with an earlier import and are removed.}}'**
+  String googleStaleRemoved(int count);
+
+  /// No description provided for @googleRemoved.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 missed repeat removed} other{{count} missed repeats removed}}'**
+  String googleRemoved(int count);
+
   /// No description provided for @googleIncludeCompleted.
   ///
   /// In en, this message translates to:

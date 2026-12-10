@@ -33,6 +33,7 @@ void main() {
     addTearDown(db.close);
     final backend = _Backend();
     var asked = false;
+    var followed = false;
     final result = await runBackgroundSync(
       db: db,
       cipher: _Cipher(),
@@ -40,9 +41,11 @@ void main() {
         asked = true;
         return backend;
       },
+      afterSync: (_) async => followed = true,
     );
     expect(result, BackgroundSyncResult.noAccount);
     expect(asked, isFalse);
+    expect(followed, isFalse);
   });
 
   test('an unreachable server still brings the reminders up to date', () async {
@@ -74,13 +77,18 @@ void main() {
     await setup.flush();
 
     final backend = _Backend();
+    String? followedTitle;
     final result = await runBackgroundSync(
       db: db,
       cipher: _Cipher(),
       notifications: () async => backend,
+      // Android updates its watched places here.
+      afterSync: (store) async =>
+          followedTitle = store.taskById(task.id)?.title,
       timeout: const Duration(seconds: 5),
     );
     expect(result, BackgroundSyncResult.failed);
     expect(backend.scheduled, ['Zahnarzt']);
+    expect(followedTitle, 'Zahnarzt');
   });
 }

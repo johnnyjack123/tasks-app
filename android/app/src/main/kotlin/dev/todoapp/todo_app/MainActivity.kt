@@ -17,16 +17,8 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         val messenger = flutterEngine.dartExecutor.binaryMessenger
-        // Counterpart of AndroidKeystoreCipher in lib/platform/secret_cipher.dart.
-        MethodChannel(messenger, "todo_app/secrets").setMethodCallHandler { call, result ->
-            val text = call.arguments as? String
-            when {
-                text == null -> result.error("argument", "expected a string", null)
-                call.method == "seal" -> result.success(SecretBox.seal(text))
-                call.method == "open" -> result.success(SecretBox.open(text))
-                else -> result.notImplemented()
-            }
-        }
+        SecretBox.register(messenger)
+        BackgroundSync.attachApp(applicationContext, messenger)
         // Counterpart of FileDialogs in lib/platform/file_dialogs.dart.
         MethodChannel(messenger, "todo_app/files").setMethodCallHandler { call, result ->
             when (call.method) {
@@ -95,6 +87,11 @@ class MainActivity : FlutterActivity() {
                 if (call.method == "initial") result.success(takeTaskId(intent)) else result.notImplemented()
             }
         }
+    }
+
+    override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        BackgroundSync.detachApp()
+        super.cleanUpFlutterEngine(flutterEngine)
     }
 
     override fun onNewIntent(intent: Intent) {

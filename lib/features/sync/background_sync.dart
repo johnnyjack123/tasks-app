@@ -7,6 +7,7 @@ import '../reminders/reminder_scheduler.dart';
 import '../settings/app_settings_store.dart';
 import '../tasks/data/task_database.dart';
 import '../tasks/data/task_persistence.dart';
+import '../tasks/data/task_store.dart';
 import '../../platform/secret_cipher.dart';
 import 'dav_client.dart';
 import 'sync_engine.dart';
@@ -17,13 +18,16 @@ enum BackgroundSyncResult { synced, noAccount, failed }
 /// Syncs once without a window, then brings the reminders up to date, so
 /// edits from other devices notify even while the app is closed.
 ///
-/// The caller (Task Scheduler on Windows) guarantees the app itself is not
-/// running: both keep the tasks in memory and would overwrite each other.
+/// The caller (Task Scheduler on Windows, the job scheduler on Android)
+/// guarantees the app itself is not running: both keep the tasks in memory
+/// and would overwrite each other. [afterSync] brings further state of the
+/// tasks up to date, such as Android's watched places.
 Future<BackgroundSyncResult> runBackgroundSync({
   required TaskDatabase db,
   required SecretCipher cipher,
   required Future<NotificationBackend?> Function() notifications,
   Directory? attachmentDirectory,
+  Future<void> Function(TaskStore store)? afterSync,
   Duration timeout = const Duration(minutes: 2),
 }) async {
   final settings = AppSettingsStore(db);
@@ -63,6 +67,7 @@ Future<BackgroundSyncResult> runBackgroundSync({
     );
     await reminders.update();
   }
+  await afterSync?.call(store);
   await persistence.flush();
   return result;
 }

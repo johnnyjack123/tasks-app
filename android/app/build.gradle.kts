@@ -56,4 +56,6 @@ dependencies {
     implementation("com.google.android.gms:play-services-location:21.3.0")
     // FileProvider, to open attachments in other apps.
     implementation("androidx.core:core:1.19.0")
+    // Background sync while the app is closed (BackgroundSync.kt).
+    implementation("androidx.work:work-runtime:2.11.2")
 }

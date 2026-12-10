@@ -3,6 +3,8 @@ package dev.todoapp.todo_app
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import io.flutter.plugin.common.BinaryMessenger
+import io.flutter.plugin.common.MethodChannel
 import java.security.GeneralSecurityException
 import java.security.KeyStore
 import javax.crypto.Cipher
@@ -23,6 +25,19 @@ object SecretBox {
     private const val TRANSFORMATION = "AES/GCM/NoPadding"
     private const val IV_BYTES = 12
     private const val TAG_BITS = 128
+
+    /** Answers AndroidKeystoreCipher in lib/platform/secret_cipher.dart. */
+    fun register(messenger: BinaryMessenger) {
+        MethodChannel(messenger, "todo_app/secrets").setMethodCallHandler { call, result ->
+            val text = call.arguments as? String
+            when {
+                text == null -> result.error("argument", "expected a string", null)
+                call.method == "seal" -> result.success(seal(text))
+                call.method == "open" -> result.success(open(text))
+                else -> result.notImplemented()
+            }
+        }
+    }
 
     /** Base64 of the random IV followed by the ciphertext and its tag. */
     fun seal(secret: String): String {

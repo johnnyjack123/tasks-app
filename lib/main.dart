@@ -27,6 +27,7 @@ import 'features/tasks/data/task_persistence.dart';
 import 'features/tasks/data/task_store.dart';
 import 'features/tasks/domain/models.dart';
 import 'l10n/app_localizations.dart';
+import 'platform/android_background_sync.dart';
 import 'platform/desktop_window.dart';
 import 'platform/notifications.dart';
 import 'platform/secret_cipher.dart';
@@ -54,6 +55,9 @@ Future<void> main() async {
   final reminderSettings = ReminderSettingsController();
   final links = TaskLinks();
 
+  if (!_demo && AndroidBackgroundSync.supported) {
+    await AndroidBackgroundSync.awaitIdle();
+  }
   final db = _demo ? null : TaskDatabase.open();
   final settings = db == null ? null : AppSettingsStore(db);
   if (settings != null) {
@@ -120,6 +124,9 @@ Future<void> main() async {
           // Files first, so the tasks go up with their links.
           beforeSync: attachments.uploadPendingFor,
         )..start());
+  if (accountController != null && AndroidBackgroundSync.supported) {
+    AndroidBackgroundSync.follow(accountController);
+  }
 
   final places = GeofenceScheduler.supported
       ? (GeofenceScheduler(store: store, body: reminderBody)..start())
@@ -164,9 +171,10 @@ Future<Directory> attachmentDirectory() async => Directory(
   '${Platform.pathSeparator}attachments',
 );
 
-/// Task Scheduler's entry (windows/runner/main.cpp, `--background-sync`):
-/// syncs once without a window, then ends the process, so nothing stays in
-/// memory between runs.
+/// Entry of the background sync: Task Scheduler on Windows
+/// (windows/runner/main.cpp, `--background-sync`) and the job scheduler on
+/// Android (BackgroundSync.kt). Syncs once without a window, then ends the
+/// process or engine, so nothing stays in memory between runs.
 @pragma('vm:entry-point')
 Future<void> backgroundSync() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -181,6 +189,10 @@ Future<void> backgroundSync() async {
         cipher: cipher,
         notifications: SystemNotifications.initialize,
         attachmentDirectory: await attachmentDirectory(),
+        afterSync: GeofenceScheduler.supported
+            ? (store) =>
+                  GeofenceScheduler(store: store, body: reminderBody).update()
+            : null,
       );
       if (result == BackgroundSyncResult.failed) code = 1;
     }
@@ -189,7 +201,13 @@ Future<void> backgroundSync() async {
   } finally {
     await db.close();
   }
-  exit(code);
+  // On Android the run shares the app's process, which must not end here;
+  // BackgroundSync.kt shuts the engine down instead.
+  if (AndroidBackgroundSync.supported) {
+    await AndroidBackgroundSync.finish();
+  } else {
+    exit(code);
+  }
 }
 
 /// Makes sure pending writes reach the disk before the window closes or the

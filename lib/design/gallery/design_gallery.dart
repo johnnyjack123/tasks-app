@@ -639,6 +639,68 @@ class _DesignGalleryPaneState extends State<DesignGalleryPane> {
             background: colors.sidebar,
           ),
       ]),
+      _Section('Swipe actions (touch; held open here)', [
+        for (final (label, preview) in [
+          ('toward the end · one button', tokens.metrics.swipeActionWidth),
+          (
+            'toward the start · three buttons',
+            -3 * tokens.metrics.swipeActionWidth,
+          ),
+          (
+            'mid-swipe · buttons share the gap',
+            -1.6 * tokens.metrics.swipeActionWidth,
+          ),
+        ])
+          _State(
+            label,
+            SizedBox(
+              width: 320,
+              child: AppSwipeActions(
+                preview: preview,
+                leading: [
+                  AppSwipeAction(
+                    label: 'Erledigt',
+                    icon: AppIcons.check,
+                    accent: blue,
+                    onPressed: () {},
+                  ),
+                ],
+                trailing: [
+                  AppSwipeAction(
+                    label: 'Details',
+                    icon: AppIcons.info,
+                    accent: colors.hue(AppHue.graphite),
+                    onPressed: () {},
+                  ),
+                  AppSwipeAction(
+                    label: 'Entmarkieren',
+                    icon: AppIcons.flagOutline,
+                    accent: colors.hue(AppHue.orange),
+                    onPressed: () {},
+                  ),
+                  AppSwipeAction(
+                    label: 'Löschen',
+                    icon: AppIcons.delete,
+                    accent: colors.hue(AppHue.red),
+                    onPressed: () {},
+                  ),
+                ],
+                child: ColoredBox(
+                  color: colors.canvas,
+                  child: Padding(
+                    padding: EdgeInsets.all(spacing.md),
+                    child: Text(
+                      'Hafermilch kaufen',
+                      style: tokens.typography.body.copyWith(
+                        color: colors.textPrimary,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ]),
       _Section('Drag and drop', [
         _State(
           'drag feedback',

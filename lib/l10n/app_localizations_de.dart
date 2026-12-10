@@ -207,6 +207,21 @@ class AppLocalizationsDe extends AppLocalizations {
   String get markOpenShort => 'Als offen markieren';
 
   @override
+  String get swipeDone => 'Erledigt';
+
+  @override
+  String get swipeReopen => 'Offen';
+
+  @override
+  String get swipeDetails => 'Details';
+
+  @override
+  String get swipeUnflag => 'Entmarkieren';
+
+  @override
+  String get swipeDelete => 'Löschen';
+
+  @override
   String get dueToday => 'Heute fällig';
 
   @override
@@ -598,19 +613,6 @@ class AppLocalizationsDe extends AppLocalizations {
       'Aufgaben aus gleichnamigen Listen kommen in die vorhandene Liste.';
 
   @override
-  String get googleIncludeCompleted => 'Erledigte Aufgaben übernehmen';
-
-  @override
-  String get googleImportNow => 'Importieren';
-
-  @override
-  String get googleDenied => 'Der Zugriff wurde in Google abgelehnt.';
-
-  @override
-  String get googleTimeout =>
-      'Die Anmeldung hat zu lange gedauert. Versuch es noch einmal.';
-
-  @override
   String googleHiddenSkipped(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -644,6 +646,19 @@ class AppLocalizationsDe extends AppLocalizations {
     );
     return '$_temp0';
   }
+
+  @override
+  String get googleIncludeCompleted => 'Erledigte Aufgaben übernehmen';
+
+  @override
+  String get googleImportNow => 'Importieren';
+
+  @override
+  String get googleDenied => 'Der Zugriff wurde in Google abgelehnt.';
+
+  @override
+  String get googleTimeout =>
+      'Die Anmeldung hat zu lange gedauert. Versuch es noch einmal.';
 
   @override
   String googleRefused(String detail) {

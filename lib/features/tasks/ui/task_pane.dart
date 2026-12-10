@@ -313,6 +313,10 @@ class _TaskListBodyState extends State<_TaskListBody>
   /// old place although they are still shown, at the new one.
   final Map<Key, ({_TaskEntry entry, Key? anchor, bool moved})> _departing = {};
 
+  /// Tasks deleted by a swipe, with the colour of the button that did it,
+  /// until their rows have shrunk away.
+  final Map<String, Color> _swipedAway = {};
+
   /// The drag feedback's card, to find where it was let go.
   final GlobalKey _feedbackKey = GlobalKey(debugLabel: 'drag feedback');
 
@@ -987,8 +991,19 @@ class _TaskListBodyState extends State<_TaskListBody>
         if (dimmed) {
           ghost = Opacity(opacity: colors.dragSourceOpacity, child: ghost);
         }
+        // A row swiped away has already slid aside; what closes the gap is
+        // the button it uncovered, not the row coming back.
+        if (_swipedAway[departed.task.id] case final color?) {
+          ghost = ColoredBox(
+            color: color,
+            child: Opacity(opacity: 0, child: ghost),
+          );
+        }
         return _DepartTransition(
-          onDone: () => setState(() => _departing.remove(departed.key)),
+          onDone: () => setState(() {
+            _departing.remove(departed.key);
+            _swipedAway.remove(departed.task.id);
+          }),
           child: ExcludeSemantics(child: IgnorePointer(child: ghost)),
         );
       case _DoneHeaderEntry(:final count, :final expanded):
@@ -1160,6 +1175,7 @@ class _TaskListBodyState extends State<_TaskListBody>
       row = FadeTransition(opacity: _reveal, child: row);
     }
     row = FileDropTarget(taskId: task.id, child: row);
+    row = _swipeActions(task, accent, row);
 
     final menu = AppContextMenuRegion(
       onOpen: () => _select(task.id),
@@ -1235,6 +1251,57 @@ class _TaskListBodyState extends State<_TaskListBody>
           ),
         ],
       ),
+    );
+  }
+
+  /// With touch: swipe toward the end to tick a task off, toward the start
+  /// for details, flag and delete, as in iOS lists.
+  Widget _swipeActions(Task task, AppAccent accent, Widget row) {
+    final l10n = AppLocalizations.of(context);
+    final colors = context.tokens.colors;
+    final danger = colors.hue(AppHue.red);
+    // The row is back, so a ghost left from swiping it away earlier is gone.
+    _swipedAway.remove(task.id);
+    return AppSwipeActions(
+      enabled: _editingTaskId != task.id,
+      leading: [
+        AppSwipeAction(
+          label: task.isCompleted ? l10n.swipeReopen : l10n.swipeDone,
+          semanticLabel: task.isCompleted
+              ? l10n.markOpenShort
+              : l10n.markCompletedShort,
+          icon: task.isCompleted ? AppIcons.undo : AppIcons.check,
+          accent: accent,
+          onPressed: () => _setCompleted(task, !task.isCompleted),
+        ),
+      ],
+      trailing: [
+        AppSwipeAction(
+          label: l10n.swipeDetails,
+          semanticLabel: l10n.openDetails,
+          icon: AppIcons.info,
+          accent: colors.hue(AppHue.graphite),
+          onPressed: () => _view.openDetails(task.id),
+        ),
+        AppSwipeAction(
+          label: task.flagged ? l10n.swipeUnflag : l10n.flagTask,
+          semanticLabel: task.flagged ? l10n.unflagTask : l10n.flagTask,
+          icon: task.flagged ? AppIcons.flagOutline : AppIcons.flagFilled,
+          accent: colors.hue(AppHue.orange),
+          onPressed: () => _store.toggleFlag(task.id),
+        ),
+        AppSwipeAction(
+          label: l10n.swipeDelete,
+          semanticLabel: l10n.deleteTask,
+          icon: AppIcons.delete,
+          accent: danger,
+          onPressed: () {
+            _swipedAway[task.id] = danger.fill;
+            _actions.delete(task.id);
+          },
+        ),
+      ],
+      child: row,
     );
   }
 

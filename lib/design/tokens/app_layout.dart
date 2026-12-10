@@ -131,6 +131,13 @@ class AppMetrics {
   /// Minimum hit target on touch platforms (Apple HIG and WCAG 2.5.5).
   double get minTouchTarget => 44;
 
+  /// Width of one button revealed by swiping a row.
+  double get swipeActionWidth => 84;
+
+  /// Share of a row's width beyond which a swipe runs the outermost action
+  /// when let go, instead of only revealing the buttons.
+  double get fullSwipeFraction => 0.55;
+
   /// Below this window width the sidebar and content are shown one at a time.
   double get narrowLayoutBreakpoint => 680;
 

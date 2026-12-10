@@ -15,6 +15,7 @@ export 'components/app_sidebar_item.dart';
 export 'components/app_smart_tile.dart';
 export 'components/app_strikethrough_text.dart';
 export 'components/app_structure.dart';
+export 'components/app_swipe_actions.dart';
 export 'components/app_surface.dart';
 export 'components/app_text_inputs.dart';
 export 'components/app_wallpaper_backdrop.dart';

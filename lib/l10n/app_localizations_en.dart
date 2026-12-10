@@ -207,6 +207,21 @@ class AppLocalizationsEn extends AppLocalizations {
   String get markOpenShort => 'Mark as Open';
 
   @override
+  String get swipeDone => 'Done';
+
+  @override
+  String get swipeReopen => 'Reopen';
+
+  @override
+  String get swipeDetails => 'Details';
+
+  @override
+  String get swipeUnflag => 'Unflag';
+
+  @override
+  String get swipeDelete => 'Delete';
+
+  @override
   String get dueToday => 'Due Today';
 
   @override
@@ -596,23 +611,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'Tasks of lists with the same name go into the existing list.';
 
   @override
-  String get googleIncludeCompleted => 'Import completed tasks';
-
-  @override
-  String get googleImportNow => 'Import';
-
-  @override
-  String get googleDenied => 'Access was declined in Google.';
-
-  @override
-  String get googleTimeout => 'Signing in took too long. Try again.';
-
-  @override
-  String googleRefused(String detail) {
-    return 'Google refused: $detail';
-  }
-
-  @override
   String googleHiddenSkipped(int count) {
     String _temp0 = intl.Intl.pluralLogic(
       count,
@@ -643,6 +641,23 @@ class AppLocalizationsEn extends AppLocalizations {
       one: '1 missed repeat removed',
     );
     return '$_temp0';
+  }
+
+  @override
+  String get googleIncludeCompleted => 'Import completed tasks';
+
+  @override
+  String get googleImportNow => 'Import';
+
+  @override
+  String get googleDenied => 'Access was declined in Google.';
+
+  @override
+  String get googleTimeout => 'Signing in took too long. Try again.';
+
+  @override
+  String googleRefused(String detail) {
+    return 'Google refused: $detail';
   }
 
   @override

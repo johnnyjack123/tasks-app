@@ -434,6 +434,36 @@ abstract class AppLocalizations {
   /// **'Mark as Open'**
   String get markOpenShort;
 
+  /// No description provided for @swipeDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get swipeDone;
+
+  /// No description provided for @swipeReopen.
+  ///
+  /// In en, this message translates to:
+  /// **'Reopen'**
+  String get swipeReopen;
+
+  /// No description provided for @swipeDetails.
+  ///
+  /// In en, this message translates to:
+  /// **'Details'**
+  String get swipeDetails;
+
+  /// No description provided for @swipeUnflag.
+  ///
+  /// In en, this message translates to:
+  /// **'Unflag'**
+  String get swipeUnflag;
+
+  /// No description provided for @swipeDelete.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete'**
+  String get swipeDelete;
+
   /// No description provided for @dueToday.
   ///
   /// In en, this message translates to:

@@ -35,7 +35,11 @@ void main() {
   // flutter_test draws shadows without blur by default; goldens are for
   // judging the design, so render them as the app does. The flag must be
   // restored before the test ends.
-  void testGolden(String description, WidgetTesterCallback body) {
+  void testGolden(
+    String description,
+    WidgetTesterCallback body, {
+    TargetPlatformVariant? variant,
+  }) {
     testWidgets(description, (tester) async {
       debugDisableShadows = false;
       try {
@@ -43,7 +47,7 @@ void main() {
       } finally {
         debugDisableShadows = true;
       }
-    }, variant: windows);
+    }, variant: variant ?? windows);
   }
 
   for (final config in const [
@@ -289,6 +293,27 @@ void main() {
       matchesGoldenFile('app_list_editor_dark.png'),
     );
   });
+
+  // Rows one finger tall with the title level with its circle, and the
+  // buttons a swipe toward the start uncovers.
+  testGolden(
+    'app list on a phone, one row swiped open',
+    (tester) async {
+      await pumpTestApp(tester, size: const Size(390, 760));
+      await tapSidebar(tester, 'Privat');
+      await tester.timedDragFrom(
+        tester.getCenter(find.text('Fahrrad zur Inspektion bringen')),
+        const Offset(-200, 0),
+        const Duration(milliseconds: 400),
+      );
+      await tester.pumpAndSettle();
+      await expectLater(
+        find.byType(CupertinoApp),
+        matchesGoldenFile('app_list_phone.png'),
+      );
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
 
   testGolden('app details narrow', (tester) async {
     await pumpTestApp(tester, size: const Size(390, 760));

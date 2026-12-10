@@ -260,6 +260,71 @@ void main() {
       );
     }, variant: touch);
 
+    /// A button uncovered by swiping, not the same word elsewhere.
+    Finder button(String label) => find.descendant(
+      of: find.byType(AppSwipeActions),
+      matching: find.text(label),
+    );
+
+    Future<void> swipe(WidgetTester tester, String title, double dx) async {
+      await tester.timedDragFrom(
+        tester.getRect(row(title)).center,
+        Offset(dx, 0),
+        const Duration(milliseconds: 400),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('swiping toward the start uncovers details, flag and '
+        'delete; delete can be undone', (tester) async {
+      final store = await pumpTestApp(tester);
+      await tapSidebar(tester, 'Einkaufen');
+      await swipe(tester, 'Tomaten', -200);
+      expect(button('Details'), findsOneWidget);
+      expect(button('Markieren'), findsOneWidget);
+
+      await tester.tap(button('Löschen'));
+      await tester.pumpAndSettle();
+      expect(store.taskById('t12'), isNull);
+      await tester.tap(find.text('Rückgängig'));
+      await tester.pumpAndSettle();
+      expect(store.taskById('t12'), isNotNull);
+      // The row comes back closed.
+      expect(button('Löschen'), findsNothing);
+    }, variant: touch);
+
+    testWidgets('a long swipe toward the end ticks the task off, a short '
+        'one only uncovers the button', (tester) async {
+      final store = await pumpTestApp(tester);
+      await tapSidebar(tester, 'Einkaufen');
+      final width = tester.getSize(row('Tomaten')).width;
+
+      await swipe(tester, 'Tomaten', 60);
+      expect(button('Erledigt'), findsOneWidget);
+      expect(store.taskById('t12')!.isCompleted, isFalse);
+      // A tap on the row closes it again without selecting it.
+      await tester.tapAt(tester.getRect(row('Tomaten')).center);
+      await tester.pumpAndSettle();
+      expect(button('Erledigt'), findsNothing);
+
+      await swipe(tester, 'Tomaten', width * 0.8);
+      expect(store.taskById('t12')!.isCompleted, isTrue);
+      expect(button('Erledigt'), findsNothing);
+    }, variant: touch);
+
+    testWidgets('only one row is open at a time', (tester) async {
+      await pumpTestApp(tester);
+      await tapSidebar(tester, 'Einkaufen');
+      await swipe(tester, 'Tomaten', -200);
+      await swipe(tester, 'Basilikum', -200);
+      expect(button('Löschen'), findsOneWidget);
+      final basilikum = tester.getRect(row('Basilikum'));
+      expect(
+        tester.getCenter(button('Löschen')).dy,
+        moreOrLessEquals(basilikum.center.dy, epsilon: basilikum.height / 2),
+      );
+    }, variant: touch);
+
     testWidgets('a quick swipe does not drag', (tester) async {
       final store = await pumpTestApp(tester);
       await tapSidebar(tester, 'Einkaufen');

@@ -5,8 +5,10 @@ to %LOCALAPPDATA%\Programs\<Name>, listed in the Start menu, and removable
 under Settings > Apps. No administrator rights needed.
 
 .DESCRIPTION
-Run `flutter build windows --release` first. Running this again updates the
-installation; a running copy is closed first, which saves its data.
+Installs the app folder next to this script (as in a release zip), or else
+the newest `flutter build windows --release` of this repository. Running it
+again updates the installation; a running copy is closed first, which saves
+its data.
 The tasks themselves live in %APPDATA%\dev.todoapp\todo_app and are neither
 copied nor touched.
 
@@ -22,12 +24,16 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $exeName = 'todo_app.exe'
 
-# The newest release build of either architecture.
-$build = Get-ChildItem -Path (Join-Path $root 'build\windows') -Directory -ErrorAction SilentlyContinue |
+# A release zip carries the app in an 'app' folder; a checkout has build outputs.
+$bundled = Join-Path $PSScriptRoot 'app'
+$build = if (Test-Path (Join-Path $bundled $exeName)) { $bundled } else {
+    # The newest release build of either architecture.
+    Get-ChildItem -Path (Join-Path $root 'build\windows') -Directory -ErrorAction SilentlyContinue |
     ForEach-Object { Join-Path $_.FullName 'runner\Release' } |
     Where-Object { Test-Path (Join-Path $_ $exeName) } |
     Sort-Object { (Get-Item (Join-Path $_ $exeName)).LastWriteTime } -Descending |
     Select-Object -First 1
+}
 if (-not $build) {
     throw "No release build found. Run 'flutter build windows --release' first."
 }
@@ -50,6 +56,9 @@ foreach ($process in $running) {
 if (Test-Path $target) { Remove-Item -Recurse -Force $target }
 New-Item -ItemType Directory -Force $target | Out-Null
 Copy-Item -Recurse -Force (Join-Path $build '*') $target
+# Files from a downloaded zip carry the internet zone mark, which would make
+# SmartScreen warn on every start.
+Get-ChildItem -Recurse -File $target | Unblock-File
 Copy-Item -Force (Join-Path $PSScriptRoot 'uninstall_windows.ps1') (Join-Path $target 'uninstall.ps1')
 $exe = Join-Path $target $exeName
 
@@ -61,7 +70,8 @@ $link.IconLocation = "$exe,0"
 $link.Description = $Name
 $link.Save()
 
-$version = (Select-String -Path (Join-Path $root 'pubspec.yaml') -Pattern '^version:\s*([^+\s]+)').Matches[0].Groups[1].Value
+# The build embeds pubspec.yaml's version, e.g. "0.2.0+2".
+$version = ((Get-Item $exe).VersionInfo.ProductVersion -split '\+')[0]
 $sizeKb = [int]((Get-ChildItem -Recurse -File $target | Measure-Object -Sum Length).Sum / 1KB)
 New-Item -Force $uninstallKey | Out-Null
 $entries = @{

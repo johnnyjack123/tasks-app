@@ -3,8 +3,9 @@
 Offline-first task manager with CalDAV sync (Nextcloud) and an Apple-Reminders-inspired UI.
 Flutter, Windows first, Android second; macOS, Linux and iOS from the same code base.
 
-Status: lists, subtasks, details panel, drag & drop (mouse and touch) and keyboard control work and are
-stored in SQLite. Completed tasks move into a collapsible "Completed" section at the end of each list.
+Status: lists, subtasks, due dates with optional times, details panel, drag & drop (mouse and touch)
+and keyboard control work and are stored in SQLite. Backups go to a JSON file, and Google Tasks can be
+imported (Settings → Data). Completed tasks move into a collapsible "Completed" section at the end of each list.
 Tasks and lists sync with a Nextcloud account over CalDAV (see [Sync](#sync)). Custom title bar, Mica
 (drawn by the app, see below) and an optional Liquid Glass material are in. The UI is in German and
 English (Settings → Language); the app is called "Tasks" in every language.
@@ -19,6 +20,18 @@ flutter build apk --release --target-platform android-arm64  # build/app/outputs
 ```
 
 The release APK is signed with the debug key: fine for installing on your own phone, not for a store.
+
+### Releases
+
+Every version people use is a GitHub release with the Windows zip and the APK attached:
+
+```sh
+# bump version: in pubspec.yaml, commit, then
+powershell -ExecutionPolicy Bypass -File toolelease.ps1
+```
+
+It builds both, packs the Windows build with `install.ps1` and a double-clickable `Install.cmd`, pushes,
+tags `v<version>` and creates the release. To install from a release: unzip, double-click `Install.cmd`.
 
 ### Install on Windows
 
@@ -136,6 +149,33 @@ Other windows never show through; nothing in Flutter can see behind its own wind
 `SyncController` decides when: at start, 2 s after the last local edit, every 5 minutes, when the app
 returns to the foreground, and from the button in the sidebar footer, which also shows the state.
 Signing in to another account resets the sync state, so the new server is filled from the local data.
+
+### Backups and imports
+
+Settings → Data:
+
+- **Export backup** writes every list and task to a JSON file (`lib/features/backup/backup.dart`).
+- **Import backup** adds what the file has and the app does not, by id. Nothing is changed or deleted, so
+  importing an old backup never undoes later edits, and importing twice adds nothing twice.
+- **Import from Google Tasks** works the same way, only adding. Google lists whose name exists here (any
+  case) fill that list; others become new lists. Two sources:
+  - **Takeout** (no setup): at [takeout.google.com](https://takeout.google.com) select only "Tasks",
+    unzip, and choose `Takeout/Tasks/Tasks.json`.
+  - **Google account**: needs a one-time OAuth client of your own, since an app cannot ship one:
+    1. In the [Google Cloud Console](https://console.cloud.google.com/) create a project.
+    2. APIs & Services → Library → **Google Tasks API** → Enable.
+    3. Google Auth Platform → Branding: app name and your e-mail. Audience: External, and add your own
+       Google account as a test user (the app can stay in "Testing").
+    4. Clients → Create client → type **Desktop app**. Copy the client ID and secret into the import
+       dialog; they are remembered.
+    5. Sign in. Google warns that the app is not verified; it is your own, so continue.
+
+  The sign-in uses the system browser and a redirect to a local port with PKCE; the token is kept in
+  memory for the one read (`tasks.readonly`) and never stored.
+
+  The Tasks API gives due dates without a time of day
+  ([reference](https://developers.google.com/workspace/tasks/reference/rest/v1/tasks)); Takeout may
+  carry times (`scheduled_time`), which the import uses when present.
 
 ### Languages
 

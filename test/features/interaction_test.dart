@@ -299,7 +299,8 @@ void main() {
       await tapSidebar(tester, 'Einkaufen');
       final width = tester.getSize(row('Tomaten')).width;
 
-      await swipe(tester, 'Tomaten', 60);
+      // The first kTouchSlop of a drag only decides it is one.
+      await swipe(tester, 'Tomaten', kTouchSlop + 60);
       expect(button('Erledigt'), findsOneWidget);
       expect(store.taskById('t12')!.isCompleted, isFalse);
       // A tap on the row closes it again without selecting it.

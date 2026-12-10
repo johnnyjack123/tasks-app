@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 
 import 'app.dart';
 import 'design/design.dart';
+import 'features/google/google_client_controller.dart';
 import 'features/settings/app_settings_store.dart';
 import 'features/settings/language_controller.dart';
 import 'features/sync/nextcloud_account.dart';
@@ -37,6 +38,7 @@ Future<void> main() async {
   final languageController = LanguageController();
   final cipher = SecretCipher.forPlatform();
   final accountController = cipher == null ? null : AccountController();
+  final googleClient = GoogleClientController();
 
   final db = _demo ? null : TaskDatabase.open();
   if (db != null) {
@@ -46,6 +48,7 @@ Future<void> main() async {
     if (cipher != null) {
       await settings.bindAccount(accountController!, cipher);
     }
+    await settings.bindGoogleClient(googleClient);
   }
 
   final window = await DesktopWindow.initialize(
@@ -61,6 +64,7 @@ Future<void> main() async {
     themeController: themeController,
     languageController: languageController,
     accountController: accountController,
+    googleClient: googleClient,
     windowControls: window,
     systemBackdropAvailable: wallpaper != null,
     wallpaper: wallpaper,

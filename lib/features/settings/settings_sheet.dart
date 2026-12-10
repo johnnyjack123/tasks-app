@@ -2,15 +2,22 @@ import 'package:flutter/widgets.dart';
 
 import '../../design/design.dart';
 import '../../l10n/app_localizations.dart';
+import '../../platform/file_dialogs.dart';
+import '../backup/backup.dart';
+import '../google/google_client_controller.dart';
+import '../google/google_import_sheet.dart';
 import '../sync/account_sheet.dart';
 import '../sync/nextcloud_account.dart';
 import '../sync/sync_button.dart';
 import '../sync/sync_controller.dart';
+import '../tasks/data/task_store.dart';
 import 'language_controller.dart';
 
 /// Opens the settings; changes apply (and are saved) as they are made.
 Future<void> showSettings(
   BuildContext context, {
+  required TaskStore store,
+  required GoogleClientController googleClient,
   required ThemeController controller,
   required LanguageController language,
   required bool systemBackdropAvailable,
@@ -21,6 +28,8 @@ Future<void> showSettings(
     context: context,
     dismissLabel: AppLocalizations.of(context).done,
     builder: (_) => _SettingsSheet(
+      store: store,
+      googleClient: googleClient,
       controller: controller,
       language: language,
       account: account,
@@ -35,6 +44,8 @@ const _systemLanguage = 'system';
 
 class _SettingsSheet extends StatelessWidget {
   const _SettingsSheet({
+    required this.store,
+    required this.googleClient,
     required this.controller,
     required this.language,
     required this.account,
@@ -42,6 +53,8 @@ class _SettingsSheet extends StatelessWidget {
     required this.systemBackdropAvailable,
   });
 
+  final TaskStore store;
+  final GoogleClientController googleClient;
   final ThemeController controller;
   final LanguageController language;
 
@@ -148,6 +161,8 @@ class _SettingsSheet extends StatelessWidget {
               AppSectionHeader(label: l10n.syncSection),
               _AccountRow(controller: account, sync: sync),
             ],
+            AppSectionHeader(label: l10n.dataSection),
+            _DataRows(store: store, googleClient: googleClient),
           ];
           return Column(
             mainAxisSize: MainAxisSize.min,
@@ -254,6 +269,87 @@ class _AccountRow extends StatelessWidget {
             onPressed: () => controller.account = null,
           ),
         ],
+      ],
+    );
+  }
+}
+
+/// Backups and imports.
+class _DataRows extends StatelessWidget {
+  const _DataRows({required this.store, required this.googleClient});
+
+  final TaskStore store;
+  final GoogleClientController googleClient;
+
+  Future<void> _export(BuildContext context) async {
+    final l10n = AppLocalizations.of(context);
+    final now = store.now();
+    final saved = await FileDialogs.saveText(
+      exportBackup(store, now: now),
+      suggestedName: backupFileName(now),
+      kind: jsonFiles,
+    );
+    if (saved && context.mounted) {
+      AppToastHost.show(context, message: l10n.backupSaved);
+    }
+  }
+
+  Future<void> _import(BuildContext context) async {
+    final l10n = AppLocalizations.of(context);
+    final text = await FileDialogs.openText(jsonFiles);
+    if (text == null || !context.mounted) return;
+    AppToastHost.show(context, message: _importFrom(text, l10n));
+  }
+
+  String _importFrom(String text, AppLocalizations l10n) {
+    try {
+      return importMessage(l10n, importBackup(store, parseBackup(text)));
+    } on BackupTooNewException {
+      return l10n.backupTooNew;
+    } on FormatException {
+      return l10n.backupNotReadable;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    final l10n = AppLocalizations.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(
+          spacing: tokens.spacing.xs,
+          runSpacing: tokens.spacing.xs,
+          children: [
+            AppButton(
+              label: l10n.backupExport,
+              onPressed: () => _export(context),
+            ),
+            AppButton(
+              label: l10n.backupImport,
+              onPressed: () => _import(context),
+            ),
+          ],
+        ),
+        Padding(
+          padding: EdgeInsetsDirectional.only(
+            start: tokens.spacing.sm,
+            top: tokens.spacing.xxs,
+          ),
+          child: Text(
+            l10n.backupHint,
+            style: tokens.typography.caption.copyWith(
+              color: tokens.colors.textSecondary,
+            ),
+          ),
+        ),
+        SizedBox(height: tokens.spacing.sm),
+        AppButton(
+          label: l10n.googleImport,
+          onPressed: () =>
+              showGoogleImport(context, store: store, client: googleClient),
+        ),
       ],
     );
   }

@@ -483,4 +483,149 @@ class AppLocalizationsDe extends AppLocalizations {
   String dueWithTime(String day, String time) {
     return '$day, $time';
   }
+
+  @override
+  String get dataSection => 'Daten';
+
+  @override
+  String get backupExport => 'Backup exportieren …';
+
+  @override
+  String get backupImport => 'Backup importieren …';
+
+  @override
+  String get backupHint =>
+      'Eine Datei mit allen Listen und Aufgaben. Beim Import kommt nur hinzu, was fehlt; nichts wird geändert oder gelöscht.';
+
+  @override
+  String get backupSaved => 'Backup gespeichert';
+
+  @override
+  String importAdded(int lists, int tasks) {
+    String _temp0 = intl.Intl.pluralLogic(
+      lists,
+      locale: localeName,
+      other: '$lists Listen und ',
+      one: '1 Liste und ',
+      zero: '',
+    );
+    String _temp1 = intl.Intl.pluralLogic(
+      tasks,
+      locale: localeName,
+      other: '$tasks Aufgaben',
+      one: '1 Aufgabe',
+      zero: 'keine Aufgaben',
+    );
+    return '$_temp0$_temp1 hinzugefügt';
+  }
+
+  @override
+  String get importNothingNew => 'Nichts Neues: alles ist schon da';
+
+  @override
+  String get backupNotReadable => 'Diese Datei ist kein Backup von Tasks.';
+
+  @override
+  String get backupTooNew =>
+      'Dieses Backup stammt aus einer neueren Version von Tasks. Aktualisiere zuerst die App.';
+
+  @override
+  String get googleImport => 'Aus Google Tasks importieren …';
+
+  @override
+  String get googleImportTitle => 'Aus Google Tasks importieren';
+
+  @override
+  String get googleImportIntro =>
+      'Liest deine Listen und Aufgaben einmalig aus Google. Hier wird nur hinzugefügt; Google bleibt, wie es ist.';
+
+  @override
+  String get googleSignInSection => 'Mit deinem Google-Konto';
+
+  @override
+  String get googleClientId => 'Client-ID';
+
+  @override
+  String get googleClientSecret => 'Client-Schlüssel';
+
+  @override
+  String get googleClientHint =>
+      'Einmalig nötig: ein OAuth-Client vom Typ „Desktop-App“ aus der Google Cloud Console, mit aktivierter Tasks API. Die README erklärt, wie.';
+
+  @override
+  String get googleSignIn => 'Mit Google anmelden …';
+
+  @override
+  String get googleTakeoutSection => 'Oder aus Google Takeout';
+
+  @override
+  String get googleTakeoutPick => 'Tasks.json wählen …';
+
+  @override
+  String get googleTakeoutHint =>
+      'Auf takeout.google.com nur „Tasks“ auswählen, den Download entpacken und Takeout/Tasks/Tasks.json wählen. Takeout enthält auch Uhrzeiten, die die API weglässt.';
+
+  @override
+  String get googleWaiting => 'Im Browser anmelden und Zugriff erlauben …';
+
+  @override
+  String get googleLoading => 'Listen und Aufgaben werden geladen …';
+
+  @override
+  String googleFound(int lists, int tasks, int completed) {
+    String _temp0 = intl.Intl.pluralLogic(
+      lists,
+      locale: localeName,
+      other: '$lists Listen',
+      one: '1 Liste',
+    );
+    String _temp1 = intl.Intl.pluralLogic(
+      tasks,
+      locale: localeName,
+      other: '$tasks Aufgaben',
+      one: '1 Aufgabe',
+    );
+    return '$_temp0 mit $_temp1 gefunden, davon $completed erledigt.';
+  }
+
+  @override
+  String googleNewLists(String names) {
+    return 'Neue Listen: $names';
+  }
+
+  @override
+  String get googleExistingLists =>
+      'Aufgaben aus gleichnamigen Listen kommen in die vorhandene Liste.';
+
+  @override
+  String get googleIncludeCompleted => 'Erledigte Aufgaben übernehmen';
+
+  @override
+  String get googleImportNow => 'Importieren';
+
+  @override
+  String get googleDenied => 'Der Zugriff wurde in Google abgelehnt.';
+
+  @override
+  String get googleTimeout =>
+      'Die Anmeldung hat zu lange gedauert. Versuch es noch einmal.';
+
+  @override
+  String googleRefused(String detail) {
+    return 'Google hat abgelehnt: $detail';
+  }
+
+  @override
+  String get googleOffline => 'Google ist nicht erreichbar. Bist du online?';
+
+  @override
+  String get googleNotTakeout =>
+      'Diese Datei ist kein Google-Tasks-Export (Tasks.json).';
+
+  @override
+  String get googleDoneTitle => 'Fertig';
+
+  @override
+  String get googleDoneText =>
+      'Du kannst dieses Fenster schließen und zu Tasks zurückkehren.';
 }

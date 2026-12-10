@@ -461,6 +461,37 @@ class TaskStore extends ChangeNotifier {
     _putTasks(deleted.tasks);
   }
 
+  /// Adds the [lists] and [tasks] whose ids are not here yet, keeping
+  /// their ids; whatever exists already stays as it is. Imports use this:
+  /// they may add, never change or remove.
+  ///
+  /// A task whose list exists neither here nor in [lists] is skipped; one
+  /// whose parent does not exist becomes a top-level task.
+  ({int lists, int tasks}) insertMissing({
+    Iterable<TaskList> lists = const [],
+    Iterable<Task> tasks = const [],
+  }) {
+    final newLists = [
+      for (final list in lists)
+        if (!_lists.containsKey(list.id)) list,
+    ];
+    final listIds = {..._lists.keys, for (final list in newLists) list.id};
+    final candidates = [
+      for (final task in tasks)
+        if (!_tasks.containsKey(task.id) && listIds.contains(task.listId)) task,
+    ];
+    final taskIds = {..._tasks.keys, for (final task in candidates) task.id};
+    final newTasks = [
+      for (final task in candidates)
+        task.parentId == null || taskIds.contains(task.parentId)
+            ? task
+            : task.copyWith(parentId: null),
+    ];
+    _putLists(newLists);
+    _putTasks(newTasks);
+    return (lists: newLists.length, tasks: newTasks.length);
+  }
+
   /// Applies changes that came from the server. They are no local edits,
   /// so the sink does not hear of them.
   void applyRemote({

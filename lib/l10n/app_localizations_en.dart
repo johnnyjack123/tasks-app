@@ -481,4 +481,147 @@ class AppLocalizationsEn extends AppLocalizations {
   String dueWithTime(String day, String time) {
     return '$day, $time';
   }
+
+  @override
+  String get dataSection => 'Data';
+
+  @override
+  String get backupExport => 'Export backup …';
+
+  @override
+  String get backupImport => 'Import backup …';
+
+  @override
+  String get backupHint =>
+      'A file with all lists and tasks. Importing only adds what is missing; nothing is changed or deleted.';
+
+  @override
+  String get backupSaved => 'Backup saved';
+
+  @override
+  String importAdded(int lists, int tasks) {
+    String _temp0 = intl.Intl.pluralLogic(
+      lists,
+      locale: localeName,
+      other: '$lists lists and ',
+      one: '1 list and ',
+      zero: '',
+    );
+    String _temp1 = intl.Intl.pluralLogic(
+      tasks,
+      locale: localeName,
+      other: '$tasks tasks',
+      one: '1 task',
+      zero: 'no tasks',
+    );
+    return '$_temp0$_temp1 added';
+  }
+
+  @override
+  String get importNothingNew => 'Nothing new: everything is here already';
+
+  @override
+  String get backupNotReadable => 'This file is not a backup of Tasks.';
+
+  @override
+  String get backupTooNew =>
+      'This backup is from a newer version of Tasks. Update the app first.';
+
+  @override
+  String get googleImport => 'Import from Google Tasks …';
+
+  @override
+  String get googleImportTitle => 'Import from Google Tasks';
+
+  @override
+  String get googleImportIntro =>
+      'Reads your lists and tasks from Google once. Here it only adds; Google stays as it is.';
+
+  @override
+  String get googleSignInSection => 'With your Google account';
+
+  @override
+  String get googleClientId => 'Client ID';
+
+  @override
+  String get googleClientSecret => 'Client secret';
+
+  @override
+  String get googleClientHint =>
+      'Needed once: an OAuth client of type “Desktop app” from the Google Cloud Console, with the Tasks API enabled. The README explains how.';
+
+  @override
+  String get googleSignIn => 'Sign in with Google …';
+
+  @override
+  String get googleTakeoutSection => 'Or from Google Takeout';
+
+  @override
+  String get googleTakeoutPick => 'Choose Tasks.json …';
+
+  @override
+  String get googleTakeoutHint =>
+      'At takeout.google.com select only “Tasks”, unzip the download and choose Takeout/Tasks/Tasks.json. Takeout also keeps times of day, which the API leaves out.';
+
+  @override
+  String get googleWaiting => 'Sign in in the browser and allow access …';
+
+  @override
+  String get googleLoading => 'Loading lists and tasks …';
+
+  @override
+  String googleFound(int lists, int tasks, int completed) {
+    String _temp0 = intl.Intl.pluralLogic(
+      lists,
+      locale: localeName,
+      other: '$lists lists',
+      one: '1 list',
+    );
+    String _temp1 = intl.Intl.pluralLogic(
+      tasks,
+      locale: localeName,
+      other: '$tasks tasks',
+      one: '1 task',
+    );
+    return 'Found $_temp0 with $_temp1, $completed of them completed.';
+  }
+
+  @override
+  String googleNewLists(String names) {
+    return 'New lists: $names';
+  }
+
+  @override
+  String get googleExistingLists =>
+      'Tasks of lists with the same name go into the existing list.';
+
+  @override
+  String get googleIncludeCompleted => 'Import completed tasks';
+
+  @override
+  String get googleImportNow => 'Import';
+
+  @override
+  String get googleDenied => 'Access was declined in Google.';
+
+  @override
+  String get googleTimeout => 'Signing in took too long. Try again.';
+
+  @override
+  String googleRefused(String detail) {
+    return 'Google refused: $detail';
+  }
+
+  @override
+  String get googleOffline => 'Google cannot be reached. Are you online?';
+
+  @override
+  String get googleNotTakeout =>
+      'This file is not a Google Tasks export (Tasks.json).';
+
+  @override
+  String get googleDoneTitle => 'Done';
+
+  @override
+  String get googleDoneText => 'You can close this window and return to Tasks.';
 }

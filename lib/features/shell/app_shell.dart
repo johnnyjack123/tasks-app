@@ -9,6 +9,7 @@ import '../../l10n/app_localizations.dart';
 import '../../platform/window_chrome.dart';
 import '../settings/language_controller.dart';
 import '../settings/settings_sheet.dart';
+import '../google/google_client_controller.dart';
 import '../sync/nextcloud_account.dart';
 import '../sync/sync_controller.dart';
 import '../tasks/data/task_store.dart';
@@ -30,6 +31,7 @@ class AppShell extends StatefulWidget {
     required this.themeController,
     required this.languageController,
     this.accountController,
+    this.googleClient,
     this.syncController,
     this.systemBackdropAvailable = false,
   });
@@ -40,6 +42,9 @@ class AppShell extends StatefulWidget {
 
   /// Null where the account cannot be stored safely; see [showSettings].
   final AccountController? accountController;
+
+  /// Remembers the Google OAuth client for imports; in memory when null.
+  final GoogleClientController? googleClient;
   final SyncController? syncController;
   final bool systemBackdropAvailable;
 
@@ -48,6 +53,9 @@ class AppShell extends StatefulWidget {
 }
 
 class _AppShellState extends State<AppShell> {
+  late final GoogleClientController _googleClient =
+      widget.googleClient ?? GoogleClientController();
+
   Destination _destination = const SmartDestination(SmartList.today);
   bool _narrowShowsContent = false;
 
@@ -129,6 +137,8 @@ class _AppShellState extends State<AppShell> {
   void _openSettings() {
     showSettings(
       context,
+      store: widget.store,
+      googleClient: _googleClient,
       controller: widget.themeController,
       language: widget.languageController,
       account: widget.accountController,

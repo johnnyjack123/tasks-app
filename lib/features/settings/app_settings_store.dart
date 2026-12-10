@@ -3,6 +3,8 @@ import 'package:flutter/widgets.dart';
 import '../../design/design.dart';
 import '../../l10n/app_localizations.dart';
 import '../../platform/secret_cipher.dart';
+import '../google/google_client_controller.dart';
+import '../google/google_sign_in.dart';
 import '../sync/nextcloud_account.dart';
 import '../tasks/data/task_database.dart';
 import 'language_controller.dart';
@@ -72,8 +74,23 @@ class AppSettingsStore {
       });
     });
   }
+
+  /// Like [bindTheme], for the Google client used by the import.
+  Future<void> bindGoogleClient(GoogleClientController controller) async {
+    final values = await load();
+    controller.client = GoogleClient(
+      id: values[_googleClientId] ?? '',
+      secret: values[_googleClientSecret] ?? '',
+    );
+    controller.addListener(() {
+      final client = controller.client;
+      save({_googleClientId: client.id, _googleClientSecret: client.secret});
+    });
+  }
 }
 
+const _googleClientId = 'google.clientId';
+const _googleClientSecret = 'google.clientSecret';
 const _language = 'language';
 const _system = 'system';
 const _accountServer = 'account.server';

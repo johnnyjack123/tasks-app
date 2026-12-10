@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/services.dart';
 
 import 'design/design.dart';
+import 'features/google/google_client_controller.dart';
 import 'features/settings/language_controller.dart';
 import 'features/shell/app_shell.dart';
 import 'features/sync/nextcloud_account.dart';
@@ -22,6 +23,7 @@ class TodoApp extends StatelessWidget {
     required this.themeController,
     required this.languageController,
     this.accountController,
+    this.googleClient,
     this.syncController,
     this.windowControls,
     this.systemBackdropAvailable = false,
@@ -34,6 +36,7 @@ class TodoApp extends StatelessWidget {
 
   /// Null where the account cannot be stored safely; see [AppShell].
   final AccountController? accountController;
+  final GoogleClientController? googleClient;
   final SyncController? syncController;
 
   /// Set when the app draws its own title bar.
@@ -113,6 +116,7 @@ class TodoApp extends StatelessWidget {
             themeController: themeController,
             languageController: languageController,
             accountController: accountController,
+            googleClient: googleClient,
             syncController: syncController,
             systemBackdropAvailable: systemBackdropAvailable,
           );

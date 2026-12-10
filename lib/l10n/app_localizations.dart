@@ -883,6 +883,210 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'{day}, {time}'**
   String dueWithTime(String day, String time);
+
+  /// Settings section for backups and imports.
+  ///
+  /// In en, this message translates to:
+  /// **'Data'**
+  String get dataSection;
+
+  /// No description provided for @backupExport.
+  ///
+  /// In en, this message translates to:
+  /// **'Export backup …'**
+  String get backupExport;
+
+  /// No description provided for @backupImport.
+  ///
+  /// In en, this message translates to:
+  /// **'Import backup …'**
+  String get backupImport;
+
+  /// No description provided for @backupHint.
+  ///
+  /// In en, this message translates to:
+  /// **'A file with all lists and tasks. Importing only adds what is missing; nothing is changed or deleted.'**
+  String get backupHint;
+
+  /// No description provided for @backupSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Backup saved'**
+  String get backupSaved;
+
+  /// Toast after an import. The list part is empty when no list was added.
+  ///
+  /// In en, this message translates to:
+  /// **'{lists, plural, =0{} =1{1 list and } other{{lists} lists and }}{tasks, plural, =0{no tasks} =1{1 task} other{{tasks} tasks}} added'**
+  String importAdded(int lists, int tasks);
+
+  /// No description provided for @importNothingNew.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing new: everything is here already'**
+  String get importNothingNew;
+
+  /// No description provided for @backupNotReadable.
+  ///
+  /// In en, this message translates to:
+  /// **'This file is not a backup of Tasks.'**
+  String get backupNotReadable;
+
+  /// No description provided for @backupTooNew.
+  ///
+  /// In en, this message translates to:
+  /// **'This backup is from a newer version of Tasks. Update the app first.'**
+  String get backupTooNew;
+
+  /// No description provided for @googleImport.
+  ///
+  /// In en, this message translates to:
+  /// **'Import from Google Tasks …'**
+  String get googleImport;
+
+  /// No description provided for @googleImportTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Import from Google Tasks'**
+  String get googleImportTitle;
+
+  /// No description provided for @googleImportIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'Reads your lists and tasks from Google once. Here it only adds; Google stays as it is.'**
+  String get googleImportIntro;
+
+  /// No description provided for @googleSignInSection.
+  ///
+  /// In en, this message translates to:
+  /// **'With your Google account'**
+  String get googleSignInSection;
+
+  /// No description provided for @googleClientId.
+  ///
+  /// In en, this message translates to:
+  /// **'Client ID'**
+  String get googleClientId;
+
+  /// No description provided for @googleClientSecret.
+  ///
+  /// In en, this message translates to:
+  /// **'Client secret'**
+  String get googleClientSecret;
+
+  /// No description provided for @googleClientHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Needed once: an OAuth client of type “Desktop app” from the Google Cloud Console, with the Tasks API enabled. The README explains how.'**
+  String get googleClientHint;
+
+  /// No description provided for @googleSignIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in with Google …'**
+  String get googleSignIn;
+
+  /// No description provided for @googleTakeoutSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Or from Google Takeout'**
+  String get googleTakeoutSection;
+
+  /// No description provided for @googleTakeoutPick.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose Tasks.json …'**
+  String get googleTakeoutPick;
+
+  /// No description provided for @googleTakeoutHint.
+  ///
+  /// In en, this message translates to:
+  /// **'At takeout.google.com select only “Tasks”, unzip the download and choose Takeout/Tasks/Tasks.json. Takeout also keeps times of day, which the API leaves out.'**
+  String get googleTakeoutHint;
+
+  /// No description provided for @googleWaiting.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in in the browser and allow access …'**
+  String get googleWaiting;
+
+  /// No description provided for @googleLoading.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading lists and tasks …'**
+  String get googleLoading;
+
+  /// No description provided for @googleFound.
+  ///
+  /// In en, this message translates to:
+  /// **'Found {lists, plural, =1{1 list} other{{lists} lists}} with {tasks, plural, =1{1 task} other{{tasks} tasks}}, {completed} of them completed.'**
+  String googleFound(int lists, int tasks, int completed);
+
+  /// No description provided for @googleNewLists.
+  ///
+  /// In en, this message translates to:
+  /// **'New lists: {names}'**
+  String googleNewLists(String names);
+
+  /// No description provided for @googleExistingLists.
+  ///
+  /// In en, this message translates to:
+  /// **'Tasks of lists with the same name go into the existing list.'**
+  String get googleExistingLists;
+
+  /// No description provided for @googleIncludeCompleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Import completed tasks'**
+  String get googleIncludeCompleted;
+
+  /// No description provided for @googleImportNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Import'**
+  String get googleImportNow;
+
+  /// No description provided for @googleDenied.
+  ///
+  /// In en, this message translates to:
+  /// **'Access was declined in Google.'**
+  String get googleDenied;
+
+  /// No description provided for @googleTimeout.
+  ///
+  /// In en, this message translates to:
+  /// **'Signing in took too long. Try again.'**
+  String get googleTimeout;
+
+  /// No description provided for @googleRefused.
+  ///
+  /// In en, this message translates to:
+  /// **'Google refused: {detail}'**
+  String googleRefused(String detail);
+
+  /// No description provided for @googleOffline.
+  ///
+  /// In en, this message translates to:
+  /// **'Google cannot be reached. Are you online?'**
+  String get googleOffline;
+
+  /// No description provided for @googleNotTakeout.
+  ///
+  /// In en, this message translates to:
+  /// **'This file is not a Google Tasks export (Tasks.json).'**
+  String get googleNotTakeout;
+
+  /// No description provided for @googleDoneTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get googleDoneTitle;
+
+  /// No description provided for @googleDoneText.
+  ///
+  /// In en, this message translates to:
+  /// **'You can close this window and return to Tasks.'**
+  String get googleDoneText;
 }
 
 class _AppLocalizationsDelegate

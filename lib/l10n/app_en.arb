@@ -256,5 +256,80 @@
         "type": "String"
       }
     }
-  }
+  },
+  "dataSection": "Data",
+  "@dataSection": {
+    "description": "Settings section for backups and imports."
+  },
+  "backupExport": "Export backup …",
+  "backupImport": "Import backup …",
+  "backupHint": "A file with all lists and tasks. Importing only adds what is missing; nothing is changed or deleted.",
+  "backupSaved": "Backup saved",
+  "importAdded": "{lists, plural, =0{} =1{1 list and } other{{lists} lists and }}{tasks, plural, =0{no tasks} =1{1 task} other{{tasks} tasks}} added",
+  "@importAdded": {
+    "description": "Toast after an import. The list part is empty when no list was added.",
+    "placeholders": {
+      "lists": {
+        "type": "int"
+      },
+      "tasks": {
+        "type": "int"
+      }
+    }
+  },
+  "importNothingNew": "Nothing new: everything is here already",
+  "backupNotReadable": "This file is not a backup of Tasks.",
+  "backupTooNew": "This backup is from a newer version of Tasks. Update the app first.",
+  "googleImport": "Import from Google Tasks …",
+  "googleImportTitle": "Import from Google Tasks",
+  "googleImportIntro": "Reads your lists and tasks from Google once. Here it only adds; Google stays as it is.",
+  "googleSignInSection": "With your Google account",
+  "googleClientId": "Client ID",
+  "googleClientSecret": "Client secret",
+  "googleClientHint": "Needed once: an OAuth client of type “Desktop app” from the Google Cloud Console, with the Tasks API enabled. The README explains how.",
+  "googleSignIn": "Sign in with Google …",
+  "googleTakeoutSection": "Or from Google Takeout",
+  "googleTakeoutPick": "Choose Tasks.json …",
+  "googleTakeoutHint": "At takeout.google.com select only “Tasks”, unzip the download and choose Takeout/Tasks/Tasks.json. Takeout also keeps times of day, which the API leaves out.",
+  "googleWaiting": "Sign in in the browser and allow access …",
+  "googleLoading": "Loading lists and tasks …",
+  "googleFound": "Found {lists, plural, =1{1 list} other{{lists} lists}} with {tasks, plural, =1{1 task} other{{tasks} tasks}}, {completed} of them completed.",
+  "@googleFound": {
+    "placeholders": {
+      "lists": {
+        "type": "int"
+      },
+      "tasks": {
+        "type": "int"
+      },
+      "completed": {
+        "type": "int"
+      }
+    }
+  },
+  "googleNewLists": "New lists: {names}",
+  "@googleNewLists": {
+    "placeholders": {
+      "names": {
+        "type": "String"
+      }
+    }
+  },
+  "googleExistingLists": "Tasks of lists with the same name go into the existing list.",
+  "googleIncludeCompleted": "Import completed tasks",
+  "googleImportNow": "Import",
+  "googleDenied": "Access was declined in Google.",
+  "googleTimeout": "Signing in took too long. Try again.",
+  "googleRefused": "Google refused: {detail}",
+  "@googleRefused": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "googleOffline": "Google cannot be reached. Are you online?",
+  "googleNotTakeout": "This file is not a Google Tasks export (Tasks.json).",
+  "googleDoneTitle": "Done",
+  "googleDoneText": "You can close this window and return to Tasks."
 }

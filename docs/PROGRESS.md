@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: 2026-12-10 · v0.4.0 released; Android background sync, setup exe, Linux and CI (v0.5.0)_
+_Last updated: 2026-12-10 · v0.6.0: swipe actions on touch, touch row layout, Takeout repeats fixed_
 
 ## Where we are
 
@@ -11,14 +11,16 @@ arm64 builds. On top of lists, subtasks, details, drag & drop, Mica/Glass and Ca
 - time reminders on Windows and Android, also while the app is closed;
 - background sync on Windows (Task Scheduler) and Android (WorkManager), none on Linux yet;
 - attachments uploaded to Nextcloud, location reminders on Android, an Android home-screen widget;
-- Linux: account password in the Secret Service keyring; no reminders yet.
+- Linux: account password in the Secret Service keyring; no reminders yet;
+- on touch: iOS-style swipe actions on task rows (done/reopen; details, flag, delete).
 
 ## Next step
 
-1. **User tests** on Windows, the phone and Linux: background sync with the app closed (Android), a
-   file dropped on a task, the widget, a location reminder.
-2. **Windows widgets** need package identity (MSIX or a signed sparse package) and a COM widget
-   provider from the Windows App SDK; asked the user whether the install may change for that.
+1. **User tests** on the phone: swipes, the row layout, re-importing the Takeout file (should remove
+   the 429 missed repeats an earlier import added), background sync with the app closed, widget,
+   location reminder.
+2. **Repeating tasks** (RRULE in the VTODO) would let Google's running series come over; today only
+   their past, done occurrences do. Not requested yet.
 3. Fix what the user reports.
 
 ## In flight / half-finished
@@ -53,6 +55,17 @@ Nothing.
   helper isolate since a locked keyring blocks until the user unlocks it.
 - **Android build tools**: compileSdk 37, AGP 9.1.1, Gradle 9.3.1, required by
   flutter_local_notifications 23 (androidx.core 1.19).
+- **No Windows widgets**: the user declined (they need MSIX/package identity and a COM provider).
+- **Takeout's `visibility: PAST_HIDDEN` open tasks are skipped** (missed occurrences of repeating
+  tasks Google no longer shows); a re-import deletes the ones an earlier import added if still open.
+  Done hidden occurrences stay, as history.
+- **Touch rows have no padding of their own**: the first line is 44 px and the check circle takes taps
+  over gutter and gap (`AppPressable.hitPadding`), instead of a centred 44 px square that made rows
+  taller with the title stuck at the top. Desktop layout is pixel-identical (goldens unchanged).
+- **Swipes only with touch** (`AppSwipeActions`): with a mouse a drag moves the row. One row open at a
+  time via a static slot that only a finger claims (a closing row must not re-claim it).
+- **Real Liquid Glass over the desktop is not possible natively either**: `HostBackdropBrush` only
+  takes composition effects, and `DisplacementMapEffect`/`PixelShaderEffect` are NoComposition.
 
 ## Open questions for the user
 
@@ -71,13 +84,17 @@ None blocking.
 - Per-monitor wallpapers, snap layouts, `AppDragFlight` gallery entry, persisting collapsed subtasks.
 - **Goldens** only compare on Windows ARM64.
 
-## Verification state (2026-12-10, v0.5.0)
+## Verification state (2026-12-10, v0.6.0)
 
-- `flutter analyze`: no issues. `flutter test --concurrency=4`: 249 passed, 2 skipped (shader tests,
-  need `--enable-impeller`). The default concurrency hung twice with no tester process alive while
-  two Gradle daemons held the RAM (2.3 GB free); `gradlew --stop` and 4 workers fixed it.
-  - `background_sync_test.dart` now also checks the `afterSync` hook (not called without an account,
-    gets the synced store otherwise).
+- `flutter analyze`: no issues. `flutter test --concurrency=4`: 256 passed, 2 skipped (shader tests,
+  need `--enable-impeller`); new: 5 touch tests (row layout, swipe open/delete/undo, long swipe
+  completes, one row open), 2 Takeout repeat tests, phone golden `app_list_phone.png`. Gallery goldens
+  updated for the swipe section; all desktop app goldens unchanged.
+- The user's real Takeout export (2915 tasks) through `planGoogleImport`: 132 open, 2340 completed,
+  429 hidden left out (before: 561 open). Only counts were printed; the probe test was deleted.
+- Intermediate commits 4c22980 and 6c78e9f analyzed and their tests run in a separate worktree.
+- Earlier (v0.5.0): the default test concurrency hung while Gradle daemons held the RAM; use
+  `gradlew --stop` and `--concurrency=4`.
 - GitHub Actions run 48545347913 (dispatched on main, before the version bump): Windows x64, Linux
   x64 and Linux arm64 all green (2–4 min each). The keyring tests (3) passed against a real
   gnome-keyring on both Linux runners. Artifacts checked: x86-64 setup exe and zip, x86-64 and
@@ -85,7 +102,8 @@ None blocking.
 - Local: `flutter build windows --release` and `flutter build apk --release` OK (APK 20.9 MB;
   `SyncWorker` kept by R8, work-runtime merged). `package_windows.ps1` built zip + setup; the setup
   is ARM64, `asInvoker`, and its payload unpacks with the system tar.
-- **Not verified**: the Android background run on a device (WorkManager scheduling, the headless
+- **Not verified**: swipes and the row layout on a real phone (only widget tests and the golden),
+  the Android background run on a device (WorkManager scheduling, the headless
   engine, the awaitIdle gate), the Linux app's window and keyring prompt on a real desktop (WSL could
   not start its VM), installing from the setup exe end to end (would replace the user's install),
   plus everything listed before: phone features, real Nextcloud upload, OLE drag with a real mouse,
@@ -96,6 +114,7 @@ None blocking.
 ## Log
 
 ### 2026-12-10
+- Swipe actions on touch, touch row layout fix, Takeout missed repeats skipped and cleaned up; v0.6.0.
 - Android background sync (WorkManager), Windows setup exe, Linux keyring and packaging, GitHub
   Actions for Windows x64 and Linux x64/arm64; v0.5.0.
 - Google Tasks import, JSON backups, release script; v0.2.0.

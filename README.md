@@ -25,16 +25,24 @@ The release APK is signed with the debug key: fine for installing on your own ph
 
 ### Releases
 
-Every version people use is a GitHub release with the Windows zip and the APK attached:
+Every version people use is a GitHub release with the Windows builds and the APK attached:
 
 ```sh
 # bump version: in pubspec.yaml, commit, then
-powershell -ExecutionPolicy Bypass -File tool
-elease.ps1
+powershell -ExecutionPolicy Bypass -File tool\release.ps1
 ```
 
-It builds both, packs the Windows build with `install.ps1` and a double-clickable `Install.cmd`, pushes,
-tags `v<version>` and creates the release. To install from a release: unzip, double-click `Install.cmd`.
+It builds both and packs the Windows build (`tool/package_windows.ps1`) twice: a zip with `install.ps1`
+and a double-clickable `Install.cmd`, and `Tasks-<version>-windows-<arch>-setup.exe`, the same as a
+self-extracting IExpress package that installs and starts the app. A Flutter app is an exe plus its
+engine DLL and data folder, so the exe alone cannot run; the setup is the one file to download. Then
+it pushes, tags `v<version>` and creates the release.
+
+Publishing the release starts `.github/workflows/desktop.yml`, which builds Windows x64, Linux x64
+and Linux arm64 on runners of those architectures (nothing emulated) and attaches them a few minutes
+later. Started by hand from the Actions tab without a tag, it builds a branch and keeps the files as
+run artifacts, to try a change first. The Linux runs also test the keyring code against a real
+gnome-keyring.
 
 ### Install on Windows
 
@@ -54,6 +62,17 @@ Only one copy of the app runs at a time: starting it again brings the open windo
 
 Data lives in `%APPDATA%\dev.todoapp\todo_app\tasks.sqlite` (tasks, lists, settings; WAL mode).
 `CompanyName` and `ProductName` in `windows/runner/Runner.rc` determine that path; do not change them casually.
+
+### Install on Linux
+
+From a release: download `Tasks-<version>-linux-<x64|arm64>.tar.gz`, unpack it and run `./install.sh`.
+It copies the app to `~/.local/opt/tasks` and adds "Tasks" to the applications menu; no root needed.
+`uninstall.sh` removes both. Data lives in `~/.local/share/dev.todoapp.todo_app`. The app needs GTK 3,
+and libsecret for the Nextcloud password; desktops have both. Reminders and background sync are
+Windows and Android only so far.
+
+To build it yourself (`flutter build linux --release`), see the packages the workflow installs in
+`.github/workflows/desktop.yml`; `tool/package_linux.sh` packs the build like a release.
 
 ### Shortcuts
 
@@ -166,7 +185,16 @@ runner (`windows/runner/main.cpp`) then starts a Flutter engine without a window
 `backgroundSync` (`lib/main.dart`), which syncs once, updates the reminders and ends the process: about
 half a second and 50 MB, nothing resident in between. A named mutex held by the open app makes the
 background run skip itself, since both keep the tasks in memory and would overwrite each other's edits.
-On Android, the app syncs when it goes to the background; there is no background job yet.
+
+**While the app is closed (Android):** WorkManager hands `SyncWorker` (`BackgroundSync.kt`) to Android's
+job scheduler, about every 15 minutes (the shortest period Android allows) and only with a network.
+Android batches it with other apps' jobs and defers it while the phone sleeps (Doze), so it is not an
+alarm and keeps nothing running: a run starts a Flutter engine without a window on the same
+`backgroundSync`, which also updates the watched places, then reports back and the engine is shut
+down. It is scheduled only while an account is set up. A run skips itself while the app is open (the
+app syncs on its own then), and an app started during a run waits for it before opening the database.
+
+**Linux** has no background sync yet; the app syncs while it is open.
 
 ### Reminders
 
@@ -260,7 +288,11 @@ The Nextcloud address and user name are stored in the settings table. The app pa
 - **Android:** AES-GCM with a key in the Android Keystore (`android/.../SecretBox.kt`), which never leaves
   the device. A backup restored on another phone cannot open it; the app then asks for the password again.
 
-Other platforms need their own `SecretCipher` (Keychain, libsecret) before the account settings show there.
+- **Linux:** the desktop's keyring (GNOME Keyring, KWallet) through libsecret and the Secret Service
+  (`lib/platform/secret_service_cipher.dart`); the password lives there, encrypted with the login
+  password, and the database only names the keyring item.
+
+macOS and iOS need their own `SecretCipher` (Keychain) before the account settings show there.
 
 ### Liquid Glass
 

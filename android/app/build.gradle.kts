@@ -6,7 +6,10 @@ plugins {
 
 android {
     namespace = "dev.todoapp.todo_app"
-    compileSdk = flutter.compileSdkVersion
+    // flutter_local_notifications compiles against 37, and the app must
+    // not be below its plugins. Only the build sees this; minSdk and
+    // targetSdk decide where the app runs.
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {

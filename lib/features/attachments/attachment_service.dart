@@ -1,0 +1,241 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart';
+
+import '../sync/dav_client.dart';
+import '../sync/nextcloud_account.dart';
+import '../tasks/data/task_store.dart';
+import '../tasks/domain/models.dart';
+import 'nextcloud_files.dart';
+
+/// Files of tasks: taken in, uploaded to Nextcloud, and kept at hand on
+/// this device for previews, opening and dragging out.
+///
+/// A dropped file is copied into [_pendingDir] at once, so the task has it
+/// even offline and the original may move. The next sync uploads it into
+/// the user's `Tasks` folder in Nextcloud and the task keeps only the link
+/// (iCalendar ATTACH), which other devices download on demand into
+/// [_cacheDir].
+class AttachmentService extends ChangeNotifier {
+  AttachmentService({
+    required this.store,
+    required Directory directory,
+    this.accounts,
+    this._client,
+  }) : _pendingDir = Directory('${directory.path}${_sep}pending'),
+       _cacheDir = Directory('${directory.path}${_sep}cache');
+
+  final TaskStore store;
+
+  /// Null where no account can be stored; then files stay on this device.
+  final AccountController? accounts;
+  final Directory _pendingDir;
+  final Directory _cacheDir;
+  final HttpClient? _client;
+
+  /// Downloads under way, by URL, so a preview and a drag share one.
+  final _downloads = <String, Future<File>>{};
+
+  /// Folder in the user's Nextcloud files that uploads go to.
+  static const remoteRoot = 'Tasks';
+
+  /// Adds the files at [paths] to the task [taskId], after its existing
+  /// attachments.
+  Future<void> addFiles(String taskId, Iterable<String> paths) async {
+    final added = <Attachment>[];
+    for (final path in paths) {
+      final source = File(path);
+      // Folders and vanished files are skipped; there is nothing to link.
+      if (!await source.exists()) continue;
+      final name = source.uri.pathSegments.last;
+      final folder = Directory(
+        '${_pendingDir.path}$_sep${_stamp()}${added.length}',
+      );
+      await folder.create(recursive: true);
+      final copy = await source.copy('${folder.path}$_sep$name');
+      added.add(
+        Attachment(
+          name: name,
+          pendingPath: copy.path,
+          mimeType: mimeTypeOf(name),
+          size: await copy.length(),
+        ),
+      );
+    }
+    final task = store.taskById(taskId);
+    if (task == null || added.isEmpty) return;
+    store.updateTask(taskId, attachments: [...task.attachments, ...added]);
+  }
+
+  /// Removes [attachment] from [taskId]. The file in Nextcloud stays:
+  /// removing a link never destroys a file.
+  Future<void> remove(String taskId, Attachment attachment) async {
+    final task = store.taskById(taskId);
+    if (task == null) return;
+    store.updateTask(
+      taskId,
+      attachments: [
+        for (final a in task.attachments)
+          if (a.key != attachment.key) a,
+      ],
+    );
+    final pending = attachment.pendingPath;
+    if (pending != null) await _deleteQuietly(File(pending).parent);
+  }
+
+  /// [uploadPending] to [account]'s files.
+  Future<void> uploadPendingFor(NextcloudAccount account) async {
+    final files = NextcloudFiles(account, client: _client);
+    try {
+      await uploadPending(files);
+    } finally {
+      if (_client == null) files.close();
+    }
+  }
+
+  /// Uploads every attachment still only on this device; called before
+  /// each sync, so the sync sends the links.
+  ///
+  /// A file the server refuses (too large, quota full) stays pending and
+  /// the others go on, so one file cannot hold up every sync; losing the
+  /// connection or the account ends the run, as it would the sync.
+  Future<void> uploadPending(NextcloudFiles files) async {
+    final tasks = [
+      for (final list in store.lists)
+        for (final task in store.tasksOf(list.id))
+          if (task.attachments.any((a) => !a.isUploaded)) task,
+    ];
+    for (final task in tasks) {
+      for (final attachment in task.attachments) {
+        final pending = attachment.pendingPath;
+        if (pending == null) continue;
+        final file = File(pending);
+        if (!await file.exists()) {
+          // The copy is gone (cleaned up by the system): drop the entry.
+          await remove(task.id, attachment);
+          continue;
+        }
+        final Uri url;
+        try {
+          url = await files.upload(
+            file,
+            '$remoteRoot/${remoteFolderOf(task)}/${attachment.name}',
+          );
+        } on DavException catch (error, stack) {
+          if (error.failure != SyncFailure.server) rethrow;
+          FlutterError.reportError(
+            FlutterErrorDetails(
+              exception: error,
+              stack: stack,
+              library: 'attachments',
+            ),
+          );
+          continue;
+        }
+        // The task may have changed during the upload; swap just this one.
+        final current = store.taskById(task.id);
+        if (current == null) continue;
+        final uploaded = attachment.uploaded(url);
+        store.updateTask(
+          task.id,
+          attachments: [
+            for (final a in current.attachments)
+              a.key == attachment.key ? uploaded : a,
+          ],
+        );
+        // Keep the bytes as the cached copy, so this device never
+        // downloads its own file.
+        final cached = _cacheFileOf(uploaded);
+        await cached.parent.create(recursive: true);
+        await file
+            .rename(cached.path)
+            .catchError((_) => file.copy(cached.path));
+        await _deleteQuietly(file.parent);
+      }
+    }
+  }
+
+  /// The file on this device, downloading it first if needed.
+  ///
+  /// Throws [StateError] for a link this app cannot fetch (another server,
+  /// or no account), and DavException when the download fails.
+  Future<File> localFile(Attachment attachment) {
+    final pending = attachment.pendingPath;
+    if (pending != null) return Future.value(File(pending));
+    final url = attachment.url!;
+    final cached = _cacheFileOf(attachment);
+    if (cached.existsSync()) return Future.value(cached);
+    final key = url.toString();
+    // A block body: `remove` returns this very future, and whenComplete
+    // would wait for it, i.e. for itself.
+    return _downloads[key] ??= _download(url, cached).whenComplete(() {
+      _downloads.remove(key);
+    });
+  }
+
+  /// The file if it is on this device already, without downloading.
+  File? localFileNow(Attachment attachment) {
+    final pending = attachment.pendingPath;
+    if (pending != null) return File(pending);
+    final cached = _cacheFileOf(attachment);
+    return cached.existsSync() ? cached : null;
+  }
+
+  /// Whether [attachment] can be fetched with the account's credentials.
+  bool canDownload(Attachment attachment) {
+    if (attachment.pendingPath != null) return true;
+    final account = accounts?.account;
+    final url = attachment.url;
+    return account != null && url != null && NextcloudFiles(account).owns(url);
+  }
+
+  Future<File> _download(Uri url, File target) async {
+    final account = accounts?.account;
+    if (account == null) throw StateError('no account');
+    final files = NextcloudFiles(account, client: _client);
+    try {
+      if (!files.owns(url)) throw StateError('not in this account: $url');
+      await files.download(url, target);
+      notifyListeners();
+      return target;
+    } finally {
+      if (_client == null) files.close();
+    }
+  }
+
+  File _cacheFileOf(Attachment attachment) {
+    final hash = sha1.convert(utf8.encode(attachment.url.toString()));
+    return File(
+      '${_cacheDir.path}$_sep${hash.toString().substring(0, 16)}$_sep'
+      '${attachment.name}',
+    );
+  }
+
+  static Future<void> _deleteQuietly(FileSystemEntity entity) async {
+    try {
+      await entity.delete(recursive: true);
+    } on FileSystemException {
+      // Locked by a viewer or gone already; the next cleanup gets it.
+    }
+  }
+}
+
+/// The task's folder in Nextcloud: readable, and unique by the id prefix,
+/// so two tasks of the same name never share files.
+String remoteFolderOf(Task task) {
+  final title = task.title
+      .replaceAll(RegExp(r'[\\/:*?"<>|#%\x00-\x1f]'), ' ')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
+  final short = title.length > 40 ? title.substring(0, 40).trim() : title;
+  final id = task.id.replaceAll('-', '');
+  final prefix = id.length > 8 ? id.substring(0, 8) : id;
+  return short.isEmpty ? prefix : '$short ($prefix)';
+}
+
+final _sep = Platform.pathSeparator;
+
+String _stamp() => DateTime.now().microsecondsSinceEpoch.toRadixString(36);

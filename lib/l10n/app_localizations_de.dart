@@ -647,4 +647,100 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get remindersAllow => 'Erlauben …';
+
+  @override
+  String get attachments => 'Anhänge';
+
+  @override
+  String get attachmentsDropHint =>
+      'Zieh Dateien auf eine Aufgabe, um sie anzuhängen. Sie werden in deine Nextcloud hochgeladen.';
+
+  @override
+  String get attachmentAdd => 'Datei hinzufügen';
+
+  @override
+  String get attachmentPending => 'Noch nicht hochgeladen';
+
+  @override
+  String get attachmentLoading => 'Wird geladen …';
+
+  @override
+  String get attachmentUnavailable => 'Nicht verfügbar';
+
+  @override
+  String attachmentOpen(String name) {
+    return '$name öffnen';
+  }
+
+  @override
+  String attachmentSave(String name) {
+    return '$name speichern';
+  }
+
+  @override
+  String attachmentRemove(String name) {
+    return '$name entfernen';
+  }
+
+  @override
+  String get location => 'Ort';
+
+  @override
+  String get locationAdd => 'Ort hinzufügen';
+
+  @override
+  String get locationRemove => 'Ort entfernen';
+
+  @override
+  String locationArrivingAt(String title) {
+    return 'Bei Ankunft: $title';
+  }
+
+  @override
+  String locationLeavingFrom(String title) {
+    return 'Beim Verlassen: $title';
+  }
+
+  @override
+  String get locationAndroidOnly => 'Erinnert auf deinem Android-Handy';
+
+  @override
+  String get locationTitle => 'An einem Ort erinnern';
+
+  @override
+  String get locationIntro =>
+      'Dein Handy erinnert dich, wenn du ankommst oder gehst, auch wenn Tasks geschlossen ist. Ist es gesperrt, wartet die Erinnerung, bis du es entsperrst.';
+
+  @override
+  String get locationPermissionNeeded =>
+      'Tasks braucht deinen Standort „immer“, um Ankünfte zu bemerken, während es geschlossen ist.';
+
+  @override
+  String get locationAllow => 'Standort erlauben';
+
+  @override
+  String get locationArriving => 'Ankommen';
+
+  @override
+  String get locationLeaving => 'Verlassen';
+
+  @override
+  String get locationSearch => 'Ort';
+
+  @override
+  String get locationSearchHint => 'Adresse oder Ort';
+
+  @override
+  String get locationCurrent => 'Aktueller Standort';
+
+  @override
+  String get locationNothingFound => 'Nichts gefunden.';
+
+  @override
+  String locationChosen(String title) {
+    return 'Gewählt: $title';
+  }
+
+  @override
+  String get locationSave => 'Diesen Ort verwenden';
 }

@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:io';
 
+import '../attachments/attachment_service.dart';
 import '../reminders/reminder_plan.dart';
 import '../reminders/reminder_scheduler.dart';
 import '../settings/app_settings_store.dart';
@@ -21,6 +23,7 @@ Future<BackgroundSyncResult> runBackgroundSync({
   required TaskDatabase db,
   required SecretCipher cipher,
   required Future<NotificationBackend?> Function() notifications,
+  Directory? attachmentDirectory,
   Duration timeout = const Duration(minutes: 2),
 }) async {
   final settings = AppSettingsStore(db);
@@ -33,6 +36,13 @@ Future<BackgroundSyncResult> runBackgroundSync({
   var result = BackgroundSyncResult.synced;
   final dav = DavClient(account);
   try {
+    // Files dropped on a task while offline go up with it.
+    if (attachmentDirectory != null) {
+      await AttachmentService(
+        store: store,
+        directory: attachmentDirectory,
+      ).uploadPendingFor(account).timeout(timeout);
+    }
     await SyncEngine(local: persistence, dav: dav).sync().timeout(timeout);
   } on Object {
     // Offline or the server refused: the app shows why when it next syncs.

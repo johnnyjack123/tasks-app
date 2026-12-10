@@ -1,6 +1,7 @@
 #include "file_drag.h"
 
 #include <flutter/standard_method_codec.h>
+#include <shellapi.h>
 #include <shlobj.h>
 #include <shobjidl.h>
 #include <windowsx.h>
@@ -153,6 +154,17 @@ FileDrag::FileDrag(HWND view, flutter::BinaryMessenger* messenger)
   channel_->SetMethodCallHandler([this](const auto& call, auto result) {
     if (call.method_name() == "startDrag") {
       StartDrag(call.arguments(), std::move(result));
+    } else if (call.method_name() == "open") {
+      // Opens a task's file with its default app (lib/platform/open_url.dart).
+      const auto* path = std::get_if<std::string>(call.arguments());
+      if (!path) {
+        result->Error("bad-arguments", "open needs a path");
+        return;
+      }
+      const auto code = reinterpret_cast<INT_PTR>(::ShellExecuteW(
+          view_, L"open", Widen(*path).c_str(), nullptr, nullptr,
+          SW_SHOWNORMAL));
+      result->Success(EncodableValue(code > 32));
     } else if (call.method_name() == "setEnabled") {
       const auto* enabled = std::get_if<bool>(call.arguments());
       target_->set_enabled(enabled && *enabled);

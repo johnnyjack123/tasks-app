@@ -4,15 +4,20 @@ import 'dart:ui';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:path_provider/path_provider.dart';
 
 import 'app.dart';
 import 'design/design.dart';
+import 'features/attachments/attachment_service.dart';
+import 'features/attachments/file_drop.dart';
 import 'features/google/google_client_controller.dart';
+import 'features/reminders/geofences.dart';
 import 'features/reminders/reminder_plan.dart';
 import 'features/reminders/reminder_scheduler.dart';
 import 'features/settings/app_settings_store.dart';
 import 'features/settings/language_controller.dart';
 import 'features/shell/task_links.dart';
+import 'features/shell/task_services.dart';
 import 'features/sync/background_sync.dart';
 import 'features/sync/nextcloud_account.dart';
 import 'features/sync/sync_controller.dart';
@@ -25,6 +30,7 @@ import 'l10n/app_localizations.dart';
 import 'platform/desktop_window.dart';
 import 'platform/notifications.dart';
 import 'platform/secret_cipher.dart';
+import 'platform/task_link_channel.dart';
 import 'platform/wallpaper_backdrop.dart';
 
 /// Starts with the built-in sample data instead of the database, for demos
@@ -99,13 +105,29 @@ Future<void> main() async {
     store.addList(name: l10n.defaultListName, color: ListColor.blue);
   }
 
+  final attachments = AttachmentService(
+    store: store,
+    directory: await attachmentDirectory(),
+    accounts: accountController,
+  );
+
   // The demo data above never syncs; only the real database does.
   final sync = accountController == null
       ? null
       : (SyncController.forPersistence(
           accounts: accountController,
           persistence: persistence,
+          // Files first, so the tasks go up with their links.
+          beforeSync: attachments.uploadPendingFor,
         )..start());
+
+  final places = GeofenceScheduler.supported
+      ? (GeofenceScheduler(store: store, body: reminderBody)..start())
+      : null;
+  if (AndroidTaskLinks.supported) {
+    final launchedFor = await AndroidTaskLinks.listen(links.open);
+    if (launchedFor != null) links.open(launchedFor);
+  }
 
   if (notifications != null) {
     ReminderScheduler(
@@ -123,10 +145,24 @@ Future<void> main() async {
   runApp(
     _FlushOnExit(
       persistence: persistence,
-      child: app(store, sync: sync),
+      child: TaskServices(
+        attachments: attachments,
+        places: places,
+        child: FileDropScope(
+          onDrop: attachments.addFiles,
+          child: app(store, sync: sync),
+        ),
+      ),
     ),
   );
 }
+
+/// Where task files are kept on this device: copies waiting for their
+/// upload, and downloaded files for previews.
+Future<Directory> attachmentDirectory() async => Directory(
+  '${(await getApplicationSupportDirectory()).path}'
+  '${Platform.pathSeparator}attachments',
+);
 
 /// Task Scheduler's entry (windows/runner/main.cpp, `--background-sync`):
 /// syncs once without a window, then ends the process, so nothing stays in
@@ -144,6 +180,7 @@ Future<void> backgroundSync() async {
         db: db,
         cipher: cipher,
         notifications: SystemNotifications.initialize,
+        attachmentDirectory: await attachmentDirectory(),
       );
       if (result == BackgroundSyncResult.failed) code = 1;
     }

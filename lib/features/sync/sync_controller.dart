@@ -37,13 +37,18 @@ class SyncController extends ChangeNotifier {
   }) : _clock = clock ?? DateTime.now;
 
   /// Syncs [persistence] with the account's server through [SyncEngine].
+  ///
+  /// [beforeSync] runs first in each sync, e.g. to upload files the tasks
+  /// will link to.
   factory SyncController.forPersistence({
     required AccountController accounts,
     required TaskPersistence persistence,
+    SyncRun? beforeSync,
   }) => SyncController(
     accounts: accounts,
     localEdits: persistence.localEdits,
     run: (account) async {
+      await beforeSync?.call(account);
       final dav = DavClient(account);
       try {
         await SyncEngine(local: persistence, dav: dav).sync();

@@ -337,5 +337,83 @@
   "remindersNotifyHint": "Also while Tasks is closed",
   "remindersAllDay": "Tasks without a time at",
   "remindersBlocked": "Notifications for Tasks are turned off in the system settings.",
-  "remindersAllow": "Allow …"
+  "remindersAllow": "Allow …",
+  "attachments": "Attachments",
+  "attachmentsDropHint": "Drop files on a task to attach them. They are uploaded to your Nextcloud.",
+  "attachmentAdd": "Add File",
+  "attachmentPending": "Not uploaded yet",
+  "attachmentLoading": "Loading…",
+  "attachmentUnavailable": "Not available",
+  "@attachmentUnavailable": {
+    "description": "A file that could not be downloaded."
+  },
+  "attachmentOpen": "Open {name}",
+  "@attachmentOpen": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    },
+    "description": "Accessibility label of an attachment."
+  },
+  "attachmentSave": "Save {name}",
+  "@attachmentSave": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "attachmentRemove": "Remove {name}",
+  "@attachmentRemove": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    },
+    "description": "The file stays in Nextcloud."
+  },
+  "location": "Location",
+  "locationAdd": "Add Location",
+  "locationRemove": "Remove location",
+  "locationArrivingAt": "Arriving: {title}",
+  "@locationArrivingAt": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    },
+    "description": "Location reminder that goes off on arrival."
+  },
+  "locationLeavingFrom": "Leaving: {title}",
+  "@locationLeavingFrom": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "locationAndroidOnly": "Reminds on your Android phone",
+  "@locationAndroidOnly": {
+    "description": "Shown on desktop, which cannot watch places."
+  },
+  "locationTitle": "Remind at a Place",
+  "locationIntro": "Your phone reminds you when you arrive or leave, also while Tasks is closed. If it is locked, the reminder waits until you unlock it.",
+  "locationPermissionNeeded": "Tasks needs your location “all the time” to notice arrivals while it is closed.",
+  "locationAllow": "Allow Location",
+  "locationArriving": "Arriving",
+  "locationLeaving": "Leaving",
+  "locationSearch": "Place",
+  "locationSearchHint": "Address or place",
+  "locationCurrent": "Current Location",
+  "locationNothingFound": "Nothing found.",
+  "locationChosen": "Chosen: {title}",
+  "@locationChosen": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "locationSave": "Use This Place"
 }

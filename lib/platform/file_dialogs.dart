@@ -65,4 +65,32 @@ abstract final class FileDialogs {
     await File(location.path).writeAsBytes(bytes, flush: true);
     return true;
   }
+
+  /// Paths of files the user picks; empty if they cancel. On Android the
+  /// plugin hands out copies in the app's cache.
+  static Future<List<String>> pickFiles() async => [
+    for (final file in await openFiles()) file.path,
+  ];
+
+  /// Copies [file] to where the user chooses; false if they cancel.
+  static Future<bool> saveFile(
+    File file, {
+    required String suggestedName,
+    required String mimeType,
+  }) async {
+    if (Platform.isAndroid) {
+      // Streams from the file: attachments may be too large to pass over
+      // the channel as bytes.
+      return await _android.invokeMethod<bool>('saveFile', {
+            'name': suggestedName,
+            'mimeType': mimeType,
+            'path': file.path,
+          }) ??
+          false;
+    }
+    final location = await getSaveLocation(suggestedName: suggestedName);
+    if (location == null) return false;
+    await file.copy(location.path);
+    return true;
+  }
 }

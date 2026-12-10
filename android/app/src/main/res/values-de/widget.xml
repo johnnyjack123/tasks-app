@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_description">Offene Aufgaben einer Liste</string>
+    <string name="widget_choose_list">Welche Liste anzeigen?</string>
+    <string name="widget_open_app">Öffne Tasks einmal, um dieses Widget zu füllen.</string>
+    <string name="places_channel">Orte</string>
+</resources>

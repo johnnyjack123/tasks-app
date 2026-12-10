@@ -52,4 +52,8 @@ flutter {
 
 dependencies {
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
+    // Geofences and the current position for location reminders.
+    implementation("com.google.android.gms:play-services-location:21.3.0")
+    // FileProvider, to open attachments in other apps.
+    implementation("androidx.core:core:1.19.0")
 }

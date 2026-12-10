@@ -11,6 +11,7 @@ import 'features/shell/app_shell.dart';
 import 'features/sync/nextcloud_account.dart';
 import 'features/sync/sync_controller.dart';
 import 'features/tasks/data/task_store.dart';
+import 'features/widget/home_widget.dart';
 import 'l10n/app_localizations.dart';
 import 'platform/wallpaper_backdrop.dart';
 import 'platform/window_chrome.dart';
@@ -122,17 +123,21 @@ class TodoApp extends StatelessWidget {
       home: Builder(
         builder: (context) {
           final tokens = context.tokens;
-          final shell = AppShell(
+          // Needs the theme and localizations for its labels and colours.
+          final shell = HomeWidgetSnapshot(
             store: store,
-            themeController: themeController,
-            languageController: languageController,
-            accountController: accountController,
-            googleClient: googleClient,
-            syncController: syncController,
-            reminderSettings: reminderSettings,
-            notificationPermission: notificationPermission,
-            taskLinks: taskLinks,
-            systemBackdropAvailable: systemBackdropAvailable,
+            child: AppShell(
+              store: store,
+              themeController: themeController,
+              languageController: languageController,
+              accountController: accountController,
+              googleClient: googleClient,
+              syncController: syncController,
+              reminderSettings: reminderSettings,
+              notificationPermission: notificationPermission,
+              taskLinks: taskLinks,
+              systemBackdropAvailable: systemBackdropAvailable,
+            ),
           );
           if (!tokens.hasSystemBackdrop) {
             return ColoredBox(color: tokens.colors.canvas, child: shell);

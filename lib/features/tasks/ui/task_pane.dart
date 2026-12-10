@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart';
 import '../../../design/design.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../platform/window_chrome.dart';
+import '../../attachments/file_drop.dart';
 import '../../shell/destination.dart';
 import '../data/task_store.dart';
 import '../domain/models.dart';
@@ -1151,6 +1152,7 @@ class _TaskListBodyState extends State<_TaskListBody>
     if (task.id == _landingId) {
       row = FadeTransition(opacity: _reveal, child: row);
     }
+    row = FileDropTarget(taskId: task.id, child: row);
 
     final menu = AppContextMenuRegion(
       onOpen: () => _select(task.id),

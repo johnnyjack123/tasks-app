@@ -1,0 +1,167 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:todo_app/features/attachments/attachment_service.dart';
+import 'package:todo_app/features/attachments/nextcloud_files.dart';
+import 'package:todo_app/features/sync/nextcloud_account.dart';
+import 'package:todo_app/features/tasks/data/task_store.dart';
+import 'package:todo_app/features/tasks/domain/models.dart';
+
+import '../../helpers/fake_caldav.dart';
+
+void main() {
+  const list = TaskList(
+    id: 'l',
+    name: 'Home',
+    color: ListColor.blue,
+    icon: ListIcon.house,
+    sortOrder: 0,
+  );
+  late Directory temp;
+  late FakeCalDav server;
+  late TaskStore store;
+  late AttachmentService service;
+
+  setUp(() async {
+    temp = await Directory.systemTemp.createTemp('attachments_test');
+    server = await FakeCalDav.start();
+    store = TaskStore(
+      lists: const [list],
+      tasks: const [
+        Task(
+          id: 'task-1234-5678',
+          listId: 'l',
+          title: 'Tax: 2026',
+          sortOrder: 0,
+        ),
+      ],
+      clock: () => DateTime(2026, 12, 10),
+    );
+    service = AttachmentService(
+      store: store,
+      directory: Directory('${temp.path}/attachments'),
+      accounts: AccountController(account: server.account),
+    );
+  });
+
+  tearDown(() async {
+    await server.close();
+    await temp.delete(recursive: true);
+  });
+
+  Future<File> fileNamed(String name, String text) async =>
+      File('${temp.path}/$name')..writeAsStringSync(text);
+
+  Task task() => store.taskById('task-1234-5678')!;
+
+  test('a dropped file is copied and waits for the next sync', () async {
+    final original = await fileNamed('receipt.pdf', 'pdf bytes');
+    await service.addFiles(task().id, [original.path, '${temp.path}/gone.txt']);
+
+    final [attachment] = task().attachments;
+    expect(attachment.name, 'receipt.pdf');
+    expect(attachment.mimeType, 'application/pdf');
+    expect(attachment.size, 9);
+    expect(attachment.isUploaded, isFalse);
+    // A copy: the original may be moved or deleted.
+    expect(attachment.pendingPath, isNot(original.path));
+    await original.delete();
+    expect(File(attachment.pendingPath!).readAsStringSync(), 'pdf bytes');
+  });
+
+  test('uploads into a folder per task, keeping existing files', () async {
+    server.files['Tasks/'] = const [];
+    server.files['Tasks/Tax 2026 (task1234)/'] = const [];
+    server.files['Tasks/Tax 2026 (task1234)/photo.jpg'] = utf8.encode('older');
+    await service.addFiles(task().id, [
+      (await fileNamed('photo.jpg', 'new photo')).path,
+    ]);
+
+    final files = NextcloudFiles(server.account);
+    await service.uploadPending(files);
+    files.close();
+
+    final [attachment] = task().attachments;
+    expect(attachment.isUploaded, isTrue);
+    expect(attachment.pendingPath, isNull);
+    expect(
+      Uri.decodeFull(attachment.url!.path),
+      '${FakeCalDav.filesHome}Tasks/Tax 2026 (task1234)/photo (2).jpg',
+    );
+    expect(
+      utf8.decode(server.files['Tasks/Tax 2026 (task1234)/photo (2).jpg']!),
+      'new photo',
+    );
+    expect(
+      utf8.decode(server.files['Tasks/Tax 2026 (task1234)/photo.jpg']!),
+      'older',
+    );
+    // The uploaded bytes stay as this device's copy: no download needed.
+    expect(service.localFileNow(attachment)?.readAsStringSync(), 'new photo');
+  });
+
+  test(
+    'downloads a file from another device once, then reads the cache',
+    () async {
+      server.files['Tasks/'] = const [];
+      server.files['Tasks/notes.txt'] = utf8.encode('from the phone');
+      final url = NextcloudFiles(server.account).urlOf('Tasks/notes.txt');
+      store.updateTask(
+        task().id,
+        attachments: [Attachment(name: 'notes.txt', url: url)],
+      );
+      final [attachment] = task().attachments;
+      expect(service.localFileNow(attachment), isNull);
+      expect(service.canDownload(attachment), isTrue);
+
+      final file = await service.localFile(attachment);
+      expect(file.readAsStringSync(), 'from the phone');
+      server.requests.clear();
+      await service.localFile(attachment);
+      expect(server.requests, isEmpty);
+    },
+  );
+
+  test('links to other servers are not fetched with the password', () async {
+    final foreign = Attachment(
+      name: 'x.pdf',
+      url: Uri.parse('https://elsewhere.example/x.pdf'),
+    );
+    expect(service.canDownload(foreign), isFalse);
+    await expectLater(service.localFile(foreign), throwsStateError);
+  });
+
+  test('removing an attachment leaves the file in Nextcloud', () async {
+    server.files['Tasks/'] = const [];
+    server.files['Tasks/keep.txt'] = utf8.encode('keep');
+    final url = NextcloudFiles(server.account).urlOf('Tasks/keep.txt');
+    store.updateTask(
+      task().id,
+      attachments: [Attachment(name: 'keep.txt', url: url)],
+    );
+    await service.remove(task().id, task().attachments.single);
+    expect(task().attachments, isEmpty);
+    expect(server.files, contains('Tasks/keep.txt'));
+  });
+
+  test('folder names are safe and unique per task', () {
+    expect(
+      remoteFolderOf(
+        const Task(
+          id: 'abcdef12-3456',
+          listId: 'l',
+          title: 'a/b: c?',
+          sortOrder: 0,
+        ),
+      ),
+      'a b c (abcdef12)',
+    );
+    expect(
+      remoteFolderOf(
+        const Task(id: 'abc', listId: 'l', title: '   ', sortOrder: 0),
+      ),
+      'abc',
+    );
+  });
+}

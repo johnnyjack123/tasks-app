@@ -3,6 +3,10 @@ import 'package:flutter/widgets.dart';
 import '../../../design/design.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../platform/window_chrome.dart';
+import '../../attachments/attachment_section.dart';
+import '../../attachments/file_drop.dart';
+import '../../reminders/location_row.dart';
+import '../../shell/task_services.dart';
 import '../data/task_store.dart';
 import '../domain/models.dart';
 import 'task_actions.dart';
@@ -116,7 +120,7 @@ class _TaskInspectorState extends State<TaskInspector> {
       builder: (context, _) {
         final task = _task;
         if (task == null) return const SizedBox.shrink();
-        return Column(
+        final inspector = Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             // The caption buttons may sit above this corner; the header moves
@@ -167,6 +171,12 @@ class _TaskInspectorState extends State<TaskInspector> {
             ),
           ],
         );
+        // Files dropped anywhere on the details attach to its task.
+        return FileDropTarget(
+          taskId: task.id,
+          borderRadius: BorderRadius.zero,
+          child: inspector,
+        );
       },
     );
   }
@@ -193,6 +203,9 @@ class _TaskInspectorState extends State<TaskInspector> {
       parentId: task.id,
       includeCompleted: true,
     );
+    final services = TaskServices.maybeOf(context);
+    final attachments = services?.attachments;
+    final places = services?.places;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -308,6 +321,11 @@ class _TaskInspectorState extends State<TaskInspector> {
             ),
           ),
         ),
+        if (places != null || task.location != null) ...[
+          const AppDivider(),
+          AppSectionHeader(label: l10n.location),
+          LocationRow(store: store, task: task, places: places),
+        ],
         const AppDivider(),
         AppSectionHeader(label: l10n.subtasks),
         for (final subtask in subtasks)
@@ -374,6 +392,10 @@ class _TaskInspectorState extends State<TaskInspector> {
             ],
           ),
         ),
+        if (attachments != null) ...[
+          const AppDivider(),
+          AttachmentSection(task: task, service: attachments),
+        ],
         SizedBox(height: spacing.lg),
         Align(
           alignment: AlignmentDirectional.centerStart,

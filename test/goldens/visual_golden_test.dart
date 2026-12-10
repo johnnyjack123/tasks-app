@@ -1,18 +1,22 @@
 @Tags(['golden'])
 library;
 
+import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:todo_app/features/attachments/attachment_service.dart';
 import 'package:todo_app/features/reminders/reminder_scheduler.dart';
 import 'package:todo_app/features/reminders/reminder_settings_rows.dart';
 import 'package:todo_app/design/design.dart';
 import 'package:todo_app/design/gallery/design_gallery.dart';
 import 'package:todo_app/features/settings/language_controller.dart';
+import 'package:todo_app/features/shell/task_services.dart';
 import 'package:todo_app/features/sync/nextcloud_account.dart';
+import 'package:todo_app/features/tasks/domain/models.dart';
 import 'package:todo_app/features/tasks/ui/task_row.dart';
 import 'package:todo_app/platform/wallpaper_backdrop.dart';
 
@@ -218,6 +222,60 @@ void main() {
     await expectLater(
       find.byType(CupertinoApp),
       matchesGoldenFile('account_error_dark.png'),
+    );
+  });
+
+  testGolden('app details attachments light', (tester) async {
+    final dir = Directory.systemTemp.createTempSync('golden_attachments');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final pdf = File('${dir.path}${Platform.pathSeparator}Belege.pdf')
+      ..writeAsBytesSync(List.filled(48213, 0));
+    final store = testStore()
+      ..updateTask(
+        't2',
+        attachments: [
+          Attachment(
+            name: 'Belege.pdf',
+            pendingPath: pdf.path,
+            mimeType: 'application/pdf',
+            size: 48213,
+          ),
+          Attachment(
+            name: 'Spendenquittung Rotes Kreuz 2025.jpg',
+            url: Uri.parse('https://cloud.example.com/f/quittung.jpg'),
+            mimeType: 'image/jpeg',
+            size: 1834000,
+          ),
+        ],
+        location: const TaskLocation(
+          title: 'Finanzamt, Hauptstraße 12',
+          latitude: 52.5,
+          longitude: 13.4,
+        ),
+      );
+    await pumpTestApp(
+      tester,
+      size: const Size(1100, 1200),
+      store: store,
+      wrap: (app) => TaskServices(
+        attachments: AttachmentService(store: store, directory: dir),
+        child: app,
+      ),
+    );
+    await tapSidebar(tester, 'Privat');
+    final row = find.ancestor(
+      of: find.text('Steuererklärung 2025 abschließen'),
+      matching: find.byType(TaskRow),
+    );
+    await tester.tapAt(tester.getRect(row).center);
+    await tester.pumpAndSettle();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyI);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(CupertinoApp),
+      matchesGoldenFile('app_details_attachments_light.png'),
     );
   });
 

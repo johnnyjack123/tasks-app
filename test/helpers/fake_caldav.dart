@@ -98,17 +98,75 @@ class FakeCalDav {
 
   String _nextEtag() => '"${++_etags}"';
 
+  /// The user's files (WebDAV), where attachments are uploaded.
+  static const filesHome = '/remote.php/dav/files/anna/';
+
+  /// Files by path below [filesHome]; folders end in `/`.
+  final files = <String, List<int>>{};
+
+  void _file(HttpRequest request, String path, List<int> bytes) {
+    final response = request.response;
+    final relative = path.substring(filesHome.length);
+    String parentOf(String p) {
+      final trimmed = p.endsWith('/') ? p.substring(0, p.length - 1) : p;
+      final slash = trimmed.lastIndexOf('/');
+      return slash < 0 ? '' : trimmed.substring(0, slash + 1);
+    }
+
+    bool exists(String folder) => folder.isEmpty || files.containsKey(folder);
+    switch (request.method) {
+      case 'MKCOL':
+        final folder = relative.endsWith('/') ? relative : '$relative/';
+        // sabre/dav: 405 if it exists, 409 if the parent is missing.
+        response.statusCode = files.containsKey(folder)
+            ? 405
+            : !exists(parentOf(folder))
+            ? 409
+            : 201;
+        if (response.statusCode == 201) files[folder] = const [];
+      case 'PUT':
+        if (!exists(parentOf(relative))) {
+          response.statusCode = 409;
+        } else if (request.headers.value('If-None-Match') == '*' &&
+            files.containsKey(relative)) {
+          response.statusCode = 412;
+        } else {
+          response.statusCode = files.containsKey(relative) ? 204 : 201;
+          files[relative] = bytes;
+        }
+      case 'GET':
+        final file = files[relative];
+        if (file == null) {
+          response.statusCode = 404;
+        } else {
+          response.add(file);
+        }
+      case 'DELETE':
+        response.statusCode = files.remove(relative) == null ? 404 : 204;
+      default:
+        response.statusCode = 405;
+    }
+  }
+
   String _collectionOf(String href) =>
       href.substring(0, href.lastIndexOf('/', href.length - 2) + 1);
 
   Future<void> _handle(HttpRequest request) async {
-    final body = await utf8.decoder.bind(request).join();
+    final bytes = await request.fold<List<int>>([], (all, chunk) {
+      return all..addAll(chunk);
+    });
+    final body = utf8.decode(bytes, allowMalformed: true);
     final path = Uri.decodeFull(request.uri.path);
     requests.add('${request.method} $path');
     final response = request.response;
     final expected = 'Basic ${base64.encode(utf8.encode('$user:$password'))}';
     if (request.headers.value(HttpHeaders.authorizationHeader) != expected) {
       response.statusCode = 401;
+      await response.close();
+      return;
+    }
+    if (path.startsWith(filesHome)) {
+      _file(request, path, bytes);
       await response.close();
       return;
     }

@@ -1123,6 +1123,168 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Allow …'**
   String get remindersAllow;
+
+  /// No description provided for @attachments.
+  ///
+  /// In en, this message translates to:
+  /// **'Attachments'**
+  String get attachments;
+
+  /// No description provided for @attachmentsDropHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Drop files on a task to attach them. They are uploaded to your Nextcloud.'**
+  String get attachmentsDropHint;
+
+  /// No description provided for @attachmentAdd.
+  ///
+  /// In en, this message translates to:
+  /// **'Add File'**
+  String get attachmentAdd;
+
+  /// No description provided for @attachmentPending.
+  ///
+  /// In en, this message translates to:
+  /// **'Not uploaded yet'**
+  String get attachmentPending;
+
+  /// No description provided for @attachmentLoading.
+  ///
+  /// In en, this message translates to:
+  /// **'Loading…'**
+  String get attachmentLoading;
+
+  /// A file that could not be downloaded.
+  ///
+  /// In en, this message translates to:
+  /// **'Not available'**
+  String get attachmentUnavailable;
+
+  /// Accessibility label of an attachment.
+  ///
+  /// In en, this message translates to:
+  /// **'Open {name}'**
+  String attachmentOpen(String name);
+
+  /// No description provided for @attachmentSave.
+  ///
+  /// In en, this message translates to:
+  /// **'Save {name}'**
+  String attachmentSave(String name);
+
+  /// The file stays in Nextcloud.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove {name}'**
+  String attachmentRemove(String name);
+
+  /// No description provided for @location.
+  ///
+  /// In en, this message translates to:
+  /// **'Location'**
+  String get location;
+
+  /// No description provided for @locationAdd.
+  ///
+  /// In en, this message translates to:
+  /// **'Add Location'**
+  String get locationAdd;
+
+  /// No description provided for @locationRemove.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove location'**
+  String get locationRemove;
+
+  /// Location reminder that goes off on arrival.
+  ///
+  /// In en, this message translates to:
+  /// **'Arriving: {title}'**
+  String locationArrivingAt(String title);
+
+  /// No description provided for @locationLeavingFrom.
+  ///
+  /// In en, this message translates to:
+  /// **'Leaving: {title}'**
+  String locationLeavingFrom(String title);
+
+  /// Shown on desktop, which cannot watch places.
+  ///
+  /// In en, this message translates to:
+  /// **'Reminds on your Android phone'**
+  String get locationAndroidOnly;
+
+  /// No description provided for @locationTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Remind at a Place'**
+  String get locationTitle;
+
+  /// No description provided for @locationIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'Your phone reminds you when you arrive or leave, also while Tasks is closed. If it is locked, the reminder waits until you unlock it.'**
+  String get locationIntro;
+
+  /// No description provided for @locationPermissionNeeded.
+  ///
+  /// In en, this message translates to:
+  /// **'Tasks needs your location “all the time” to notice arrivals while it is closed.'**
+  String get locationPermissionNeeded;
+
+  /// No description provided for @locationAllow.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow Location'**
+  String get locationAllow;
+
+  /// No description provided for @locationArriving.
+  ///
+  /// In en, this message translates to:
+  /// **'Arriving'**
+  String get locationArriving;
+
+  /// No description provided for @locationLeaving.
+  ///
+  /// In en, this message translates to:
+  /// **'Leaving'**
+  String get locationLeaving;
+
+  /// No description provided for @locationSearch.
+  ///
+  /// In en, this message translates to:
+  /// **'Place'**
+  String get locationSearch;
+
+  /// No description provided for @locationSearchHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Address or place'**
+  String get locationSearchHint;
+
+  /// No description provided for @locationCurrent.
+  ///
+  /// In en, this message translates to:
+  /// **'Current Location'**
+  String get locationCurrent;
+
+  /// No description provided for @locationNothingFound.
+  ///
+  /// In en, this message translates to:
+  /// **'Nothing found.'**
+  String get locationNothingFound;
+
+  /// No description provided for @locationChosen.
+  ///
+  /// In en, this message translates to:
+  /// **'Chosen: {title}'**
+  String locationChosen(String title);
+
+  /// No description provided for @locationSave.
+  ///
+  /// In en, this message translates to:
+  /// **'Use This Place'**
+  String get locationSave;
 }
 
 class _AppLocalizationsDelegate

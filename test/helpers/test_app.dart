@@ -54,6 +54,10 @@ Future<TaskStore> pumpTestApp(
   bool systemBackdropAvailable = false,
   WallpaperBackdrop? wallpaper,
   DateTime Function()? clock,
+
+  /// Puts widgets around the app, e.g. services it reads from the tree.
+  Widget Function(Widget app)? wrap,
+  TaskStore? store,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -61,22 +65,21 @@ Future<TaskStore> pumpTestApp(
   addTearDown(tester.view.reset);
   addTearDown(tester.platformDispatcher.clearLocalesTestValue);
 
-  final store = testStore(clock: clock);
-  await tester.pumpWidget(
-    TodoApp(
-      store: store,
-      themeController: themeController ?? ThemeController(mode: mode),
-      languageController: languageController ?? LanguageController(),
-      accountController: accountController,
-      syncController: syncController,
-      reminderSettings: reminderSettings,
-      notificationPermission: notificationPermission,
-      taskLinks: taskLinks,
-      windowControls: windowControls,
-      systemBackdropAvailable: systemBackdropAvailable,
-      wallpaper: wallpaper,
-    ),
+  store ??= testStore(clock: clock);
+  final app = TodoApp(
+    store: store,
+    themeController: themeController ?? ThemeController(mode: mode),
+    languageController: languageController ?? LanguageController(),
+    accountController: accountController,
+    syncController: syncController,
+    reminderSettings: reminderSettings,
+    notificationPermission: notificationPermission,
+    taskLinks: taskLinks,
+    windowControls: windowControls,
+    systemBackdropAvailable: systemBackdropAvailable,
+    wallpaper: wallpaper,
   );
+  await tester.pumpWidget(wrap == null ? app : wrap(app));
   await tester.pumpAndSettle();
   return store;
 }

@@ -77,6 +77,7 @@ class AppMetrics {
     required this.menuItemHeight,
     required this.calendarCellSize,
     required this.disclosureSize,
+    required this.attachmentPreviewHeight,
   });
 
   final double sidebarWidth;
@@ -115,6 +116,9 @@ class AppMetrics {
 
   /// Chevron that expands and collapses subtasks.
   final double disclosureSize;
+
+  /// Tallest an image preview in a task's details gets.
+  final double attachmentPreviewHeight;
 
   /// Thickness of separators and outline borders.
   double get hairline => 1;
@@ -181,6 +185,7 @@ class AppMetrics {
     menuItemHeight: 28,
     calendarCellSize: 32,
     disclosureSize: 12,
+    attachmentPreviewHeight: 180,
   );
 
   static const compact = AppMetrics(
@@ -203,6 +208,7 @@ class AppMetrics {
     menuItemHeight: 24,
     calendarCellSize: 28,
     disclosureSize: 11,
+    attachmentPreviewHeight: 140,
   );
 
   static AppMetrics of(AppDensity density) =>

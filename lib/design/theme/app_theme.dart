@@ -103,9 +103,10 @@ class AppThemeData {
     AppThemeConfig config = const AppThemeConfig(),
     bool reduceMotion = false,
   }) {
+    final touch = isTouch(platform);
     final colors = brightness == Brightness.dark
-        ? AppColors.dark()
-        : AppColors.light();
+        ? AppColors.dark(phone: touch)
+        : AppColors.light(phone: touch);
     return AppThemeData._(
       platform: platform,
       config: config,
@@ -113,7 +114,7 @@ class AppThemeData {
       colors: colors,
       typography: AppTypography.forPlatform(platform),
       spacing: AppSpacing.of(config.density),
-      metrics: AppMetrics.of(config.density),
+      metrics: AppMetrics.of(config.density, touch: touch),
       radii: AppRadii.of(config.shape),
       motion: reduceMotion ? AppMotion.reduced : AppMotion.standardMotion,
       elevation: AppElevation.resolve(config.separation, colors),
@@ -144,7 +145,10 @@ class AppThemeData {
   Brightness get brightness => colors.brightness;
 
   /// Whether controls need enlarged hit targets.
-  bool get isTouchPlatform =>
+  bool get isTouchPlatform => isTouch(platform);
+
+  /// Touch platforms get larger type and controls and their own greys.
+  static bool isTouch(TargetPlatform platform) =>
       platform == TargetPlatform.iOS ||
       platform == TargetPlatform.android ||
       platform == TargetPlatform.fuchsia;

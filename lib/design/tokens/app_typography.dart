@@ -73,6 +73,34 @@ class AppTypography {
       );
     }
 
+    // Phones are read at arm's length: iOS's text sizes (17 pt body, 34 pt
+    // large title), and heavier weights, which hold up better on a small,
+    // dense screen than the thin desktop cuts.
+    final touch =
+        platform == TargetPlatform.iOS ||
+        platform == TargetPlatform.android ||
+        platform == TargetPlatform.fuchsia;
+    if (touch) {
+      return AppTypography(
+        largeTitle: style(displayFamily, 34, FontWeight.w700, 1.12, -0.9),
+        title: style(displayFamily, 22, FontWeight.w700, 1.2, -0.4),
+        headline: style(textFamily, 17, FontWeight.w600, 1.3, -0.3),
+        body: style(textFamily, 17, FontWeight.w500, 1.3, -0.25),
+        bodyEmphasis: style(textFamily, 17, FontWeight.w700, 1.3, -0.25),
+        callout: style(textFamily, 15, FontWeight.w400, 1.33, -0.15),
+        caption: style(textFamily, 13.5, FontWeight.w500, 1.3, -0.05),
+        captionEmphasis: style(textFamily, 15, FontWeight.w700, 1.3, -0.1),
+        metric: style(
+          displayFamily,
+          32,
+          FontWeight.w700,
+          1.0,
+          -0.7,
+          features: const [FontFeature.tabularFigures()],
+        ),
+      );
+    }
+
     // Inter tracks wider than SF at display sizes; the negative letter spacing
     // below brings large titles close to Apple's optical tracking.
     return AppTypography(

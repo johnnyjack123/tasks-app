@@ -164,10 +164,12 @@ class AppColors {
   /// The colour roles for a list hue.
   AppAccent hue(AppHue hue) => hues[hue]!;
 
-  static AppColors light() => AppColors(
+  /// [phone] darkens the grouped grey behind the sidebar's tiles a step, so
+  /// the white tiles stand out on a small screen without shadows.
+  static AppColors light({bool phone = false}) => AppColors(
     brightness: Brightness.light,
     canvas: const Color(0xFFFFFFFF),
-    sidebar: const Color(0xFFF2F2F7),
+    sidebar: Color(phone ? 0xFFE9E9EE : 0xFFF2F2F7),
     surfaceRaised: const Color(0xFFFFFFFF),
     surfaceOverlay: const Color(0xFFFFFFFF),
     fillHover: const Color(0x0D000000),
@@ -177,11 +179,11 @@ class AppColors {
     separator: const Color(0x2E3C3C43),
     borderStrong: const Color(0xFF8A8A8E),
     textPrimary: const Color(0xFF1D1D1F),
-    textSecondary: const Color(0xFF636366),
+    textSecondary: Color(phone ? 0xFF545458 : 0xFF636366),
     textPlaceholder: const Color(0xFF7A7A7E),
-    textDanger: const Color(0xFFD70015),
+    textDanger: Color(phone ? 0xFFC40012 : 0xFFD70015),
     accent: _accent(0xFF0A6CFF, _white, 0xFF005CD6, 0xFF0A6CFF),
-    accentText: const Color(0xFF005CD6),
+    accentText: Color(phone ? 0xFF0052C2 : 0xFF005CD6),
     focusRing: const Color(0xFF0A6CFF),
     shadow: const Color(0xFF000000),
     disabledOpacity: 0.4,
@@ -208,12 +210,14 @@ class AppColors {
     },
   );
 
-  static AppColors dark() => AppColors(
+  /// [phone] uses black behind content, as iOS does on phones: the greys of
+  /// a desktop window look washed out there, and OLED pixels stay off.
+  static AppColors dark({bool phone = false}) => AppColors(
     brightness: Brightness.dark,
-    canvas: const Color(0xFF1C1C1E),
-    sidebar: const Color(0xFF262628),
-    surfaceRaised: const Color(0xFF323235),
-    surfaceOverlay: const Color(0xFF2C2C2E),
+    canvas: Color(phone ? 0xFF000000 : 0xFF1C1C1E),
+    sidebar: Color(phone ? 0xFF000000 : 0xFF262628),
+    surfaceRaised: Color(phone ? 0xFF1C1C1E : 0xFF323235),
+    surfaceOverlay: Color(phone ? 0xFF1C1C1E : 0xFF2C2C2E),
     fillHover: const Color(0x0FFFFFFF),
     fillPressed: const Color(0x1FFFFFFF),
     fillSelected: const Color(0x1AFFFFFF),

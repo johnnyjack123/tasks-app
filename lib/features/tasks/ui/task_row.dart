@@ -293,28 +293,33 @@ class TaskRowState extends State<TaskRow> {
             ),
           ),
           SizedBox(width: spacing.sm),
-          _TrailingButton(
-            lineHeight: firstLine,
-            visible: revealButtons,
-            onFocusChange: _onButtonFocus,
-            child: AppIconButton(
-              icon: AppIcons.info,
-              semanticLabel: l10n.openDetails,
-              onPressed: widget.onOpenDetails,
+          // Touch has no hover to fade the buttons in, and swipes reach both
+          // actions, so there they take room only while shown and titles
+          // keep the full width.
+          if (!touch || revealButtons)
+            _TrailingButton(
+              lineHeight: firstLine,
+              visible: revealButtons,
+              onFocusChange: _onButtonFocus,
+              child: AppIconButton(
+                icon: AppIcons.info,
+                semanticLabel: l10n.openDetails,
+                onPressed: widget.onOpenDetails,
+              ),
             ),
-          ),
-          _TrailingButton(
-            lineHeight: firstLine,
-            visible: task.flagged || revealButtons,
-            onFocusChange: _onButtonFocus,
-            child: AppIconButton(
-              icon: task.flagged ? AppIcons.flagFilled : AppIcons.flagOutline,
-              semanticLabel: task.flagged ? l10n.unflagTask : l10n.flagTask,
-              active: task.flagged,
-              activeAccent: colors.hue(AppHue.orange),
-              onPressed: widget.onToggleFlag,
+          if (!touch || task.flagged || revealButtons)
+            _TrailingButton(
+              lineHeight: firstLine,
+              visible: task.flagged || revealButtons,
+              onFocusChange: _onButtonFocus,
+              child: AppIconButton(
+                icon: task.flagged ? AppIcons.flagFilled : AppIcons.flagOutline,
+                semanticLabel: task.flagged ? l10n.unflagTask : l10n.flagTask,
+                active: task.flagged,
+                activeAccent: colors.hue(AppHue.orange),
+                onPressed: widget.onToggleFlag,
+              ),
             ),
-          ),
         ],
       ),
     );

@@ -95,10 +95,20 @@ class AppSmartTile extends StatelessWidget {
                         size: AppBadgeSize.medium,
                         inverted: selected,
                       ),
-                      const Spacer(),
-                      Text(
-                        '$count',
-                        style: typography.metric.copyWith(color: foreground),
+                      SizedBox(width: spacing.sm),
+                      // Large counts in a narrow tile shrink instead of
+                      // pushing the row past the tile's edge.
+                      Expanded(
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: AlignmentDirectional.centerEnd,
+                          child: Text(
+                            '$count',
+                            style: typography.metric.copyWith(
+                              color: foreground,
+                            ),
+                          ),
+                        ),
                       ),
                     ],
                   ),

@@ -218,8 +218,61 @@ class AppMetrics {
     attachmentPreviewHeight: 140,
   );
 
-  static AppMetrics of(AppDensity density) =>
-      density == AppDensity.compact ? compact : comfortable;
+  /// Sizes for touch screens, held at arm's length: a finger-sized check
+  /// circle and badges that grow with the larger type on phones.
+  static const comfortableTouch = AppMetrics(
+    sidebarWidth: 304,
+    sidebarItemHeight: 46,
+    taskRowMinHeight: 48,
+    toolbarHeight: 56,
+    controlHeight: 36,
+    checkSize: 24,
+    checkRingWidth: 1.75,
+    checkDotFraction: 0.6,
+    badgeSmall: 30,
+    badgeMedium: 36,
+    glyphSmall: 16,
+    glyphMedium: 19,
+    iconSize: 21,
+    emptyStateIconSize: 48,
+    inspectorWidth: 340,
+    menuMinWidth: 240,
+    menuItemHeight: 44,
+    calendarCellSize: 40,
+    disclosureSize: 14,
+    attachmentPreviewHeight: 200,
+  );
+
+  static const compactTouch = AppMetrics(
+    sidebarWidth: 276,
+    sidebarItemHeight: 40,
+    taskRowMinHeight: 44,
+    toolbarHeight: 52,
+    controlHeight: 32,
+    checkSize: 22,
+    checkRingWidth: 1.75,
+    checkDotFraction: 0.6,
+    badgeSmall: 28,
+    badgeMedium: 32,
+    glyphSmall: 15,
+    glyphMedium: 17,
+    iconSize: 19,
+    emptyStateIconSize: 42,
+    inspectorWidth: 304,
+    menuMinWidth: 220,
+    menuItemHeight: 40,
+    calendarCellSize: 36,
+    disclosureSize: 13,
+    attachmentPreviewHeight: 160,
+  );
+
+  static AppMetrics of(AppDensity density, {bool touch = false}) =>
+      switch ((density, touch)) {
+        (AppDensity.compact, false) => compact,
+        (AppDensity.comfortable, false) => comfortable,
+        (AppDensity.compact, true) => compactTouch,
+        (AppDensity.comfortable, true) => comfortableTouch,
+      };
 }
 
 /// Corner radius scale.

@@ -315,6 +315,36 @@ void main() {
     variant: TargetPlatformVariant.only(TargetPlatform.android),
   );
 
+  // Phones get their own type scale and greys; the sidebar is the start page.
+  testGolden(
+    'app sidebar on a phone',
+    (tester) async {
+      await pumpTestApp(tester, size: const Size(390, 760));
+      await expectLater(
+        find.byType(CupertinoApp),
+        matchesGoldenFile('app_sidebar_phone.png'),
+      );
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
+
+  testGolden(
+    'app list on a phone, dark',
+    (tester) async {
+      await pumpTestApp(
+        tester,
+        size: const Size(390, 760),
+        mode: AppThemeMode.dark,
+      );
+      await tapSidebar(tester, 'Privat');
+      await expectLater(
+        find.byType(CupertinoApp),
+        matchesGoldenFile('app_list_phone_dark.png'),
+      );
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
+
   testGolden('app details narrow', (tester) async {
     await pumpTestApp(tester, size: const Size(390, 760));
     await tapSidebar(tester, 'Einkaufen');

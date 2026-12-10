@@ -62,8 +62,13 @@ Color throughMica(AppBackdrop backdrop, Color wallpaper) {
 }
 
 void main() {
-  for (final colors in [AppColors.light(), AppColors.dark()]) {
-    final mode = colors.brightness.name;
+  for (final (variant, colors) in [
+    ('', AppColors.light()),
+    ('', AppColors.dark()),
+    (' phone', AppColors.light(phone: true)),
+    (' phone', AppColors.dark(phone: true)),
+  ]) {
+    final mode = '${colors.brightness.name}$variant';
     final selectedRow = Color.alphaBlend(colors.fillSelected, colors.sidebar);
     final hoveredRow = Color.alphaBlend(colors.fillHover, colors.sidebar);
     final searchField = Color.alphaBlend(colors.fillField, colors.sidebar);

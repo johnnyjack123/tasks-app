@@ -1,3 +1,5 @@
 # flutter gen-l10n writes LF; checking these out with CRLF made every build
 # show them as changed.
 lib/l10n/app_localizations*.dart text eol=lf
+# Shell scripts run on Linux, where a CR breaks them.
+*.sh text eol=lf

@@ -60,6 +60,11 @@ void main() {
       _ico({for (final size in windowsSizes) size: await _png(size)}),
     );
 
+    // The Linux desktop entry scales this one down where it needs less.
+    File('linux/runner/resources/app_icon.png')
+      ..parent.createSync(recursive: true)
+      ..writeAsBytesSync(await _png(256));
+
     const res = 'android/app/src/main/res';
     for (final MapEntry(key: name, value: scale) in _densities.entries) {
       File('$res/mipmap-$name/ic_launcher.png').writeAsBytesSync(await _png((48 * scale).round()));

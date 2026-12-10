@@ -32,6 +32,9 @@ bool FlutterWindow::OnCreate() {
           flutter_controller_->engine()->messenger(), "todo_app/window_events",
           &flutter::StandardMethodCodec::GetInstance());
   SetChildContent(flutter_controller_->view()->GetNativeWindow());
+  file_drag_ = std::make_unique<FileDrag>(
+      flutter_controller_->view()->GetNativeWindow(),
+      flutter_controller_->engine()->messenger());
 
   // The Dart side shows the window (window_manager's waitUntilReadyToShow)
   // once the system title bar is hidden, so it never flashes on launch.
@@ -41,6 +44,7 @@ bool FlutterWindow::OnCreate() {
 
 void FlutterWindow::OnDestroy() {
   window_events_ = nullptr;
+  file_drag_ = nullptr;
   if (flutter_controller_) {
     flutter_controller_ = nullptr;
   }

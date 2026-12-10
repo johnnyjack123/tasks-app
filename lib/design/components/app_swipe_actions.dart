@@ -7,6 +7,7 @@ import 'package:flutter/widgets.dart';
 
 import '../theme/app_theme.dart';
 import '../tokens/app_colors.dart';
+import 'app_directional_drag.dart';
 
 /// One button revealed by swiping a row.
 @immutable
@@ -282,10 +283,16 @@ class _AppSwipeActionsState extends State<AppSwipeActions>
       child: LayoutBuilder(
         builder: (context, constraints) {
           _width = constraints.maxWidth;
-          return GestureDetector(
-            onHorizontalDragStart: gestures ? _onDragStart : null,
-            onHorizontalDragUpdate: gestures ? _onDragUpdate : null,
-            onHorizontalDragEnd: gestures ? _onDragEnd : null,
+          return AppDirectionalDrag(
+            enabled: gestures,
+            // A closed row leaves a swipe toward a side without buttons to
+            // what is behind it, such as the page turning back.
+            accepts: (toEnd) =>
+                _offset.value != 0 ||
+                (toEnd > 0 ? widget.leading : widget.trailing).isNotEmpty,
+            onStart: _onDragStart,
+            onUpdate: _onDragUpdate,
+            onEnd: _onDragEnd,
             child: ClipRect(
               child: Stack(
                 fit: StackFit.passthrough,

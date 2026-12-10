@@ -345,6 +345,28 @@ void main() {
     variant: TargetPlatformVariant.only(TargetPlatform.android),
   );
 
+  // Halfway back to the sidebar, held by the finger: the list slides off
+  // over the sidebar, which drifts in from the start and brightens.
+  testGolden(
+    'app page turning on a phone',
+    (tester) async {
+      await pumpTestApp(tester, size: const Size(390, 760));
+      await tapSidebar(tester, 'Privat');
+      final gesture = await tester.startGesture(const Offset(120, 600));
+      for (var i = 0; i < 16; i++) {
+        await gesture.moveBy(const Offset(10, 0));
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      await expectLater(
+        find.byType(CupertinoApp),
+        matchesGoldenFile('app_page_turn_phone.png'),
+      );
+      await gesture.up();
+      await tester.pumpAndSettle();
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
+
   testGolden('app details narrow', (tester) async {
     await pumpTestApp(tester, size: const Size(390, 760));
     await tapSidebar(tester, 'Einkaufen');

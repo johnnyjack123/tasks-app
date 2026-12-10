@@ -293,24 +293,21 @@ void main() {
       expect(button('Löschen'), findsNothing);
     }, variant: touch);
 
-    testWidgets('a long swipe toward the end ticks the task off, a short '
-        'one only uncovers the button', (tester) async {
+    testWidgets('a long swipe toward the start deletes the task; one toward '
+        'the end leaves the row closed', (tester) async {
       final store = await pumpTestApp(tester);
       await tapSidebar(tester, 'Einkaufen');
       final width = tester.getSize(row('Tomaten')).width;
 
-      // The first kTouchSlop of a drag only decides it is one.
-      await swipe(tester, 'Tomaten', kTouchSlop + 60);
-      expect(button('Erledigt'), findsOneWidget);
+      // Rows open only toward the start: toward the end, a phone turns
+      // the page back.
+      await swipe(tester, 'Tomaten', 200);
+      expect(button('Löschen'), findsNothing);
       expect(store.taskById('t12')!.isCompleted, isFalse);
-      // A tap on the row closes it again without selecting it.
-      await tester.tapAt(tester.getRect(row('Tomaten')).center);
-      await tester.pumpAndSettle();
-      expect(button('Erledigt'), findsNothing);
 
-      await swipe(tester, 'Tomaten', width * 0.8);
-      expect(store.taskById('t12')!.isCompleted, isTrue);
-      expect(button('Erledigt'), findsNothing);
+      await swipe(tester, 'Tomaten', -width * 0.8);
+      expect(store.taskById('t12'), isNull);
+      expect(button('Löschen'), findsNothing);
     }, variant: touch);
 
     testWidgets('only one row is open at a time', (tester) async {
@@ -325,6 +322,98 @@ void main() {
         moreOrLessEquals(basilikum.center.dy, epsilon: basilikum.height / 2),
       );
     }, variant: touch);
+
+    group('on a phone', () {
+      const phone = Size(390, 760);
+
+      Future<void> fling(WidgetTester tester, Offset from, double dx) async {
+        await tester.timedDragFrom(
+          from,
+          Offset(dx, 0),
+          const Duration(milliseconds: 300),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      Finder sidebarText(String label) =>
+          find.descendant(of: find.byType(Sidebar), matching: find.text(label));
+
+      testWidgets('a swipe toward the end turns back to the sidebar, even '
+          'over a row; one toward the start turns forward again', (
+        tester,
+      ) async {
+        await pumpTestApp(tester, size: phone);
+        await tapSidebar(tester, 'Einkaufen');
+        expect(find.text('Tomaten'), findsOneWidget);
+        expect(sidebarText('Arbeit'), findsNothing);
+
+        await fling(tester, tester.getCenter(find.text('Tomaten')), 250);
+        expect(find.text('Tomaten'), findsNothing);
+        expect(sidebarText('Arbeit'), findsOneWidget);
+        expect(button('Löschen'), findsNothing);
+
+        await fling(tester, tester.getCenter(sidebarText('Arbeit')), -250);
+        expect(find.text('Tomaten'), findsOneWidget);
+        expect(sidebarText('Arbeit'), findsNothing);
+      }, variant: touch);
+
+      testWidgets('a short, slow swipe springs back; the page follows the '
+          'finger meanwhile', (tester) async {
+        await pumpTestApp(tester, size: phone);
+        await tapSidebar(tester, 'Einkaufen');
+        final before = tester.getTopLeft(find.text('Tomaten'));
+
+        final gesture = await tester.startGesture(
+          tester.getCenter(find.text('Tomaten')),
+        );
+        for (var i = 0; i < 10; i++) {
+          await gesture.moveBy(const Offset(10, 0));
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        // Both pages show while the finger holds the turn halfway.
+        expect(
+          tester.getTopLeft(find.text('Tomaten')).dx,
+          greaterThan(before.dx + 50),
+        );
+        expect(sidebarText('Arbeit'), findsOneWidget);
+
+        await gesture.up();
+        await tester.pumpAndSettle();
+        expect(tester.getTopLeft(find.text('Tomaten')), before);
+        expect(sidebarText('Arbeit'), findsNothing);
+      }, variant: touch);
+
+      testWidgets('rows still open toward the start', (tester) async {
+        await pumpTestApp(tester, size: phone);
+        await tapSidebar(tester, 'Einkaufen');
+        await swipe(tester, 'Tomaten', -200);
+        expect(button('Löschen'), findsOneWidget);
+        expect(find.text('Tomaten'), findsOneWidget);
+      }, variant: touch);
+
+      testWidgets('the details go with a swipe toward the end, and the list '
+          'stays', (tester) async {
+        await pumpTestApp(tester, size: phone);
+        await tapSidebar(tester, 'Einkaufen');
+        await swipe(tester, 'Tomaten', -200);
+        await tester.tap(button('Details'));
+        await tester.pumpAndSettle();
+        final inspector = find.byType(TaskInspector);
+        expect(inspector, findsOneWidget);
+
+        final panel = tester.getRect(inspector);
+        await fling(tester, panel.bottomCenter - const Offset(0, 40), 250);
+        expect(inspector, findsNothing);
+        expect(find.text('Tomaten'), findsOneWidget);
+        expect(sidebarText('Arbeit'), findsNothing);
+
+        // Opened again, the panel is back in place.
+        await swipe(tester, 'Tomaten', -200);
+        await tester.tap(button('Details'));
+        await tester.pumpAndSettle();
+        expect(tester.getRect(inspector), panel);
+      }, variant: touch);
+    });
 
     testWidgets('a quick swipe does not drag', (tester) async {
       final store = await pumpTestApp(tester);

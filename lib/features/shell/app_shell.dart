@@ -260,14 +260,18 @@ class _AppShellState extends State<AppShell> {
                     setState(() => _narrowShowsContent = false);
                   }
                 },
-                child: _narrowShowsContent
-                    ? _DetailsLayout(
-                        store: _store,
-                        view: _view,
-                        docked: false,
-                        child: content,
-                      )
-                    : sidebar,
+                child: AppPageTurn(
+                  showFront: _narrowShowsContent,
+                  onShowFrontChanged: (front) =>
+                      setState(() => _narrowShowsContent = front),
+                  back: sidebar,
+                  front: _DetailsLayout(
+                    store: _store,
+                    view: _view,
+                    docked: false,
+                    child: content,
+                  ),
+                ),
               );
             }
             final contentWidth =
@@ -318,6 +322,10 @@ class _DetailsLayoutState extends State<_DetailsLayout> {
   /// Keeps the panel's content while it animates out.
   String? _shownId;
 
+  /// Counts openings, so a panel swiped away starts in place next time.
+  int _openings = 0;
+  bool _wasOpen = false;
+
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
@@ -335,6 +343,8 @@ class _DetailsLayoutState extends State<_DetailsLayout> {
         final id = view.detailsId;
         final open = id != null && store.taskById(id) != null;
         if (open) _shownId = id;
+        if (open && !_wasOpen) _openings++;
+        _wasOpen = open;
         final shownId = _shownId;
         final panel = shownId == null
             ? null
@@ -420,12 +430,16 @@ class _DetailsLayoutState extends State<_DetailsLayout> {
                           opacity: t,
                           child: Transform.translate(
                             offset: Offset((1 - t) * (panelWidth + margin), 0),
-                            child: AppSurface(
-                              level: AppSurfaceLevel.overlay,
-                              // Floats below the caption buttons already.
-                              child: CaptionClearance(
-                                fraction: 0,
-                                child: panel,
+                            child: AppSwipeDismiss(
+                              key: ValueKey(_openings),
+                              onDismissed: view.closeDetails,
+                              child: AppSurface(
+                                level: AppSurfaceLevel.overlay,
+                                // Floats below the caption buttons already.
+                                child: CaptionClearance(
+                                  fraction: 0,
+                                  child: panel,
+                                ),
                               ),
                             ),
                           ),

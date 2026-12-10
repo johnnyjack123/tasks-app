@@ -207,12 +207,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get markOpenShort => 'Mark as Open';
 
   @override
-  String get swipeDone => 'Done';
-
-  @override
-  String get swipeReopen => 'Reopen';
-
-  @override
   String get swipeDetails => 'Details';
 
   @override

@@ -138,6 +138,10 @@ class AppMetrics {
   /// when let go, instead of only revealing the buttons.
   double get fullSwipeFraction => 0.55;
 
+  /// How far, as a share of its width, the page behind moves while the one
+  /// in front turns over it; less than the front page, for depth, as iOS.
+  double get pageTurnParallax => 0.3;
+
   /// Below this window width the sidebar and content are shown one at a time.
   double get narrowLayoutBreakpoint => 680;
 

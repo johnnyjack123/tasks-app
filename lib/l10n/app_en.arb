@@ -123,8 +123,6 @@
   "done": "Done",
   "markCompletedShort": "Mark as Completed",
   "markOpenShort": "Mark as Open",
-  "swipeDone": "Done",
-  "swipeReopen": "Reopen",
   "swipeDetails": "Details",
   "swipeUnflag": "Unflag",
   "swipeDelete": "Delete",

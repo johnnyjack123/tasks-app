@@ -1175,7 +1175,7 @@ class _TaskListBodyState extends State<_TaskListBody>
       row = FadeTransition(opacity: _reveal, child: row);
     }
     row = FileDropTarget(taskId: task.id, child: row);
-    row = _swipeActions(task, accent, row);
+    row = _swipeActions(task, row);
 
     final menu = AppContextMenuRegion(
       onOpen: () => _select(task.id),
@@ -1256,7 +1256,7 @@ class _TaskListBodyState extends State<_TaskListBody>
 
   /// With touch: swipe toward the end to tick a task off, toward the start
   /// for details, flag and delete, as in iOS lists.
-  Widget _swipeActions(Task task, AppAccent accent, Widget row) {
+  Widget _swipeActions(Task task, Widget row) {
     final l10n = AppLocalizations.of(context);
     final colors = context.tokens.colors;
     final danger = colors.hue(AppHue.red);
@@ -1264,17 +1264,8 @@ class _TaskListBodyState extends State<_TaskListBody>
     _swipedAway.remove(task.id);
     return AppSwipeActions(
       enabled: _editingTaskId != task.id,
-      leading: [
-        AppSwipeAction(
-          label: task.isCompleted ? l10n.swipeReopen : l10n.swipeDone,
-          semanticLabel: task.isCompleted
-              ? l10n.markOpenShort
-              : l10n.markCompletedShort,
-          icon: task.isCompleted ? AppIcons.undo : AppIcons.check,
-          accent: accent,
-          onPressed: () => _setCompleted(task, !task.isCompleted),
-        ),
-      ],
+      // Nothing toward the end: on a phone that swipe turns the page back,
+      // and the circle is right there to tick a task off.
       trailing: [
         AppSwipeAction(
           label: l10n.swipeDetails,

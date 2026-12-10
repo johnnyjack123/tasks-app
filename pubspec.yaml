@@ -1,7 +1,7 @@
 name: todo_app
 description: "Offline-first task manager with CalDAV sync and an Apple-inspired UI."
 publish_to: 'none'
-version: 0.4.0+4
+version: 0.5.0+5
 
 environment:
   sdk: ^3.12.2

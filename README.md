@@ -8,7 +8,9 @@ and keyboard control work and are stored in SQLite. Backups go to a JSON file, a
 imported (Settings → Data). Completed tasks move into a collapsible "Completed" section at the end of each list.
 Tasks and lists sync with a Nextcloud account over CalDAV (see [Sync](#sync)). Custom title bar, Mica
 (drawn by the app, see below) and an optional Liquid Glass material are in. The UI is in German and
-English (Settings → Language); the app is called "Tasks" in every language.
+English (Settings → Language); the app is called "Tasks" in every language. Files dropped on a task
+upload to Nextcloud ([Attachments](#attachments)); on Android, tasks can remind at a place
+([Location reminders](#location-reminders)) and a home-screen widget shows a list ([Widget](#android-widget)).
 
 ## Run
 
@@ -108,6 +110,9 @@ lib/
                         (writes changes with per-field dirty bits for the sync)
     tasks/ui/           task list, rows, details panel, list editor, drag & drop
     settings/           settings sheet, language choice, and their storage
+    attachments/        files of tasks: Nextcloud WebDAV upload/download, drop targets, details section
+    reminders/          time reminders, location reminders (geofences) and the place picker
+    widget/             the snapshot the Android home-screen widget shows
     sync/               Nextcloud account and sheet; ics/ (lossless iCalendar, VTODO mapping),
                         dav_client, merge, sync_engine, sync_controller (when to sync), sync_button
     shell/              sidebar, layout, navigation, shortcuts
@@ -176,11 +181,46 @@ needs ATL, which Visual Studio lacks for ARM64 (`PATCHED.md`). Windows silently 
 of a sender that never showed one; `install_windows.ps1` shows one without a banner and removes it. A
 clicked toast starts the app through a COM class the runner registers on every start.
 
+### Attachments
+
+Drop files from Explorer onto a task row or its details, or use "Add File" in the details. The file is
+copied into the app's folder at once, so it is safe offline and the original may move; the next sync
+uploads it to `Tasks/<task title> (<id>)/` in the user's Nextcloud files (WebDAV, never overwriting: a
+name that exists gets " (2)") and the task keeps only the link, as an iCalendar `ATTACH` with `FILENAME`,
+`FMTTYPE` and `SIZE` (RFC 8607 parameters, as Nextcloud and Apple write them). Other devices download a
+file when it is shown, into a cache; images preview in the details, decoded at display size. A click
+opens the file in its app, the arrow saves a copy, and on Windows a file can be dragged out of the
+details into Explorer (`windows/runner/file_drag.cpp`, OLE drag and drop). Removing an attachment
+removes the link only; the file stays in Nextcloud. Links to other servers open in the browser and are
+never fetched with the Nextcloud password.
+
+### Location reminders
+
+On Android a task can remind when arriving at or leaving a place (details → Location: search by address
+or take the current position). Android watches the places itself (Play services geofences,
+`GeofenceReminders.kt`), also while the app is closed and after a reboot; it needs location access
+"all the time". When a place is reached while the phone is locked or the screen is off, the reminder is
+held and shown once the phone is unlocked: a non-waking alarm re-checks only while the screen is on, so
+holding costs nothing while the phone sleeps. Each place reminds once until it is changed.
+
+The place syncs as Apple Reminders stores it, a `VALARM` with `X-APPLE-PROXIMITY` (ARRIVE/DEPART) and
+`X-APPLE-STRUCTURED-LOCATION` (`geo:` URI, radius, title), so iPhones show the same reminder. Desktop
+shows a synced place but cannot watch it.
+
+### Android widget
+
+Long-press the home screen → Widgets → Tasks, then choose a list or smart list. The widget shows its
+open tasks with due dates; a tap opens the task. The app writes a snapshot of every list whenever tasks
+change (`lib/features/widget/home_widget.dart`), so the widget needs no process of its own and never
+wakes the phone. Windows has no equivalent for an unpackaged app: its widgets board only takes apps with
+package identity (MSIX).
+
 ### Backups and imports
 
 Settings → Data:
 
-- **Export backup** writes every list and task to a JSON file (`lib/features/backup/backup.dart`).
+- **Export backup** writes every list and task to a JSON file (`lib/features/backup/backup.dart`), with
+  attachment links and places; files not uploaded yet exist on this device only and are left out.
 - **Import backup** adds what the file has and the app does not, by id. Nothing is changed or deleted, so
   importing an old backup never undoes later edits, and importing twice adds nothing twice.
 - **Import from Google Tasks** works the same way, only adding. Google lists whose name exists here (any

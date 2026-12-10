@@ -1,33 +1,27 @@
 # Progress
 
-_Last updated: 2026-12-09 · Steps 1–4 done: CalDAV sync, Android build with shader Liquid Glass, app renamed to "Tasks"_
+_Last updated: 2026-12-10 · v0.3.0 released; attachments, location reminders and the Android widget built (v0.4.0)_
 
 ## Where we are
 
-On Windows the app is installed as "Tasks" (`tool/install_windows.ps1` → `%LOCALAPPDATA%\Programs\Tasks`, own
-icon) and runs on the user's database. It has:
-- lists, smart lists, subtasks, the details panel and full keyboard control;
-- drag & drop with mouse and touch;
-- Mica, Liquid Glass, and German/English.
-
-With a Nextcloud account (Settings → Nextcloud), tasks and lists sync over CalDAV:
-- at start, 2 s after an edit, every 5 min, on resume, and from the sidebar's sync button;
-- the button shows the state.
-
-A release APK for arm64 phones builds (`build/app/outputs/flutter-apk/app-release.apk`). On Android:
-- the glass rim is a real fragment shader;
-- the password is sealed with the Android Keystore;
-- the back button and system bars are handled.
+The app is released on GitHub for each version (`tool/release.ps1`: Windows zip with installer and an
+arm64 APK); v0.2.0 and v0.3.0 are out. On top of lists, subtasks, details, drag & drop, Mica/Glass and
+CalDAV sync it now has:
+- Google Tasks import and JSON backups (Settings → Data);
+- time reminders on Windows and Android, also while the app is closed;
+- background sync on Windows through Task Scheduler (`--background-sync`, ~0.5 s per run);
+- attachments: files dropped on a task upload to Nextcloud on the next sync, the task keeps the link;
+  previews, open, save, drag out to Explorer;
+- location reminders on Android (geofences, held until the phone is unlocked), synced Apple-style;
+- an Android home-screen widget showing one list.
 
 ## Next step
 
-1. **User tests the APK on the phone:** glass look, touch drag, sync with the real Nextcloud. Fix
-   what they report.
-2. **First run against the real Nextcloud.** Read the sync button state. If it fails, the error kind
-   is in `SyncController.failure`. Check how Nextcloud Tasks shows subtasks and order written by the
-   app.
-3. Then one of the proposals from the debt list (attachments, location reminders, Login Flow v2), as
-   the user chooses.
+1. **User tests v0.4.0** on Windows and the phone: drop a file on a task with a Nextcloud account,
+   check it in Nextcloud Files; place a widget; set a location reminder and walk out of the radius.
+2. **Android background sync** (WorkManager running the `backgroundSync` entry point headless). Until
+   then Android syncs only while the app is open; geofences and the widget work without it.
+3. Fix what the user reports.
 
 ## In flight / half-finished
 
@@ -35,82 +29,71 @@ Nothing.
 
 ## Decisions made this session
 
-- **The name is "Tasks" in every language** (`appName` in `lib/app.dart`, not an ARB key). `ProductName`
-  in `Runner.rc` stays `todo_app`, because path_provider derives the data folder
-  (`%APPDATA%\dev.todoapp\todo_app`) from it.
-- **Sync without conflicts** is a field-level merge: local dirty fields win, everything else comes from
-  the server.
-  - A 412 on PUT leads to pull, merge and retry.
-  - A remote delete of a locally edited task re-uploads it, so no edit is lost.
-  - Unknown ICS properties are kept (`baseIcs`).
-  - Details are in the README, section Sync.
-- **Lists match calendars by name** on first sync, so an existing Nextcloud setup is not duplicated.
-  Icon and order stay local, because CalDAV has no standard place for them.
-- **Signing in to another account resets the sync state** (`sync.account`). Otherwise the hrefs and
-  etags of the old server would be used against the new one.
-- **Liquid Glass on Impeller:**
-  - The rim is bent by `shaders/liquid_glass.frag`, with its own tokens `lensBand` (20) and
-    `lensRefraction` (18) and a dispersion of 0.12.
-  - Order: bend, then blur. The reverse showed a hard seam between the sharp rim and the frosted middle
-    (checked in renders).
-  - Skia (Windows/Linux) cannot filter the backdrop with a shader and keeps the ring imitation.
-- **`SecretCipher` is async** so that the Android Keystore can be reached over a method channel
-  (`todo_app/secrets` → `SecretBox.kt`). It is AES-GCM with a non-exportable key and needs no plugin.
-- **Touch:**
-  - a long press lifts a task or list;
-  - holding without moving opens the menu (`AppDraggable.onHeld`);
-  - on touch the drag card rises above the finger (`AppDragFeedback.rises`).
+- **Background sync on Windows is a scheduled task, not a tray process**: zero memory between runs.
+  Two named mutexes keep the app and a background run from writing at the same time.
+- **Scheduled toasts need a registered sender**: `install_windows.ps1` shows one silent toast, because
+  Windows drops scheduled toasts from an AUMID that never showed one.
+- **Attachments are copied in at once and uploaded before the next sync** (`AttachmentService`), so a
+  drop works offline. Uploads never overwrite (`If-None-Match: *`, numbered names). Removing an
+  attachment never deletes the file in Nextcloud. A file the server refuses stays pending and does not
+  block the sync.
+- **Locations use Apple's VALARM** (`X-APPLE-STRUCTURED-LOCATION`), not RFC 9074, because that is what
+  iOS reads and writes.
+- **Held location reminders** re-check with an exact *non-waking* RTC alarm every 3 s, which only runs
+  while the screen is on: Android 12+ stretches inexact windows to 10 minutes.
+- **Widget data is pushed** by the app as a JSON snapshot of every source; the widget never runs Dart
+  and has no update period.
+- **Android build tools**: compileSdk 37, AGP 9.1.1, Gradle 9.3.1, required by
+  flutter_local_notifications 23 (androidx.core 1.19).
 
 ## Open questions for the user
 
-- How the glass looks on the phone (strength of the rim: `AppGlass.lensRefraction`/`lensBand`).
-- Attachments and location reminders: build the proposed versions? (see debt)
+None blocking.
 
 ## Known issues / debt
 
-- **Not tested against a real Nextcloud**, only against `test/helpers/fake_caldav.dart`.
-- **Attachments**: CalDAV allows `ATTACH`, but Nextcloud Tasks does not show them. The proposal is
-  upload to Nextcloud Files (WebDAV) plus a link in `ATTACH;VALUE=URI`. Not built.
-- **Location reminders (Android)**: geofencing API with background location permission. Sync via the
-  RFC 9074 `VALARM` with `PROXIMITY` / Apple's `X-APPLE-STRUCTURED-LOCATION`. Not built.
-- **Login Flow v2** (sign in through the browser) would be friendlier than entering an app password.
-- **Sync progress is all-or-nothing per round.** A failed item is retried next round; there is no
-  per-item backoff.
-- **Glass on Windows/Linux** stays an imitation until Flutter uses Impeller there.
-- Per-monitor wallpapers, snap layouts on the maximize button, glass under animated transforms,
-  `AppDragFlight` gallery entry, persisting collapsed subtasks: unchanged from before.
+- **Not tested against a real Nextcloud** (only `test/helpers/fake_caldav.dart`), and nothing Android
+  ran on a device yet: reminders, geofences, widget, file opening are built but unverified there.
+- **Toast click while the app is closed** (Windows): COM registration checked, the click itself not.
+- **Android has no background sync yet** (see Next step).
+- **Login Flow v2** would be friendlier than an app password.
+- **Glass on Windows/Linux** stays an imitation until Flutter uses Impeller there; a patched engine with
+  a DirectComposition swapchain could let DWM blur behind the window, but not refract.
+- Per-monitor wallpapers, snap layouts, `AppDragFlight` gallery entry, persisting collapsed subtasks.
 - **Goldens** only compare on Windows ARM64.
 
-## Verification state (2026-12-09)
+## Verification state (2026-12-10)
 
-- `flutter analyze`: no issues.
-- `flutter test`: 193 passed and 2 skipped. The skipped ones are the shader tests, which pass with
-  `--enable-impeller` (2/2). New this round:
-  - ICS round-trip (13);
-  - sync engine against the fake CalDAV server (17);
-  - sync controller (4);
-  - spin and danger of the icon button;
-  - touch drag and menu (4);
-  - Android back button;
-  - system bar insets.
-- Shader renders at 1× and 2.5× were reviewed:
-  - red beyond the left edge wraps into the rim, with a soft fringe;
-  - no seam.
-- Builds:
-  - `flutter build apk --debug`: OK (first build 307 s, later 40 s);
-  - `flutter build apk --release --target-platform android-arm64`: OK, 19.9 MB, 165 s;
-  - `flutter build windows --release`: OK, 78 s.
-- Installed build:
-  - the old "Aufgaben" install was removed (its data kept), then `install_windows.ps1` ran;
-  - launched from the Start menu shortcut `Tasks.lnk`, the window title is "Tasks";
-  - the exe icon is the new blue check;
-  - 88 MB private bytes.
-  - A screenshot was not possible: the session was locked.
-- **Not verified**: the app on a real phone, sync with a real Nextcloud, touch on a real device.
+- `flutter analyze`: no issues. `flutter test`: 249 passed, 2 skipped (the shader tests, which need
+  `--enable-impeller`). New this round:
+  - VTODO ATTACH and Apple location VALARM, read from a foreign task and written back losslessly;
+  - attachment service against the fake server (now with WebDAV files): copy in, upload into a
+    folder per task without overwriting, download once then cache, no password to foreign hosts,
+    removing keeps the server file;
+  - file drop on a task row through simulated platform messages (hover, leave, drop, miss);
+  - migrations v1, v3 → v4, and a v4 database set back to 3 by an older app;
+  - merge keeps files waiting for upload; backups carry links and places but not local copies;
+  - golden `app_details_attachments_light.png` (location row read-only, pending PDF, remote image
+    with save disabled without an account), reviewed.
+- Builds: `flutter build windows --release` OK; `flutter build apk --release --target-platform
+  android-arm64` OK (20.8 MB, includes lintVital) with the Kotlin widget, geofencing and FileOpener.
+- v0.3.0 released with both assets after fixing the Android build tools.
+- **Not verified**: anything on a real phone (reminders, geofences and the held-until-unlocked path,
+  widget, place search, opening files), a real Nextcloud upload, OLE drag in/out with a real mouse in
+  the built app (the drop path is covered by the simulated test only), toast click with the app
+  closed.
 
 ---
 
 ## Log
+
+### 2026-12-10
+- Google Tasks import, JSON backups, release script; v0.2.0.
+- Reminders (Windows toasts, Android alarms), Windows background sync, single instance; v0.3.0
+  (Android build tools updated for it).
+- Attachments (Nextcloud WebDAV, drop in/out on Windows), location reminders and place picker
+  (Android), home-screen widget (Android); schema v4.
+
 
 ### 2026-12-09
 - Round 3:

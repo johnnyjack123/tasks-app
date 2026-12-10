@@ -85,6 +85,8 @@ void main() {
       await persistence.flush();
       await db.customStatement('DROP TABLE settings');
       await db.customStatement('ALTER TABLE tasks DROP COLUMN due_time');
+      await db.customStatement('ALTER TABLE tasks DROP COLUMN attachments');
+      await db.customStatement('ALTER TABLE tasks DROP COLUMN location');
       await db.customStatement('PRAGMA user_version = 1');
       await db.close();
 
@@ -97,6 +99,59 @@ void main() {
       expect(lists.single.name, 'Privat');
     },
   );
+
+  test('a version 3 database gains attachments and locations', () async {
+    final dir = Directory.systemTemp.createTempSync('todo_migration');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final file = File('${dir.path}/tasks.sqlite');
+
+    var db = TaskDatabase(NativeDatabase(file));
+    var persistence = await TaskPersistence.open(db);
+    final store = persistence.createStore();
+    final list = store.addList(name: 'Privat', color: ListColor.blue);
+    final task = store.addTask(listId: list.id, title: 'Parcel');
+    await persistence.flush();
+    await db.customStatement('ALTER TABLE tasks DROP COLUMN attachments');
+    await db.customStatement('ALTER TABLE tasks DROP COLUMN location');
+    await db.customStatement('PRAGMA user_version = 3');
+    await db.close();
+
+    db = TaskDatabase(NativeDatabase(file));
+    addTearDown(db.close);
+    persistence = await TaskPersistence.open(db);
+    final reopened = persistence.createStore();
+    expect(reopened.taskById(task.id)?.title, 'Parcel');
+    reopened.updateTask(
+      task.id,
+      location: const TaskLocation(title: 'Post', latitude: 1, longitude: 2),
+      attachments: [
+        Attachment(name: 'a.pdf', url: Uri.parse('https://x.example/a.pdf')),
+      ],
+    );
+    await persistence.flush();
+    final again = (await TaskPersistence.open(db)).createStore();
+    expect(again.taskById(task.id)?.location?.title, 'Post');
+    expect(again.taskById(task.id)?.attachments.single.name, 'a.pdf');
+  });
+
+  test('a version 4 database set back to 3 by an older app opens', () async {
+    final dir = Directory.systemTemp.createTempSync('todo_migration');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    final file = File('${dir.path}/tasks.sqlite');
+
+    var db = TaskDatabase(NativeDatabase(file));
+    final persistence = await TaskPersistence.open(db);
+    persistence.createStore().addList(name: 'Privat', color: ListColor.blue);
+    await persistence.flush();
+    // What v0.3.0 leaves after opening it: the columns, but version 3.
+    await db.customStatement('PRAGMA user_version = 3');
+    await db.close();
+
+    db = TaskDatabase(NativeDatabase(file));
+    addTearDown(db.close);
+    final lists = await db.select(db.listRecords).get();
+    expect(lists.single.name, 'Privat');
+  });
 
   testWidgets('Ctrl+, opens the settings, which change the theme', (
     tester,

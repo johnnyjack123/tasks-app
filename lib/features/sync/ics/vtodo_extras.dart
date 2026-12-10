@@ -1,0 +1,123 @@
+/// Attachments and location reminders in a VTODO: the parts other apps
+/// write too, so they are read from and written as those apps do.
+library;
+
+import '../../tasks/domain/models.dart';
+import 'ics.dart';
+
+/// The ATTACH properties that link to a file (RFC 5545 §3.8.1.1), in order.
+/// Inline (BINARY) attachments are left to [writeAttachments] to keep.
+List<Attachment> attachmentsOf(IcsComponent todo) {
+  final attachments = <Attachment>[];
+  for (final property in todo.all('ATTACH')) {
+    if (property.param('VALUE')?.toUpperCase() == 'BINARY') continue;
+    final url = Uri.tryParse(property.value.trim());
+    if (url == null || !(url.isScheme('https') || url.isScheme('http'))) {
+      continue;
+    }
+    final segments = url.pathSegments.where((s) => s.isNotEmpty);
+    // FILENAME and SIZE: RFC 8607 (managed attachments), which Nextcloud
+    // and Apple write.
+    final name =
+        property.param('FILENAME')?.split('/').last ??
+        (segments.isEmpty ? url.host : segments.last);
+    attachments.add(
+      Attachment(
+        name: name,
+        url: url,
+        mimeType: property.param('FMTTYPE'),
+        size: int.tryParse(property.param('SIZE') ?? ''),
+      ),
+    );
+  }
+  return attachments;
+}
+
+/// Replaces the linked attachments of [todo] with the uploaded ones of
+/// [attachments]; inline attachments of other apps stay.
+void writeAttachments(IcsComponent todo, List<Attachment> attachments) {
+  todo.properties.removeWhere(
+    (p) => p.name == 'ATTACH' && p.param('VALUE')?.toUpperCase() != 'BINARY',
+  );
+  for (final attachment in attachments) {
+    final url = attachment.url;
+    if (url == null) continue;
+    todo.properties.add(
+      IcsProperty('ATTACH', url.toString(), {
+        'FMTTYPE': ?attachment.mimeType,
+        'FILENAME': paramValue(attachment.name),
+        if (attachment.size case final size?) 'SIZE': '$size',
+      }),
+    );
+  }
+}
+
+/// The location reminder Apple Reminders stores: a VALARM with
+/// X-APPLE-PROXIMITY and X-APPLE-STRUCTURED-LOCATION.
+TaskLocation? locationOf(IcsComponent todo) {
+  for (final alarm in todo.components.where((c) => c.name == 'VALARM')) {
+    final proximity = alarm.property('X-APPLE-PROXIMITY')?.value.trim();
+    final place = alarm.property('X-APPLE-STRUCTURED-LOCATION');
+    if (proximity == null || place == null) continue;
+    final geo = RegExp(
+      r'^geo:(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)',
+    ).firstMatch(place.value.trim());
+    if (geo == null) continue;
+    return TaskLocation(
+      title: place.param('X-TITLE') ?? '',
+      latitude: double.parse(geo.group(1)!),
+      longitude: double.parse(geo.group(2)!),
+      radius:
+          double.tryParse(place.param('X-APPLE-RADIUS') ?? '') ??
+          TaskLocation.defaultRadius,
+      trigger: proximity.toUpperCase() == 'DEPART'
+          ? LocationTrigger.leaving
+          : LocationTrigger.arriving,
+    );
+  }
+  return null;
+}
+
+/// Replaces the location alarm of [todo]; other alarms stay.
+void writeLocation(IcsComponent todo, TaskLocation? location, String uid) {
+  todo.components.removeWhere(
+    (c) => c.name == 'VALARM' && c.property('X-APPLE-PROXIMITY') != null,
+  );
+  if (location == null) return;
+  todo.components.add(
+    IcsComponent(
+      'VALARM',
+      properties: [
+        IcsProperty('UID', uid),
+        IcsProperty('X-WR-ALARMUID', uid),
+        // Apple's marker for "no time": the alarm goes off by place only.
+        IcsProperty('TRIGGER', '19760401T005545Z', {'VALUE': 'DATE-TIME'}),
+        IcsProperty('ACTION', 'DISPLAY'),
+        IcsProperty('DESCRIPTION', 'Reminder'),
+        IcsProperty(
+          'X-APPLE-PROXIMITY',
+          location.trigger == LocationTrigger.leaving ? 'DEPART' : 'ARRIVE',
+        ),
+        IcsProperty(
+          'X-APPLE-STRUCTURED-LOCATION',
+          'geo:${location.latitude},${location.longitude}',
+          {
+            'VALUE': 'URI',
+            'X-APPLE-RADIUS': _number(location.radius),
+            'X-TITLE': paramValue(location.title),
+          },
+        ),
+      ],
+    ),
+  );
+}
+
+/// A parameter value as RFC 5545 §3.2 allows it: quoted when it holds
+/// `;`, `:` or `,`; double quotes, which no value may contain, dropped.
+String paramValue(String value) {
+  final clean = value.replaceAll('"', '').replaceAll(RegExp(r'[\r\n]'), ' ');
+  return RegExp('[;:,]').hasMatch(clean) ? '"$clean"' : clean;
+}
+
+String _number(double value) =>
+    value == value.roundToDouble() ? '${value.round()}' : '$value';

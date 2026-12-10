@@ -6,6 +6,12 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart';
 
+import 'attachment.dart';
+import 'task_location.dart';
+
+export 'attachment.dart';
+export 'task_location.dart';
+
 /// Colour of a list. Stored as a name so it survives palette changes.
 enum ListColor {
   red,
@@ -144,6 +150,8 @@ class Task {
     this.dueTime,
     this.priority = 0,
     this.completedAt,
+    this.attachments = const [],
+    this.location,
   }) : assert(dueTime == null || dueDate != null);
 
   /// Becomes the iCalendar UID, so it is generated on the client and never
@@ -176,6 +184,12 @@ class Task {
   /// Manual order among siblings (`X-APPLE-SORT-ORDER`).
   final int sortOrder;
 
+  /// Files that belong to the task, in the order they were added.
+  final List<Attachment> attachments;
+
+  /// Where the task reminds, besides or instead of its due time.
+  final TaskLocation? location;
+
   bool get isCompleted => completedAt != null;
 
   /// Flagged means high priority (1–4), which is what Nextcloud Tasks shows
@@ -193,6 +207,8 @@ class Task {
     int? priority,
     Object? completedAt = _unset,
     int? sortOrder,
+    List<Attachment>? attachments,
+    Object? location = _unset,
   }) {
     final date = identical(dueDate, _unset)
         ? this.dueDate
@@ -217,6 +233,10 @@ class Task {
           ? this.completedAt
           : completedAt as DateTime?,
       sortOrder: sortOrder ?? this.sortOrder,
+      attachments: attachments ?? this.attachments,
+      location: identical(location, _unset)
+          ? this.location
+          : location as TaskLocation?,
     );
   }
 
@@ -239,7 +259,9 @@ class Task {
       other.dueTime == dueTime &&
       other.priority == priority &&
       other.completedAt == completedAt &&
-      other.sortOrder == sortOrder;
+      other.sortOrder == sortOrder &&
+      listEquals(other.attachments, attachments) &&
+      other.location == location;
 
   @override
   int get hashCode => Object.hash(
@@ -253,6 +275,8 @@ class Task {
     priority,
     completedAt,
     sortOrder,
+    Object.hashAll(attachments),
+    location,
   );
 }
 

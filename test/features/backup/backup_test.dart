@@ -52,6 +52,42 @@ void main() {
     expect(importBackup(store, parseBackup(backup)), (lists: 0, tasks: 0));
   });
 
+  test('links and places travel in a backup, local copies do not', () {
+    final source = createSampleStore(clock: () => now);
+    final task = source.tasksOf(source.lists.first.id).first;
+    final link = Attachment(
+      name: 'Receipt.pdf',
+      url: Uri.parse('https://cloud.example.com/f/receipt.pdf'),
+      mimeType: 'application/pdf',
+      size: 12,
+    );
+    const place = TaskLocation(
+      title: 'Office',
+      latitude: 48.1,
+      longitude: 11.5,
+      trigger: LocationTrigger.leaving,
+    );
+    source.updateTask(
+      task.id,
+      attachments: [
+        link,
+        const Attachment(name: 'draft.txt', pendingPath: r'C:	mp\draft.txt'),
+      ],
+      location: place,
+    );
+
+    final restored = TaskStore(
+      lists: const [],
+      tasks: const [],
+      clock: () => now,
+    );
+    importBackup(restored, parseBackup(exportBackup(source, now: now)));
+
+    final copy = restored.taskById(task.id)!;
+    expect(copy.attachments, [link]);
+    expect(copy.location, place);
+  });
+
   test('a task whose parent is missing becomes a top-level task', () {
     final json = jsonEncode({
       'format': 'tasks-backup',

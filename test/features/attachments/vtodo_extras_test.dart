@@ -1,0 +1,107 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:todo_app/features/sync/ics/ics.dart';
+import 'package:todo_app/features/sync/ics/vtodo.dart';
+import 'package:todo_app/features/tasks/domain/models.dart';
+
+/// A task as Apple Reminders and Nextcloud write it, trimmed.
+const _foreign = '''
+BEGIN:VCALENDAR
+VERSION:2.0
+PRODID:-//Apple Inc.//iOS 18//EN
+BEGIN:VTODO
+UID:abc
+SUMMARY:Pick up parcel
+ATTACH;FMTTYPE=application/pdf;FILENAME=/Receipt.pdf;SIZE=2048:https://cloud.example.com/remote.php/dav/files/anna/Tasks/Receipt.pdf
+ATTACH;VALUE=BINARY;ENCODING=BASE64;FMTTYPE=text/plain:aGVsbG8=
+BEGIN:VALARM
+X-WR-ALARMUID:1
+UID:1
+TRIGGER;VALUE=DATE-TIME:19760401T005545Z
+ACTION:DISPLAY
+DESCRIPTION:Reminder
+X-APPLE-PROXIMITY:ARRIVE
+X-APPLE-STRUCTURED-LOCATION;VALUE=URI;X-APPLE-RADIUS=120;X-TITLE="Post Office, Main St":geo:52.52,13.405
+END:VALARM
+BEGIN:VALARM
+TRIGGER:-PT15M
+ACTION:DISPLAY
+DESCRIPTION:Fifteen minutes before
+END:VALARM
+END:VTODO
+END:VCALENDAR
+''';
+
+void main() {
+  final now = DateTime.utc(2026, 12, 10, 12);
+
+  test('reads linked files and a location from other apps', () {
+    final task = taskFromIcs(_foreign, listId: 'l')!;
+    expect(task.attachments, [
+      Attachment(
+        name: 'Receipt.pdf',
+        url: Uri.parse(
+          'https://cloud.example.com/remote.php/dav/files/anna/Tasks/Receipt.pdf',
+        ),
+        mimeType: 'application/pdf',
+        size: 2048,
+      ),
+    ]);
+    expect(
+      task.location,
+      const TaskLocation(
+        title: 'Post Office, Main St',
+        latitude: 52.52,
+        longitude: 13.405,
+        radius: 120,
+      ),
+    );
+  });
+
+  test('writing back keeps inline files and time alarms of other apps', () {
+    final task = taskFromIcs(_foreign, listId: 'l')!;
+    final changed = task.copyWith(
+      attachments: [
+        ...task.attachments,
+        Attachment(
+          name: 'Photo; front.jpg',
+          url: Uri.parse('https://cloud.example.com/f/photo.jpg'),
+          mimeType: 'image/jpeg',
+          size: 99,
+        ),
+        // Not uploaded yet: not written.
+        const Attachment(name: 'later.txt', pendingPath: r'C:\tmp\later.txt'),
+      ],
+      location: const TaskLocation(
+        title: 'Home',
+        latitude: 48.1,
+        longitude: 11.5,
+        trigger: LocationTrigger.leaving,
+      ),
+    );
+    final ics = writeTaskIcs(changed, base: _foreign, now: now);
+    final todo = IcsComponent.parse(ics).component('VTODO')!;
+
+    expect(
+      todo.all('ATTACH').where((p) => p.param('VALUE') == 'BINARY'),
+      hasLength(1),
+    );
+    expect(ics, contains('FILENAME="Photo; front.jpg"'));
+    expect(ics, isNot(contains('later.txt')));
+    expect(ics, contains('Fifteen minutes before'));
+
+    final read = taskFromIcs(ics, listId: 'l')!;
+    expect(read.attachments.map((a) => a.name), [
+      'Receipt.pdf',
+      'Photo; front.jpg',
+    ]);
+    expect(read.location?.trigger, LocationTrigger.leaving);
+    expect(read.location?.title, 'Home');
+  });
+
+  test('a task without either writes neither', () {
+    final task = Task(id: 'x', listId: 'l', title: 'Plain', sortOrder: 0);
+    final ics = writeTaskIcs(task, now: now);
+    expect(ics, isNot(contains('ATTACH')));
+    expect(ics, isNot(contains('VALARM')));
+  });
+}

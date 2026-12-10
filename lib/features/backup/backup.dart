@@ -61,6 +61,12 @@ String exportBackup(TaskStore store, {required DateTime now}) {
           if (task.completedAt case final done?)
             'completedAt': done.toUtc().toIso8601String(),
           'sortOrder': task.sortOrder,
+          // Links only: a file waiting for its upload exists on this
+          // device alone and cannot travel in a backup.
+          if (task.attachments.where((a) => a.isUploaded).toList()
+              case final files when files.isNotEmpty)
+            'attachments': [for (final a in files) a.toJson()],
+          if (task.location case final place?) 'location': place.toJson(),
         },
     ],
   });
@@ -141,6 +147,15 @@ Task? _taskFrom(Map<String, Object?> json) {
         ? null
         : DateTime.tryParse(completed)?.toLocal(),
     sortOrder: (json['sortOrder'] as num?)?.toInt() ?? 0,
+    attachments: [
+      for (final item in json['attachments'] as List? ?? const [])
+        if (item is Map<String, Object?> && item['url'] is String)
+          Attachment.fromJson(item),
+    ],
+    location: switch (json['location']) {
+      final Map<String, Object?> place => TaskLocation.fromJson(place),
+      _ => null,
+    },
   );
 }
 

@@ -27,7 +27,18 @@ Task mergeTask({
         ? local.completedAt
         : remote.completedAt,
     sortOrder: mine(SyncField.sortOrder) ? local.sortOrder : remote.sortOrder,
+    attachments: mine(SyncField.attachments)
+        ? local.attachments
+        : _withPending(remote.attachments, local.attachments),
+    location: mine(SyncField.location) ? local.location : remote.location,
   );
+}
+
+/// The server's attachments plus files still waiting for their upload,
+/// which the server cannot know yet.
+List<Attachment> _withPending(List<Attachment> remote, List<Attachment> local) {
+  final pending = local.where((a) => !a.isUploaded);
+  return pending.isEmpty ? remote : [...remote, ...pending];
 }
 
 /// [mergeTask] for lists. Icon and order exist only in this app, so they

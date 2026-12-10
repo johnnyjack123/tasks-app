@@ -3,6 +3,7 @@ library;
 
 import '../../tasks/domain/models.dart';
 import 'ics.dart';
+import 'vtodo_extras.dart';
 
 /// Product identifier written into calendars this app creates.
 const icsProductId = '-//dev.todoapp//Tasks//EN';
@@ -61,6 +62,8 @@ Task? taskFromVtodo(IcsComponent todo, {required String listId}) {
         .clamp(0, 9),
     completedAt: completedAt,
     sortOrder: _sortOrderOf(todo),
+    attachments: attachmentsOf(todo),
+    location: locationOf(todo),
   );
 }
 
@@ -140,10 +143,28 @@ String writeTaskIcs(Task task, {String? base, required DateTime now}) {
   if (before?.sortOrder != task.sortOrder) {
     todo.set('X-APPLE-SORT-ORDER', '${task.sortOrder}');
   }
+  final uploaded = [
+    for (final a in task.attachments)
+      if (a.isUploaded) a,
+  ];
+  if (!_sameList(before?.attachments ?? const [], uploaded)) {
+    writeAttachments(todo, uploaded);
+  }
+  if (before?.location != task.location) {
+    writeLocation(todo, task.location, '${task.id}-location');
+  }
   todo
     ..set('DTSTAMP', stamp)
     ..set('LAST-MODIFIED', stamp);
   return calendar.write();
+}
+
+bool _sameList<T>(List<T> a, List<T> b) {
+  if (a.length != b.length) return false;
+  for (var i = 0; i < a.length; i++) {
+    if (a[i] != b[i]) return false;
+  }
+  return true;
 }
 
 void _writeCompletion(IcsComponent todo, DateTime? completedAt) {

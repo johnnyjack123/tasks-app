@@ -218,6 +218,8 @@ class TaskStore extends ChangeNotifier {
     Object? dueDate = _keep,
     Object? dueTime = _keep,
     bool? flagged,
+    List<Attachment>? attachments,
+    Object? location = _keep,
   }) {
     final task = _tasks[id];
     if (task == null) return;
@@ -230,6 +232,8 @@ class TaskStore extends ChangeNotifier {
           ? null
           : dateOnly(dueDate as DateTime),
       dueTime: identical(dueTime, _keep) ? task.dueTime : dueTime as DayTime?,
+      attachments: attachments,
+      location: identical(location, _keep) ? task.location : location,
     );
     if (flagged != null) updated = updated.withFlag(flagged);
     if (updated == task) return;

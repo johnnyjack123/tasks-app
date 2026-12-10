@@ -20,7 +20,10 @@ enum SyncField {
   list,
   name,
   color,
-  icon;
+  icon,
+  // Appended: the mask is stored, so existing bits keep their meaning.
+  attachments,
+  location;
 
   int get bit => 1 << index;
 
@@ -111,6 +114,12 @@ class TaskRecords extends Table {
   /// Tombstone: deleted locally, delete on the server at the next sync.
   BoolColumn get deleted => boolean().withDefault(const Constant(false))();
 
+  /// JSON list of `Attachment`s; null for none.
+  TextColumn get attachments => text().nullable()();
+
+  /// JSON `TaskLocation` of a location reminder.
+  TextColumn get location => text().nullable()();
+
   @override
   Set<Column<Object>> get primaryKey => {id};
 }
@@ -144,15 +153,19 @@ class TaskDatabase extends _$TaskDatabase {
   );
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
     onCreate: (m) => m.createAll(),
     onUpgrade: (m, from, to) async {
-      // v2 adds the settings table, v3 due times.
+      // v2 adds the settings table, v3 due times, v4 attachments and
+      // location reminders.
       if (from < 2) await m.createTable(settingRecords);
-      if (from < 3) await m.addColumn(taskRecords, taskRecords.dueTime);
+      if (from < 3) await _addMissing(m, [taskRecords.dueTime]);
+      if (from < 4) {
+        await _addMissing(m, [taskRecords.attachments, taskRecords.location]);
+      }
     },
     beforeOpen: (details) async {
       // Write-ahead logging keeps the frequent small writes (every
@@ -160,4 +173,23 @@ class TaskDatabase extends _$TaskDatabase {
       await customStatement('PRAGMA journal_mode = WAL');
     },
   );
+
+  /// Adds the task [columns] the table lacks. An older app opening a newer
+  /// database (the scheduled background sync of a previous install) sets
+  /// the version back without dropping columns; adding them again would
+  /// fail.
+  Future<void> _addMissing(
+    Migrator m,
+    List<GeneratedColumn<Object>> columns,
+  ) async {
+    final existing = {
+      for (final row in await customSelect('PRAGMA table_info(tasks)').get())
+        row.read<String>('name'),
+    };
+    for (final column in columns) {
+      if (!existing.contains(column.name)) {
+        await m.addColumn(taskRecords, column);
+      }
+    }
+  }
 }

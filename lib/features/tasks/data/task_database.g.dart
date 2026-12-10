@@ -765,6 +765,28 @@ class $TaskRecordsTable extends TaskRecords
     ),
     defaultValue: const Constant(false),
   );
+  static const VerificationMeta _attachmentsMeta = const VerificationMeta(
+    'attachments',
+  );
+  @override
+  late final GeneratedColumn<String> attachments = GeneratedColumn<String>(
+    'attachments',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _locationMeta = const VerificationMeta(
+    'location',
+  );
+  @override
+  late final GeneratedColumn<String> location = GeneratedColumn<String>(
+    'location',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -784,6 +806,8 @@ class $TaskRecordsTable extends TaskRecords
     baseIcs,
     dirtyFields,
     deleted,
+    attachments,
+    location,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -914,6 +938,21 @@ class $TaskRecordsTable extends TaskRecords
         deleted.isAcceptableOrUnknown(data['deleted']!, _deletedMeta),
       );
     }
+    if (data.containsKey('attachments')) {
+      context.handle(
+        _attachmentsMeta,
+        attachments.isAcceptableOrUnknown(
+          data['attachments']!,
+          _attachmentsMeta,
+        ),
+      );
+    }
+    if (data.containsKey('location')) {
+      context.handle(
+        _locationMeta,
+        location.isAcceptableOrUnknown(data['location']!, _locationMeta),
+      );
+    }
     return context;
   }
 
@@ -991,6 +1030,14 @@ class $TaskRecordsTable extends TaskRecords
         DriftSqlType.bool,
         data['${effectivePrefix}deleted'],
       )!,
+      attachments: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}attachments'],
+      ),
+      location: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}location'],
+      ),
     );
   }
 
@@ -1040,6 +1087,12 @@ class TaskRecord extends DataClass implements Insertable<TaskRecord> {
 
   /// Tombstone: deleted locally, delete on the server at the next sync.
   final bool deleted;
+
+  /// JSON list of `Attachment`s; null for none.
+  final String? attachments;
+
+  /// JSON `TaskLocation` of a location reminder.
+  final String? location;
   const TaskRecord({
     required this.id,
     required this.listId,
@@ -1058,6 +1111,8 @@ class TaskRecord extends DataClass implements Insertable<TaskRecord> {
     this.baseIcs,
     required this.dirtyFields,
     required this.deleted,
+    this.attachments,
+    this.location,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -1093,6 +1148,12 @@ class TaskRecord extends DataClass implements Insertable<TaskRecord> {
     }
     map['dirty_fields'] = Variable<int>(dirtyFields);
     map['deleted'] = Variable<bool>(deleted);
+    if (!nullToAbsent || attachments != null) {
+      map['attachments'] = Variable<String>(attachments);
+    }
+    if (!nullToAbsent || location != null) {
+      map['location'] = Variable<String>(location);
+    }
     return map;
   }
 
@@ -1125,6 +1186,12 @@ class TaskRecord extends DataClass implements Insertable<TaskRecord> {
           : Value(baseIcs),
       dirtyFields: Value(dirtyFields),
       deleted: Value(deleted),
+      attachments: attachments == null && nullToAbsent
+          ? const Value.absent()
+          : Value(attachments),
+      location: location == null && nullToAbsent
+          ? const Value.absent()
+          : Value(location),
     );
   }
 
@@ -1151,6 +1218,8 @@ class TaskRecord extends DataClass implements Insertable<TaskRecord> {
       baseIcs: serializer.fromJson<String?>(json['baseIcs']),
       dirtyFields: serializer.fromJson<int>(json['dirtyFields']),
       deleted: serializer.fromJson<bool>(json['deleted']),
+      attachments: serializer.fromJson<String?>(json['attachments']),
+      location: serializer.fromJson<String?>(json['location']),
     );
   }
   @override
@@ -1174,6 +1243,8 @@ class TaskRecord extends DataClass implements Insertable<TaskRecord> {
       'baseIcs': serializer.toJson<String?>(baseIcs),
       'dirtyFields': serializer.toJson<int>(dirtyFields),
       'deleted': serializer.toJson<bool>(deleted),
+      'attachments': serializer.toJson<String?>(attachments),
+      'location': serializer.toJson<String?>(location),
     };
   }
 
@@ -1195,6 +1266,8 @@ class TaskRecord extends DataClass implements Insertable<TaskRecord> {
     Value<String?> baseIcs = const Value.absent(),
     int? dirtyFields,
     bool? deleted,
+    Value<String?> attachments = const Value.absent(),
+    Value<String?> location = const Value.absent(),
   }) => TaskRecord(
     id: id ?? this.id,
     listId: listId ?? this.listId,
@@ -1213,6 +1286,8 @@ class TaskRecord extends DataClass implements Insertable<TaskRecord> {
     baseIcs: baseIcs.present ? baseIcs.value : this.baseIcs,
     dirtyFields: dirtyFields ?? this.dirtyFields,
     deleted: deleted ?? this.deleted,
+    attachments: attachments.present ? attachments.value : this.attachments,
+    location: location.present ? location.value : this.location,
   );
   TaskRecord copyWithCompanion(TaskRecordsCompanion data) {
     return TaskRecord(
@@ -1239,6 +1314,10 @@ class TaskRecord extends DataClass implements Insertable<TaskRecord> {
           ? data.dirtyFields.value
           : this.dirtyFields,
       deleted: data.deleted.present ? data.deleted.value : this.deleted,
+      attachments: data.attachments.present
+          ? data.attachments.value
+          : this.attachments,
+      location: data.location.present ? data.location.value : this.location,
     );
   }
 
@@ -1261,7 +1340,9 @@ class TaskRecord extends DataClass implements Insertable<TaskRecord> {
           ..write('etag: $etag, ')
           ..write('baseIcs: $baseIcs, ')
           ..write('dirtyFields: $dirtyFields, ')
-          ..write('deleted: $deleted')
+          ..write('deleted: $deleted, ')
+          ..write('attachments: $attachments, ')
+          ..write('location: $location')
           ..write(')'))
         .toString();
   }
@@ -1285,6 +1366,8 @@ class TaskRecord extends DataClass implements Insertable<TaskRecord> {
     baseIcs,
     dirtyFields,
     deleted,
+    attachments,
+    location,
   );
   @override
   bool operator ==(Object other) =>
@@ -1306,7 +1389,9 @@ class TaskRecord extends DataClass implements Insertable<TaskRecord> {
           other.etag == this.etag &&
           other.baseIcs == this.baseIcs &&
           other.dirtyFields == this.dirtyFields &&
-          other.deleted == this.deleted);
+          other.deleted == this.deleted &&
+          other.attachments == this.attachments &&
+          other.location == this.location);
 }
 
 class TaskRecordsCompanion extends UpdateCompanion<TaskRecord> {
@@ -1327,6 +1412,8 @@ class TaskRecordsCompanion extends UpdateCompanion<TaskRecord> {
   final Value<String?> baseIcs;
   final Value<int> dirtyFields;
   final Value<bool> deleted;
+  final Value<String?> attachments;
+  final Value<String?> location;
   final Value<int> rowid;
   const TaskRecordsCompanion({
     this.id = const Value.absent(),
@@ -1346,6 +1433,8 @@ class TaskRecordsCompanion extends UpdateCompanion<TaskRecord> {
     this.baseIcs = const Value.absent(),
     this.dirtyFields = const Value.absent(),
     this.deleted = const Value.absent(),
+    this.attachments = const Value.absent(),
+    this.location = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   TaskRecordsCompanion.insert({
@@ -1366,6 +1455,8 @@ class TaskRecordsCompanion extends UpdateCompanion<TaskRecord> {
     this.baseIcs = const Value.absent(),
     this.dirtyFields = const Value.absent(),
     this.deleted = const Value.absent(),
+    this.attachments = const Value.absent(),
+    this.location = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        listId = Value(listId),
@@ -1391,6 +1482,8 @@ class TaskRecordsCompanion extends UpdateCompanion<TaskRecord> {
     Expression<String>? baseIcs,
     Expression<int>? dirtyFields,
     Expression<bool>? deleted,
+    Expression<String>? attachments,
+    Expression<String>? location,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -1411,6 +1504,8 @@ class TaskRecordsCompanion extends UpdateCompanion<TaskRecord> {
       if (baseIcs != null) 'base_ics': baseIcs,
       if (dirtyFields != null) 'dirty_fields': dirtyFields,
       if (deleted != null) 'deleted': deleted,
+      if (attachments != null) 'attachments': attachments,
+      if (location != null) 'location': location,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -1433,6 +1528,8 @@ class TaskRecordsCompanion extends UpdateCompanion<TaskRecord> {
     Value<String?>? baseIcs,
     Value<int>? dirtyFields,
     Value<bool>? deleted,
+    Value<String?>? attachments,
+    Value<String?>? location,
     Value<int>? rowid,
   }) {
     return TaskRecordsCompanion(
@@ -1453,6 +1550,8 @@ class TaskRecordsCompanion extends UpdateCompanion<TaskRecord> {
       baseIcs: baseIcs ?? this.baseIcs,
       dirtyFields: dirtyFields ?? this.dirtyFields,
       deleted: deleted ?? this.deleted,
+      attachments: attachments ?? this.attachments,
+      location: location ?? this.location,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -1511,6 +1610,12 @@ class TaskRecordsCompanion extends UpdateCompanion<TaskRecord> {
     if (deleted.present) {
       map['deleted'] = Variable<bool>(deleted.value);
     }
+    if (attachments.present) {
+      map['attachments'] = Variable<String>(attachments.value);
+    }
+    if (location.present) {
+      map['location'] = Variable<String>(location.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -1537,6 +1642,8 @@ class TaskRecordsCompanion extends UpdateCompanion<TaskRecord> {
           ..write('baseIcs: $baseIcs, ')
           ..write('dirtyFields: $dirtyFields, ')
           ..write('deleted: $deleted, ')
+          ..write('attachments: $attachments, ')
+          ..write('location: $location, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -2076,6 +2183,8 @@ typedef $$TaskRecordsTableCreateCompanionBuilder =
       Value<String?> baseIcs,
       Value<int> dirtyFields,
       Value<bool> deleted,
+      Value<String?> attachments,
+      Value<String?> location,
       Value<int> rowid,
     });
 typedef $$TaskRecordsTableUpdateCompanionBuilder =
@@ -2097,6 +2206,8 @@ typedef $$TaskRecordsTableUpdateCompanionBuilder =
       Value<String?> baseIcs,
       Value<int> dirtyFields,
       Value<bool> deleted,
+      Value<String?> attachments,
+      Value<String?> location,
       Value<int> rowid,
     });
 
@@ -2191,6 +2302,16 @@ class $$TaskRecordsTableFilterComposer
 
   ColumnFilters<bool> get deleted => $composableBuilder(
     column: $table.deleted,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get attachments => $composableBuilder(
+    column: $table.attachments,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get location => $composableBuilder(
+    column: $table.location,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -2288,6 +2409,16 @@ class $$TaskRecordsTableOrderingComposer
     column: $table.deleted,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get attachments => $composableBuilder(
+    column: $table.attachments,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get location => $composableBuilder(
+    column: $table.location,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$TaskRecordsTableAnnotationComposer
@@ -2355,6 +2486,14 @@ class $$TaskRecordsTableAnnotationComposer
 
   GeneratedColumn<bool> get deleted =>
       $composableBuilder(column: $table.deleted, builder: (column) => column);
+
+  GeneratedColumn<String> get attachments => $composableBuilder(
+    column: $table.attachments,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get location =>
+      $composableBuilder(column: $table.location, builder: (column) => column);
 }
 
 class $$TaskRecordsTableTableManager
@@ -2405,6 +2544,8 @@ class $$TaskRecordsTableTableManager
                 Value<String?> baseIcs = const Value.absent(),
                 Value<int> dirtyFields = const Value.absent(),
                 Value<bool> deleted = const Value.absent(),
+                Value<String?> attachments = const Value.absent(),
+                Value<String?> location = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => TaskRecordsCompanion(
                 id: id,
@@ -2424,6 +2565,8 @@ class $$TaskRecordsTableTableManager
                 baseIcs: baseIcs,
                 dirtyFields: dirtyFields,
                 deleted: deleted,
+                attachments: attachments,
+                location: location,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -2445,6 +2588,8 @@ class $$TaskRecordsTableTableManager
                 Value<String?> baseIcs = const Value.absent(),
                 Value<int> dirtyFields = const Value.absent(),
                 Value<bool> deleted = const Value.absent(),
+                Value<String?> attachments = const Value.absent(),
+                Value<String?> location = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => TaskRecordsCompanion.insert(
                 id: id,
@@ -2464,6 +2609,8 @@ class $$TaskRecordsTableTableManager
                 baseIcs: baseIcs,
                 dirtyFields: dirtyFields,
                 deleted: deleted,
+                attachments: attachments,
+                location: location,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

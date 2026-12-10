@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:drift/drift.dart';
 import 'package:flutter/foundation.dart';
@@ -574,6 +575,10 @@ TaskRecordsCompanion _taskCompanion(
   createdAt: Value(createdAt),
   modifiedAt: Value(now),
   deleted: const Value(false),
+  attachments: Value(encodeAttachments(task.attachments)),
+  location: Value(
+    task.location == null ? null : jsonEncode(task.location!.toJson()),
+  ),
 );
 
 class _Pending<T> {
@@ -597,6 +602,8 @@ final int _allTaskFields = SyncField.maskOf([
   SyncField.parent,
   SyncField.sortOrder,
   SyncField.list,
+  SyncField.attachments,
+  SyncField.location,
 ]);
 
 /// List order is local only (CalDAV has no standard for it), so it is not a
@@ -616,6 +623,8 @@ int _changedTaskFields(Task a, Task b) => SyncField.maskOf([
   if (a.parentId != b.parentId) SyncField.parent,
   if (a.sortOrder != b.sortOrder) SyncField.sortOrder,
   if (a.listId != b.listId) SyncField.list,
+  if (!listEquals(a.attachments, b.attachments)) SyncField.attachments,
+  if (a.location != b.location) SyncField.location,
 ]);
 
 TaskList _listFromRecord(ListRecord row) => TaskList(
@@ -644,7 +653,19 @@ Task _taskFromRecord(TaskRecord row) => Task(
           isUtc: true,
         ).toLocal(),
   sortOrder: row.sortOrder,
+  attachments: decodeAttachments(row.attachments),
+  location: _decodeLocation(row.location),
 );
+
+TaskLocation? _decodeLocation(String? text) {
+  if (text == null || text.isEmpty) return null;
+  try {
+    return TaskLocation.fromJson(jsonDecode(text) as Map<String, Object?>);
+  } on Object {
+    // Written by a newer version in a shape this one does not know.
+    return null;
+  }
+}
 
 String? _formatDate(DateTime? date) {
   if (date == null) return null;

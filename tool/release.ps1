@@ -7,10 +7,12 @@ release of the version in pubspec.yaml.
 Bump `version:` in pubspec.yaml and commit first: the release is tagged on
 the current commit, so the tree must be clean. The script then
   1. builds the Windows release and an arm64 APK (skip with -SkipBuild),
-  2. packs the Windows build with install.ps1, uninstall.ps1 and
-     Install.cmd into Tasks-<version>-windows-<arch>.zip,
+  2. packs the Windows build into a zip and a setup exe
+     (tool\package_windows.ps1),
   3. pushes the commit, tags it v<version> and creates the GitHub release
-     with the zip and Tasks-<version>-android-arm64.apk attached.
+     with those and Tasks-<version>-android-arm64.apk attached.
+Publishing the release starts .github/workflows/desktop.yml, which adds
+the x64 Windows and the Linux builds.
 Release notes default to the commit subjects since the previous tag.
 
 .EXAMPLE
@@ -43,34 +45,14 @@ if (-not $SkipBuild) {
     Invoke-Checked flutter @('build', 'apk', '--release', '--target-platform', 'android-arm64')
 }
 
-$exeName = 'todo_app.exe'
-$windowsBuild = Get-ChildItem -Path 'build\windows' -Directory |
-    Where-Object { Test-Path (Join-Path $_.FullName "runner\Release\$exeName") } |
-    Sort-Object { (Get-Item (Join-Path $_.FullName "runner\Release\$exeName")).LastWriteTime } -Descending |
-    Select-Object -First 1
-if (-not $windowsBuild) { throw 'No Windows release build found.' }
-$arch = $windowsBuild.Name
-$builtVersion = ((Get-Item (Join-Path $windowsBuild.FullName "runner\Release\$exeName")).VersionInfo.ProductVersion -split '\+')[0]
-if ($builtVersion -ne $version) { throw "The Windows build is $builtVersion, pubspec.yaml says $version. Build again." }
 $apk = 'build\app\outputs\flutter-apk\app-release.apk'
 if (-not (Test-Path $apk)) { throw 'No release APK found.' }
 
 $out = Join-Path $root 'build\release'
 if (Test-Path $out) { Remove-Item -Recurse -Force $out }
-$name = "Tasks-$version-windows-$arch"
-$stage = Join-Path $out $name
-New-Item -ItemType Directory -Force (Join-Path $stage 'app') | Out-Null
-Copy-Item -Recurse (Join-Path $windowsBuild.FullName 'runner\Release\*') (Join-Path $stage 'app')
-Copy-Item 'tool\install_windows.ps1' (Join-Path $stage 'install.ps1')
-Copy-Item 'tool\uninstall_windows.ps1' (Join-Path $stage 'uninstall_windows.ps1')
-# Double-clickable; PowerShell scripts are not by default.
-Set-Content -Encoding ascii -Path (Join-Path $stage 'Install.cmd') -Value @(
-    '@echo off',
-    'powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0install.ps1"',
-    'pause'
-)
-$zip = Join-Path $out "$name.zip"
-Compress-Archive -Path $stage -DestinationPath $zip
+# The zip and the setup exe; fails unless the build carries this version.
+$windowsFiles = @(& (Join-Path $PSScriptRoot 'package_windows.ps1') -Root $root -OutDir $out)
+$arch = ([IO.Path]::GetFileNameWithoutExtension($windowsFiles[0]) -split '-')[-1]
 $apkOut = Join-Path $out "Tasks-$version-android-arm64.apk"
 Copy-Item $apk $apkOut
 
@@ -87,7 +69,9 @@ $notesFile = Join-Path $out 'notes.md'
 Set-Content -Encoding utf8 -Path $notesFile -Value @"
 $Notes
 
-**Windows ($arch):** unzip, then double-click ``Install.cmd``. It installs for the current user, without administrator rights, and updates an earlier installation; your tasks are kept.
+**Windows:** download and run ``Tasks-$version-windows-<arm64|x64>-setup.exe``, or unzip the zip and double-click ``Install.cmd``. Both install for the current user, without administrator rights, and update an earlier installation; your tasks are kept. Windows warns about an unknown publisher because the app is not signed: choose *More info*, then *Run anyway*. The $arch build is attached right away; the x64 and Linux builds follow a few minutes later from GitHub Actions.
+
+**Linux:** unpack ``Tasks-$version-linux-<x64|arm64>.tar.gz`` and run ``./install.sh``.
 
 **Android:** open the APK on the phone and allow installing from this source. It is signed with the debug key, so it installs over earlier builds from this repository but not over a store version.
 "@
@@ -95,5 +79,5 @@ $Notes
 Invoke-Checked git @('push')
 Invoke-Checked git @('tag', $tag)
 Invoke-Checked git @('push', 'origin', $tag)
-Invoke-Checked gh @('release', 'create', $tag, $zip, $apkOut, '--title', "Tasks $version", '--notes-file', $notesFile)
+Invoke-Checked gh (@('release', 'create', $tag) + $windowsFiles + @($apkOut, '--title', "Tasks $version", '--notes-file', $notesFile))
 Write-Output "Released $tag"

@@ -27,7 +27,8 @@ Every version people use is a GitHub release with the Windows zip and the APK at
 
 ```sh
 # bump version: in pubspec.yaml, commit, then
-powershell -ExecutionPolicy Bypass -File toolelease.ps1
+powershell -ExecutionPolicy Bypass -File tool
+elease.ps1
 ```
 
 It builds both, packs the Windows build with `install.ps1` and a double-clickable `Install.cmd`, pushes,
@@ -43,6 +44,11 @@ powershell -ExecutionPolicy Bypass -File tool\install_windows.ps1
 Copies the build to `%LOCALAPPDATA%\Programs\Tasks`, adds "Tasks" to the Start menu and an entry
 under Settings → Apps (which uninstalls it). No administrator rights. Run it again after a new build to
 update; it closes a running copy first. `-Name` changes the Start menu name.
+
+It also registers the task **"Tasks Sync"** in Task Scheduler (every 15 minutes and at sign-in, only
+with a network) and the app as a notification sender; `uninstall_windows.ps1` removes both.
+
+Only one copy of the app runs at a time: starting it again brings the open window to the front.
 
 Data lives in `%APPDATA%\dev.todoapp\todo_app\tasks.sqlite` (tasks, lists, settings; WAL mode).
 `CompanyName` and `ProductName` in `windows/runner/Runner.rc` determine that path; do not change them casually.
@@ -149,6 +155,26 @@ Other windows never show through; nothing in Flutter can see behind its own wind
 `SyncController` decides when: at start, 2 s after the last local edit, every 5 minutes, when the app
 returns to the foreground, and from the button in the sidebar footer, which also shows the state.
 Signing in to another account resets the sync state, so the new server is filled from the local data.
+
+**While the app is closed (Windows):** Task Scheduler starts `todo_app.exe --background-sync`. The
+runner (`windows/runner/main.cpp`) then starts a Flutter engine without a window on the Dart entry
+`backgroundSync` (`lib/main.dart`), which syncs once, updates the reminders and ends the process: about
+half a second and 50 MB, nothing resident in between. A named mutex held by the open app makes the
+background run skip itself, since both keep the tasks in memory and would overwrite each other's edits.
+On Android, the app syncs when it goes to the background; there is no background job yet.
+
+### Reminders
+
+Open tasks with a due time notify at that time; tasks with only a date at a settable time (09:00 by
+default; Settings → Reminders). The system delivers them, also while the app is closed: scheduled toasts
+on Windows, exact alarms on Android (rescheduled after a reboot). `ReminderScheduler` hands the platform
+only the difference to what it holds, which is remembered in the settings, and schedules at most the
+60 soonest. Clicking a reminder opens its task.
+
+Windows specifics: `flutter_local_notifications_windows` is vendored in `packages/` because upstream
+needs ATL, which Visual Studio lacks for ARM64 (`PATCHED.md`). Windows silently drops scheduled toasts
+of a sender that never showed one; `install_windows.ps1` shows one without a banner and removes it. A
+clicked toast starts the app through a COM class the runner registers on every start.
 
 ### Backups and imports
 

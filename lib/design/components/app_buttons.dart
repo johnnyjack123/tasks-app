@@ -400,11 +400,15 @@ class AppDisclosure extends StatelessWidget {
     required this.expanded,
     required this.onPressed,
     required this.semanticLabel,
+    this.hitPadding,
   });
 
   final bool expanded;
   final VoidCallback onPressed;
   final String semanticLabel;
+
+  /// See [AppPressable.hitPadding].
+  final EdgeInsetsGeometry? hitPadding;
 
   /// Width the chevron occupies, so rows without one can keep the same gutter.
   static double widthOf(AppThemeData tokens) =>
@@ -417,6 +421,7 @@ class AppDisclosure extends StatelessWidget {
       onPressed: onPressed,
       expanded: expanded,
       semanticLabel: semanticLabel,
+      hitPadding: hitPadding,
       focusRingRadius: BorderRadius.circular(tokens.radii.xs),
       builder: (context, state) => SizedBox(
         width: AppDisclosure.widthOf(tokens),

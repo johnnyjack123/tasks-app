@@ -169,7 +169,21 @@ class TaskRowState extends State<TaskRow> {
     final task = widget.task;
 
     final lineHeight = typography.body.fontSize! * typography.body.height!;
-    final checkOffset = math.max(0.0, (lineHeight - metrics.checkSize) / 2);
+    final touch = tokens.isTouchPlatform;
+    // With touch the first line is a full finger target and the row needs
+    // no padding of its own: title and circle are centred in that line,
+    // and the circle takes taps across it. Enlarging only the circle would
+    // leave the title at the top of a taller row.
+    final firstLine = touch
+        ? math.max(metrics.minTouchTarget, lineHeight)
+        : lineHeight;
+    final rowPadding = touch ? 0.0 : spacing.sm;
+    final textInset = (firstLine - lineHeight) / 2;
+    final checkOffset = math.max(0.0, (firstLine - metrics.checkSize) / 2);
+    final checkBelow = math.max(
+      0.0,
+      firstLine - metrics.checkSize - checkOffset,
+    );
     final radius = BorderRadius.circular(tokens.radii.md);
     final gutter = TaskRow.gutterOf(tokens);
     final indent = TaskRow.indentOf(tokens, widget.depth);
@@ -199,65 +213,88 @@ class TaskRowState extends State<TaskRow> {
     final revealButtons = _hovered || widget.selected || _buttonFocused;
     final expanded = widget.expanded;
     final onExpandedChanged = widget.onExpandedChanged;
+    final disclosure = expanded != null && onExpandedChanged != null;
+
+    final check = AppCheckCircle(
+      checked: task.isCompleted,
+      accent: widget.accent,
+      onChanged: widget.onCompletedChanged,
+      semanticLabel: task.isCompleted
+          ? l10n.markOpen(task.title)
+          : l10n.markCompleted(task.title),
+      // The gutter (unless the chevron needs it) and the gap to the title.
+      hitPadding: touch
+          ? EdgeInsetsDirectional.only(
+              start: disclosure ? 0 : gutter,
+              end: spacing.md,
+              top: checkOffset,
+              bottom: checkBelow,
+            )
+          : null,
+    );
 
     final content = Padding(
       padding: EdgeInsetsDirectional.only(
         start: indent,
-        top: spacing.sm,
-        bottom: spacing.sm,
+        top: rowPadding,
+        bottom: rowPadding,
         end: spacing.xs,
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Padding(
-            padding: EdgeInsets.only(top: checkOffset),
-            child: expanded != null && onExpandedChanged != null
-                ? AppDisclosure(
-                    expanded: expanded,
-                    onPressed: () => onExpandedChanged(!expanded),
-                    semanticLabel: expanded
-                        ? l10n.collapseSubtasks(task.title)
-                        : l10n.expandSubtasks(task.title),
-                  )
-                : SizedBox(width: gutter),
-          ),
-          Padding(
-            padding: EdgeInsets.only(top: checkOffset),
-            child: AppCheckCircle(
-              checked: task.isCompleted,
-              accent: widget.accent,
-              onChanged: widget.onCompletedChanged,
-              semanticLabel: task.isCompleted
-                  ? l10n.markOpen(task.title)
-                  : l10n.markCompleted(task.title),
+          if (disclosure)
+            Padding(
+              padding: EdgeInsets.only(top: touch ? 0 : checkOffset),
+              child: AppDisclosure(
+                expanded: expanded,
+                onPressed: () => onExpandedChanged(!expanded),
+                semanticLabel: expanded
+                    ? l10n.collapseSubtasks(task.title)
+                    : l10n.expandSubtasks(task.title),
+                hitPadding: touch
+                    ? EdgeInsets.only(top: checkOffset, bottom: checkBelow)
+                    : null,
+              ),
+            )
+          else if (!touch)
+            SizedBox(width: gutter),
+          if (touch)
+            check
+          else ...[
+            Padding(
+              padding: EdgeInsets.only(top: checkOffset),
+              child: check,
             ),
-          ),
-          SizedBox(width: spacing.md),
+            SizedBox(width: spacing.md),
+          ],
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                title,
-                if (task.notes.isNotEmpty) ...[
-                  SizedBox(height: spacing.xxs),
-                  Text(
-                    task.notes,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: typography.callout.copyWith(
-                      color: colors.textSecondary,
+            child: Padding(
+              padding: EdgeInsets.symmetric(vertical: textInset),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  title,
+                  if (task.notes.isNotEmpty) ...[
+                    SizedBox(height: spacing.xxs),
+                    Text(
+                      task.notes,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: typography.callout.copyWith(
+                        color: colors.textSecondary,
+                      ),
                     ),
-                  ),
+                  ],
+                  ..._metadata(context),
                 ],
-                ..._metadata(context),
-              ],
+              ),
             ),
           ),
           SizedBox(width: spacing.sm),
           _TrailingButton(
-            lineHeight: lineHeight,
+            lineHeight: firstLine,
             visible: revealButtons,
             onFocusChange: _onButtonFocus,
             child: AppIconButton(
@@ -267,7 +304,7 @@ class TaskRowState extends State<TaskRow> {
             ),
           ),
           _TrailingButton(
-            lineHeight: lineHeight,
+            lineHeight: firstLine,
             visible: task.flagged || revealButtons,
             onFocusChange: _onButtonFocus,
             child: AppIconButton(
@@ -416,7 +453,7 @@ class _TrailingButton extends StatelessWidget {
       width: tokens.metrics.controlHeight,
       height: lineHeight,
       child: OverflowBox(
-        maxHeight: tokens.metrics.controlHeight,
+        maxHeight: math.max(tokens.metrics.controlHeight, lineHeight),
         child: Focus(
           canRequestFocus: false,
           skipTraversal: true,

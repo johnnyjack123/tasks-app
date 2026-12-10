@@ -15,9 +15,13 @@ class AppCheckCircle extends StatelessWidget {
     required this.onChanged,
     required this.accent,
     required this.semanticLabel,
+    this.hitPadding,
   });
 
   final bool checked;
+
+  /// See [AppPressable.hitPadding].
+  final EdgeInsetsGeometry? hitPadding;
 
   /// Null disables the control.
   final ValueChanged<bool>? onChanged;
@@ -37,6 +41,7 @@ class AppCheckCircle extends StatelessWidget {
       onPressed: onChanged == null ? null : () => onChanged(!checked),
       semanticLabel: semanticLabel,
       checked: checked,
+      hitPadding: hitPadding,
       focusRingRadius: BorderRadius.circular(size),
       builder: (context, state) {
         final emphasized = checked || state.hovered || state.focused;

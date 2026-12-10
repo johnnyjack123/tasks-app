@@ -1008,34 +1008,41 @@ class _TaskListBodyState extends State<_TaskListBody>
       case _AddEntry():
         final list = _store.listById(entry.listId);
         final accent = colors.hue(hueOf(list?.color ?? ListColor.blue));
+        // As tall as a task row: with touch that is one finger target.
+        final touch = tokens.isTouchPlatform;
         final row = Padding(
           padding: EdgeInsetsDirectional.only(
             start: gutter,
-            top: spacing.sm,
-            bottom: spacing.sm,
+            top: touch ? 0 : spacing.sm,
+            bottom: touch ? 0 : spacing.sm,
           ),
-          child: Row(
-            children: [
-              ExcludeSemantics(
-                child: GestureDetector(
-                  onTap: widget.newTaskFocusNode.requestFocus,
-                  child: Icon(
-                    AppIcons.addPlain,
-                    size: tokens.metrics.checkSize,
-                    color: accent.control,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              minHeight: touch ? tokens.metrics.minTouchTarget : 0,
+            ),
+            child: Row(
+              children: [
+                ExcludeSemantics(
+                  child: GestureDetector(
+                    onTap: widget.newTaskFocusNode.requestFocus,
+                    child: Icon(
+                      AppIcons.addPlain,
+                      size: tokens.metrics.checkSize,
+                      color: accent.control,
+                    ),
                   ),
                 ),
-              ),
-              SizedBox(width: spacing.md),
-              Expanded(
-                child: AppInlineTextField(
-                  controller: _newTask,
-                  focusNode: widget.newTaskFocusNode,
-                  placeholder: l10n.newTaskPlaceholder,
-                  onSubmitted: (title) => _addTask(entry, title),
+                SizedBox(width: spacing.md),
+                Expanded(
+                  child: AppInlineTextField(
+                    controller: _newTask,
+                    focusNode: widget.newTaskFocusNode,
+                    placeholder: l10n.newTaskPlaceholder,
+                    onSubmitted: (title) => _addTask(entry, title),
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         );
         if (!_structureEditable) return row;

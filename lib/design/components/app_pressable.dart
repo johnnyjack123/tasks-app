@@ -134,6 +134,7 @@ class AppPressable extends StatefulWidget {
     this.focusNode,
     this.autofocus = false,
     this.enlargeHitTarget = true,
+    this.hitPadding,
     this.showFocusRing = true,
   });
 
@@ -160,6 +161,12 @@ class AppPressable extends StatefulWidget {
 
   /// Large elements (tiles, rows) are already big enough and can opt out.
   final bool enlargeHitTarget;
+
+  /// Space around the visual that takes taps too, outside the focus ring.
+  /// Replaces [enlargeHitTarget]: a row gives a small control the room
+  /// beside it, which it lays out anyway, instead of a centred square that
+  /// would push its neighbours away.
+  final EdgeInsetsGeometry? hitPadding;
 
   /// Elements that show focus through their own highlight (menu items)
   /// turn the ring off.
@@ -221,7 +228,9 @@ class _AppPressableState extends State<AppPressable> {
       child: widget.builder(context, interaction),
     );
 
-    if (widget.enlargeHitTarget && tokens.isTouchPlatform) {
+    if (widget.hitPadding case final padding?) {
+      child = Padding(padding: padding, child: child);
+    } else if (widget.enlargeHitTarget && tokens.isTouchPlatform) {
       final min = tokens.metrics.minTouchTarget;
       child = ConstrainedBox(
         constraints: BoxConstraints(minWidth: min, minHeight: min),

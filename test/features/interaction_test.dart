@@ -236,6 +236,30 @@ void main() {
       expect(find.text('Aufgabe löschen'), findsNothing);
     }, variant: touch);
 
+    testWidgets('the title sits level with its check circle, in a row one '
+        'finger tall', (tester) async {
+      await pumpTestApp(tester);
+      await tapSidebar(tester, 'Einkaufen');
+      final tomaten = row('Tomaten');
+      final check = find.descendant(
+        of: tomaten,
+        matching: find.byType(AppCheckCircle),
+      );
+      expect(
+        tester.getCenter(find.text('Tomaten')).dy,
+        moreOrLessEquals(tester.getCenter(check).dy, epsilon: 0.5),
+      );
+      // The row and the divider below it; no empty band under the title.
+      final metrics = tester.element(tomaten).tokens.metrics;
+      expect(
+        tester.getSize(tomaten).height,
+        moreOrLessEquals(
+          metrics.minTouchTarget + metrics.hairline,
+          epsilon: 0.5,
+        ),
+      );
+    }, variant: touch);
+
     testWidgets('a quick swipe does not drag', (tester) async {
       final store = await pumpTestApp(tester);
       await tapSidebar(tester, 'Einkaufen');

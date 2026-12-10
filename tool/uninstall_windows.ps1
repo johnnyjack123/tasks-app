@@ -4,7 +4,8 @@ Removes what install_windows.ps1 installed: the program folder, the Start
 menu entry and the entry under Settings > Apps.
 
 .DESCRIPTION
-The tasks in %APPDATA%\dev.todoapp\todo_app stay, so a later installation
+Also removes the background sync task and the reminder registration. The
+tasks in %APPDATA%\dev.todoapp\todo_app stay, so a later installation
 finds them again. Delete that folder by hand to remove them too.
 #>
 param(
@@ -26,6 +27,15 @@ foreach ($process in $running) {
 }
 
 if (Test-Path $shortcut) { Remove-Item -Force $shortcut }
+Unregister-ScheduledTask -TaskName "$Name Sync" -Confirm:$false -ErrorAction SilentlyContinue
+# Registered by the app for its reminders (lib/platform/notifications.dart,
+# windows/runner/main.cpp).
+foreach ($key in @(
+    'HKCU:\Software\Classes\CLSID\{6f0f4c4b-3d5e-4a8f-9b0e-2c1d7a5e8b91}',
+    'HKCU:\Software\Classes\AppUserModelId\dev.todoapp.Tasks'
+)) {
+    if (Test-Path $key) { Remove-Item -Recurse -Force $key }
+}
 if (Test-Path $uninstallKey) { Remove-Item -Recurse -Force $uninstallKey }
 # This script may run from inside the folder it deletes.
 Set-Location $env:TEMP

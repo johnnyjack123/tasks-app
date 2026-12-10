@@ -1087,6 +1087,42 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'You can close this window and return to Tasks.'**
   String get googleDoneText;
+
+  /// No description provided for @remindersSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Reminders'**
+  String get remindersSection;
+
+  /// No description provided for @remindersNotify.
+  ///
+  /// In en, this message translates to:
+  /// **'Notify when tasks are due'**
+  String get remindersNotify;
+
+  /// No description provided for @remindersNotifyHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Also while Tasks is closed'**
+  String get remindersNotifyHint;
+
+  /// No description provided for @remindersAllDay.
+  ///
+  /// In en, this message translates to:
+  /// **'Tasks without a time at'**
+  String get remindersAllDay;
+
+  /// No description provided for @remindersBlocked.
+  ///
+  /// In en, this message translates to:
+  /// **'Notifications for Tasks are turned off in the system settings.'**
+  String get remindersBlocked;
+
+  /// No description provided for @remindersAllow.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow …'**
+  String get remindersAllow;
 }
 
 class _AppLocalizationsDelegate

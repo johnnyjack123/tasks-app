@@ -331,5 +331,11 @@
   "googleOffline": "Google cannot be reached. Are you online?",
   "googleNotTakeout": "This file is not a Google Tasks export (Tasks.json).",
   "googleDoneTitle": "Done",
-  "googleDoneText": "You can close this window and return to Tasks."
+  "googleDoneText": "You can close this window and return to Tasks.",
+  "remindersSection": "Reminders",
+  "remindersNotify": "Notify when tasks are due",
+  "remindersNotifyHint": "Also while Tasks is closed",
+  "remindersAllDay": "Tasks without a time at",
+  "remindersBlocked": "Notifications for Tasks are turned off in the system settings.",
+  "remindersAllow": "Allow …"
 }

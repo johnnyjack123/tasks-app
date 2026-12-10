@@ -5,6 +5,9 @@ import '../../l10n/app_localizations.dart';
 import '../../platform/secret_cipher.dart';
 import '../google/google_client_controller.dart';
 import '../google/google_sign_in.dart';
+import '../reminders/reminder_plan.dart';
+import '../reminders/reminder_scheduler.dart';
+import '../tasks/domain/models.dart';
 import '../sync/nextcloud_account.dart';
 import '../tasks/data/task_database.dart';
 import 'language_controller.dart';
@@ -87,6 +90,39 @@ class AppSettingsStore {
       save({_googleClientId: client.id, _googleClientSecret: client.secret});
     });
   }
+
+  /// Like [bindTheme], for the reminder settings.
+  Future<void> bindReminders(ReminderSettingsController controller) async {
+    controller.settings = reminderSettingsFrom(await load());
+    controller.addListener(() {
+      final settings = controller.settings;
+      save({
+        _remindersEnabled: '${settings.enabled}',
+        _remindersAllDay: settings.allDayAt?.toString() ?? _never,
+      });
+    });
+  }
+}
+
+/// What the reminder scheduler handed to the platform, as JSON.
+const reminderStateKey = 'reminders.scheduled';
+const _remindersEnabled = 'reminders.enabled';
+const _remindersAllDay = 'reminders.allDayAt';
+const _never = 'never';
+
+/// The stored reminder settings: on, with all-day tasks at 09:00, unless
+/// changed.
+ReminderSettings reminderSettingsFrom(Map<String, String> values) {
+  final allDay = values[_remindersAllDay];
+  final time = allDay == null ? null : parseTimeOfDay(allDay);
+  return ReminderSettings(
+    enabled: values[_remindersEnabled] != 'false',
+    allDayAt: allDay == _never
+        ? null
+        : time == null
+        ? const DayTime(9, 0)
+        : DayTime.fromMinutes(time.inMinutes),
+  );
 }
 
 const _googleClientId = 'google.clientId';

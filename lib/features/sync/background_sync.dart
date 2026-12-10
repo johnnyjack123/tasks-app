@@ -1,0 +1,58 @@
+import 'dart:async';
+
+import '../reminders/reminder_plan.dart';
+import '../reminders/reminder_scheduler.dart';
+import '../settings/app_settings_store.dart';
+import '../tasks/data/task_database.dart';
+import '../tasks/data/task_persistence.dart';
+import '../../platform/secret_cipher.dart';
+import 'dav_client.dart';
+import 'sync_engine.dart';
+
+/// What a background run did, for the next look into the settings.
+enum BackgroundSyncResult { synced, noAccount, failed }
+
+/// Syncs once without a window, then brings the reminders up to date, so
+/// edits from other devices notify even while the app is closed.
+///
+/// The caller (Task Scheduler on Windows) guarantees the app itself is not
+/// running: both keep the tasks in memory and would overwrite each other.
+Future<BackgroundSyncResult> runBackgroundSync({
+  required TaskDatabase db,
+  required SecretCipher cipher,
+  required Future<NotificationBackend?> Function() notifications,
+  Duration timeout = const Duration(minutes: 2),
+}) async {
+  final settings = AppSettingsStore(db);
+  final values = await settings.load();
+  final account = await accountFromSettings(values, cipher);
+  if (account == null) return BackgroundSyncResult.noAccount;
+
+  final persistence = await TaskPersistence.open(db);
+  final store = persistence.createStore();
+  var result = BackgroundSyncResult.synced;
+  final dav = DavClient(account);
+  try {
+    await SyncEngine(local: persistence, dav: dav).sync().timeout(timeout);
+  } on Object {
+    // Offline or the server refused: the app shows why when it next syncs.
+    result = BackgroundSyncResult.failed;
+  } finally {
+    dav.close();
+  }
+
+  final backend = await notifications();
+  if (backend != null) {
+    final reminders = ReminderScheduler(
+      store: store,
+      settings: ReminderSettingsController(reminderSettingsFrom(values)),
+      backend: backend,
+      body: reminderBody,
+      loadState: () async => values[reminderStateKey],
+      saveState: (state) => settings.save({reminderStateKey: state}),
+    );
+    await reminders.update();
+  }
+  await persistence.flush();
+  return result;
+}

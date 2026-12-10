@@ -10,6 +10,8 @@ import '../../platform/window_chrome.dart';
 import '../settings/language_controller.dart';
 import '../settings/settings_sheet.dart';
 import '../google/google_client_controller.dart';
+import '../reminders/reminder_scheduler.dart';
+import '../reminders/reminder_settings_rows.dart';
 import '../sync/nextcloud_account.dart';
 import '../sync/sync_controller.dart';
 import '../tasks/data/task_store.dart';
@@ -21,6 +23,7 @@ import '../tasks/ui/task_pane.dart';
 import '../tasks/ui/task_view_controller.dart';
 import 'destination.dart';
 import 'sidebar.dart';
+import 'task_links.dart';
 
 /// Top-level layout: sidebar, content and details panel side by side, or
 /// one at a time on narrow windows.
@@ -33,6 +36,9 @@ class AppShell extends StatefulWidget {
     this.accountController,
     this.googleClient,
     this.syncController,
+    this.reminderSettings,
+    this.notificationPermission,
+    this.taskLinks,
     this.systemBackdropAvailable = false,
   });
 
@@ -46,6 +52,15 @@ class AppShell extends StatefulWidget {
   /// Remembers the Google OAuth client for imports; in memory when null.
   final GoogleClientController? googleClient;
   final SyncController? syncController;
+
+  /// Null where reminders are not supported, which hides their settings.
+  final ReminderSettingsController? reminderSettings;
+
+  /// Null where the system needs no consent to notify.
+  final NotificationPermission? notificationPermission;
+
+  /// Tasks to show on request from outside, e.g. a clicked reminder.
+  final TaskLinks? taskLinks;
   final bool systemBackdropAvailable;
 
   @override
@@ -65,7 +80,26 @@ class _AppShellState extends State<AppShell> {
   final FocusNode _newTaskFocus = FocusNode(debugLabel: 'new task');
 
   @override
+  void initState() {
+    super.initState();
+    widget.taskLinks?.addListener(_openLinkedTask);
+    // A reminder may have started the app before this state existed.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _openLinkedTask());
+  }
+
+  /// Shows the task in its list with its details open.
+  void _openLinkedTask() {
+    final taskId = widget.taskLinks?.take();
+    if (taskId == null || !mounted) return;
+    final task = _store.taskById(taskId);
+    if (task == null) return;
+    _select(ListDestination(task.listId));
+    _view.openDetails(taskId);
+  }
+
+  @override
   void dispose() {
+    widget.taskLinks?.removeListener(_openLinkedTask);
     _view.dispose();
     _search.dispose();
     _searchFocus.dispose();
@@ -143,6 +177,8 @@ class _AppShellState extends State<AppShell> {
       language: widget.languageController,
       account: widget.accountController,
       sync: widget.syncController,
+      reminders: widget.reminderSettings,
+      notificationPermission: widget.notificationPermission,
       systemBackdropAvailable: widget.systemBackdropAvailable,
     );
   }

@@ -164,5 +164,11 @@
   "googleOffline": "Google ist nicht erreichbar. Bist du online?",
   "googleNotTakeout": "Diese Datei ist kein Google-Tasks-Export (Tasks.json).",
   "googleDoneTitle": "Fertig",
-  "googleDoneText": "Du kannst dieses Fenster schließen und zu Tasks zurückkehren."
+  "googleDoneText": "Du kannst dieses Fenster schließen und zu Tasks zurückkehren.",
+  "remindersSection": "Erinnerungen",
+  "remindersNotify": "Bei Fälligkeit benachrichtigen",
+  "remindersNotifyHint": "Auch wenn Tasks geschlossen ist",
+  "remindersAllDay": "Aufgaben ohne Uhrzeit um",
+  "remindersBlocked": "Benachrichtigungen für Tasks sind in den Systemeinstellungen aus.",
+  "remindersAllow": "Erlauben …"
 }

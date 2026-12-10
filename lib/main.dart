@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:ui';
 
 import 'package:flutter/foundation.dart';
@@ -7,8 +8,12 @@ import 'package:flutter/widgets.dart';
 import 'app.dart';
 import 'design/design.dart';
 import 'features/google/google_client_controller.dart';
+import 'features/reminders/reminder_plan.dart';
+import 'features/reminders/reminder_scheduler.dart';
 import 'features/settings/app_settings_store.dart';
 import 'features/settings/language_controller.dart';
+import 'features/shell/task_links.dart';
+import 'features/sync/background_sync.dart';
 import 'features/sync/nextcloud_account.dart';
 import 'features/sync/sync_controller.dart';
 import 'features/tasks/data/sample_data.dart';
@@ -18,6 +23,7 @@ import 'features/tasks/data/task_store.dart';
 import 'features/tasks/domain/models.dart';
 import 'l10n/app_localizations.dart';
 import 'platform/desktop_window.dart';
+import 'platform/notifications.dart';
 import 'platform/secret_cipher.dart';
 import 'platform/wallpaper_backdrop.dart';
 
@@ -39,17 +45,23 @@ Future<void> main() async {
   final cipher = SecretCipher.forPlatform();
   final accountController = cipher == null ? null : AccountController();
   final googleClient = GoogleClientController();
+  final reminderSettings = ReminderSettingsController();
+  final links = TaskLinks();
 
   final db = _demo ? null : TaskDatabase.open();
-  if (db != null) {
-    final settings = AppSettingsStore(db);
+  final settings = db == null ? null : AppSettingsStore(db);
+  if (settings != null) {
     await settings.bindTheme(themeController);
     await settings.bindLanguage(languageController);
     if (cipher != null) {
       await settings.bindAccount(accountController!, cipher);
     }
     await settings.bindGoogleClient(googleClient);
+    await settings.bindReminders(reminderSettings);
   }
+  final notifications = settings == null
+      ? null
+      : await SystemNotifications.initialize(onOpen: links.open);
 
   final window = await DesktopWindow.initialize(
     title: appName,
@@ -65,12 +77,15 @@ Future<void> main() async {
     languageController: languageController,
     accountController: accountController,
     googleClient: googleClient,
+    reminderSettings: notifications == null ? null : reminderSettings,
+    notificationPermission: notifications?.permission,
+    taskLinks: links,
     windowControls: window,
     systemBackdropAvailable: wallpaper != null,
     wallpaper: wallpaper,
   );
 
-  if (db == null) {
+  if (db == null || settings == null) {
     runApp(app(createSampleStore()));
     return;
   }
@@ -92,12 +107,52 @@ Future<void> main() async {
           persistence: persistence,
         )..start());
 
+  if (notifications != null) {
+    ReminderScheduler(
+      store: store,
+      settings: reminderSettings,
+      backend: notifications,
+      body: reminderBody,
+      loadState: () async => (await settings.load())[reminderStateKey],
+      saveState: (state) => settings.save({reminderStateKey: state}),
+    ).start();
+    final launchedFor = await notifications.launchTaskId();
+    if (launchedFor != null) links.open(launchedFor);
+  }
+
   runApp(
     _FlushOnExit(
       persistence: persistence,
       child: app(store, sync: sync),
     ),
   );
+}
+
+/// Task Scheduler's entry (windows/runner/main.cpp, `--background-sync`):
+/// syncs once without a window, then ends the process, so nothing stays in
+/// memory between runs.
+@pragma('vm:entry-point')
+Future<void> backgroundSync() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  DartPluginRegistrant.ensureInitialized();
+  final cipher = SecretCipher.forPlatform();
+  final db = TaskDatabase.open();
+  var code = 0;
+  try {
+    if (cipher != null) {
+      final result = await runBackgroundSync(
+        db: db,
+        cipher: cipher,
+        notifications: SystemNotifications.initialize,
+      );
+      if (result == BackgroundSyncResult.failed) code = 1;
+    }
+  } on Object {
+    code = 2;
+  } finally {
+    await db.close();
+  }
+  exit(code);
 }
 
 /// Makes sure pending writes reach the disk before the window closes or the

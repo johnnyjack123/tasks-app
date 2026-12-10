@@ -3,6 +3,9 @@ import 'package:flutter/services.dart';
 
 import 'design/design.dart';
 import 'features/google/google_client_controller.dart';
+import 'features/reminders/reminder_scheduler.dart';
+import 'features/reminders/reminder_settings_rows.dart';
+import 'features/shell/task_links.dart';
 import 'features/settings/language_controller.dart';
 import 'features/shell/app_shell.dart';
 import 'features/sync/nextcloud_account.dart';
@@ -25,6 +28,9 @@ class TodoApp extends StatelessWidget {
     this.accountController,
     this.googleClient,
     this.syncController,
+    this.reminderSettings,
+    this.notificationPermission,
+    this.taskLinks,
     this.windowControls,
     this.systemBackdropAvailable = false,
     this.wallpaper,
@@ -38,6 +44,11 @@ class TodoApp extends StatelessWidget {
   final AccountController? accountController;
   final GoogleClientController? googleClient;
   final SyncController? syncController;
+
+  /// Null where reminders are not supported; see [AppShell].
+  final ReminderSettingsController? reminderSettings;
+  final NotificationPermission? notificationPermission;
+  final TaskLinks? taskLinks;
 
   /// Set when the app draws its own title bar.
   final WindowControls? windowControls;
@@ -118,6 +129,9 @@ class TodoApp extends StatelessWidget {
             accountController: accountController,
             googleClient: googleClient,
             syncController: syncController,
+            reminderSettings: reminderSettings,
+            notificationPermission: notificationPermission,
+            taskLinks: taskLinks,
             systemBackdropAvailable: systemBackdropAvailable,
           );
           if (!tokens.hasSystemBackdrop) {

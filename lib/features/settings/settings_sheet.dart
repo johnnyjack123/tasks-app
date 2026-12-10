@@ -6,6 +6,8 @@ import '../../platform/file_dialogs.dart';
 import '../backup/backup.dart';
 import '../google/google_client_controller.dart';
 import '../google/google_import_sheet.dart';
+import '../reminders/reminder_scheduler.dart';
+import '../reminders/reminder_settings_rows.dart';
 import '../sync/account_sheet.dart';
 import '../sync/nextcloud_account.dart';
 import '../sync/sync_button.dart';
@@ -23,6 +25,8 @@ Future<void> showSettings(
   required bool systemBackdropAvailable,
   AccountController? account,
   SyncController? sync,
+  ReminderSettingsController? reminders,
+  NotificationPermission? notificationPermission,
 }) {
   return showAppModal<void>(
     context: context,
@@ -34,6 +38,8 @@ Future<void> showSettings(
       language: language,
       account: account,
       sync: sync,
+      reminders: reminders,
+      notificationPermission: notificationPermission,
       systemBackdropAvailable: systemBackdropAvailable,
     ),
   );
@@ -50,6 +56,8 @@ class _SettingsSheet extends StatelessWidget {
     required this.language,
     required this.account,
     required this.sync,
+    required this.reminders,
+    required this.notificationPermission,
     required this.systemBackdropAvailable,
   });
 
@@ -62,6 +70,10 @@ class _SettingsSheet extends StatelessWidget {
   /// Nextcloud section.
   final AccountController? account;
   final SyncController? sync;
+
+  /// Null where reminders are not supported, which hides their section.
+  final ReminderSettingsController? reminders;
+  final NotificationPermission? notificationPermission;
   final bool systemBackdropAvailable;
 
   @override
@@ -155,6 +167,13 @@ class _SettingsSheet extends StatelessWidget {
                         : AppWindowBackdrop.solid,
                   ),
                 ),
+              ),
+            ],
+            if (reminders case final reminders?) ...[
+              AppSectionHeader(label: l10n.remindersSection),
+              ReminderSettingsRows(
+                controller: reminders,
+                permission: notificationPermission,
               ),
             ],
             if (account != null) ...[

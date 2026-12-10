@@ -88,6 +88,52 @@ New-ItemProperty -Path $uninstallKey -Name EstimatedSize -Value $sizeKb -Propert
 New-ItemProperty -Path $uninstallKey -Name NoModify -Value 1 -PropertyType DWord -Force | Out-Null
 New-ItemProperty -Path $uninstallKey -Name NoRepair -Value 1 -PropertyType DWord -Force | Out-Null
 
+# Reminders. Windows silently drops a scheduled notification from a sender
+# that has never shown one, so show one once without a banner and remove it
+# at once. The sender registration is the one the app writes on every start
+# (flutter_local_notifications; GUID as in lib/platform/notifications.dart).
+$aumid = 'dev.todoapp.Tasks'
+$aumidKey = "HKCU:\Software\Classes\AppUserModelId\$aumid"
+New-Item -Force $aumidKey | Out-Null
+New-ItemProperty -Path $aumidKey -Name DisplayName -Value 'Tasks' -PropertyType String -Force | Out-Null
+New-ItemProperty -Path $aumidKey -Name IconUri -Value (Join-Path $target 'app_icon.ico') -PropertyType String -Force | Out-Null
+New-ItemProperty -Path $aumidKey -Name CustomActivator -Value '{6f0f4c4b-3d5e-4a8f-9b0e-2c1d7a5e8b91}' -PropertyType String -Force | Out-Null
+try {
+    [void][Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]
+    [void][Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime]
+    $xml = New-Object Windows.Data.Xml.Dom.XmlDocument
+    $xml.LoadXml('<toast><visual><binding template="ToastGeneric"><text>Tasks</text></binding></visual></toast>')
+    $toast = [Windows.UI.Notifications.ToastNotification]::new($xml)
+    $toast.Tag = 'setup'
+    $toast.Group = 'setup'
+    $toast.SuppressPopup = $true
+    [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($aumid).Show($toast)
+    Start-Sleep -Milliseconds 500
+    [Windows.UI.Notifications.ToastNotificationManager]::History.Remove('setup', 'setup', $aumid)
+} catch {
+    Write-Warning "Reminders may not show until the app has shown one notification: $_"
+}
+
+# Syncs every 15 minutes while the app is closed, so edits made offline
+# reach the server and reminders from other devices get scheduled. Each run
+# takes seconds and then ends; nothing stays in memory in between. The run
+# skips itself while the app is open (windows/runner/main.cpp).
+$syncTask = "$Name Sync"
+$user = "$env:USERDOMAIN\$env:USERNAME"
+$triggers = @(
+    New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1) -RepetitionInterval (New-TimeSpan -Minutes 15)
+    New-ScheduledTaskTrigger -AtLogOn -User $user
+)
+$taskSettings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
+    -StartWhenAvailable -RunOnlyIfNetworkAvailable -MultipleInstances IgnoreNew `
+    -ExecutionTimeLimit (New-TimeSpan -Minutes 5)
+Register-ScheduledTask -TaskName $syncTask -Force `
+    -Description "Syncs $Name with Nextcloud while the app is closed." `
+    -Action (New-ScheduledTaskAction -Execute $exe -Argument '--background-sync') `
+    -Trigger $triggers -Settings $taskSettings `
+    -Principal (New-ScheduledTaskPrincipal -UserId $user -LogonType Interactive -RunLevel Limited) | Out-Null
+
 Write-Output "Installed $Name $version from $build"
 Write-Output "  App:        $target"
 Write-Output "  Start menu: $shortcut"
+Write-Output "  Background: Task Scheduler task '$syncTask', every 15 minutes"

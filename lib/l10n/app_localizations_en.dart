@@ -624,4 +624,23 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get googleDoneText => 'You can close this window and return to Tasks.';
+
+  @override
+  String get remindersSection => 'Reminders';
+
+  @override
+  String get remindersNotify => 'Notify when tasks are due';
+
+  @override
+  String get remindersNotifyHint => 'Also while Tasks is closed';
+
+  @override
+  String get remindersAllDay => 'Tasks without a time at';
+
+  @override
+  String get remindersBlocked =>
+      'Notifications for Tasks are turned off in the system settings.';
+
+  @override
+  String get remindersAllow => 'Allow …';
 }

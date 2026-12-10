@@ -3,7 +3,10 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:todo_app/app.dart';
 import 'package:todo_app/design/design.dart';
+import 'package:todo_app/features/reminders/reminder_scheduler.dart';
+import 'package:todo_app/features/reminders/reminder_settings_rows.dart';
 import 'package:todo_app/features/settings/language_controller.dart';
+import 'package:todo_app/features/shell/task_links.dart';
 import 'package:todo_app/features/sync/nextcloud_account.dart';
 import 'package:todo_app/features/sync/sync_controller.dart';
 import 'package:todo_app/features/tasks/data/sample_data.dart';
@@ -44,6 +47,9 @@ Future<TaskStore> pumpTestApp(
   LanguageController? languageController,
   AccountController? accountController,
   SyncController? syncController,
+  ReminderSettingsController? reminderSettings,
+  NotificationPermission? notificationPermission,
+  TaskLinks? taskLinks,
   WindowControls? windowControls,
   bool systemBackdropAvailable = false,
   WallpaperBackdrop? wallpaper,
@@ -63,6 +69,9 @@ Future<TaskStore> pumpTestApp(
       languageController: languageController ?? LanguageController(),
       accountController: accountController,
       syncController: syncController,
+      reminderSettings: reminderSettings,
+      notificationPermission: notificationPermission,
+      taskLinks: taskLinks,
       windowControls: windowControls,
       systemBackdropAvailable: systemBackdropAvailable,
       wallpaper: wallpaper,

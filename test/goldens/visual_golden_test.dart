@@ -7,6 +7,8 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:todo_app/features/reminders/reminder_scheduler.dart';
+import 'package:todo_app/features/reminders/reminder_settings_rows.dart';
 import 'package:todo_app/design/design.dart';
 import 'package:todo_app/design/gallery/design_gallery.dart';
 import 'package:todo_app/features/settings/language_controller.dart';
@@ -173,6 +175,22 @@ void main() {
     await expectLater(
       find.byType(CupertinoApp),
       matchesGoldenFile('settings_en_light.png'),
+    );
+  });
+
+  testGolden('reminder settings, blocked by the system, dark', (tester) async {
+    await pumpTestApp(
+      tester,
+      mode: AppThemeMode.dark,
+      reminderSettings: ReminderSettingsController(),
+      notificationPermission: _DeniedPermission(),
+    );
+    await openSettings(tester);
+    await tester.drag(find.text('Sprache'), const Offset(0, -420));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(CupertinoApp),
+      matchesGoldenFile('reminder_settings_dark.png'),
     );
   });
 
@@ -371,4 +389,12 @@ void main() {
       );
     });
   });
+}
+
+class _DeniedPermission extends NotificationPermission {
+  @override
+  bool? get granted => false;
+
+  @override
+  Future<void> request() async {}
 }

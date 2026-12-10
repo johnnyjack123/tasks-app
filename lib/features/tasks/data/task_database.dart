@@ -81,6 +81,10 @@ class TaskRecords extends Table {
   /// Date only, `YYYY-MM-DD`; maps to `DUE;VALUE=DATE`.
   TextColumn get dueDate => text().nullable()();
 
+  /// Minutes after local midnight on [dueDate], for tasks due at a set
+  /// time; then `DUE` is a date-time.
+  IntColumn get dueTime => integer().nullable()();
+
   /// iCalendar PRIORITY, 0 (undefined) to 9.
   IntColumn get priority => integer().withDefault(const Constant(0))();
 
@@ -140,14 +144,15 @@ class TaskDatabase extends _$TaskDatabase {
   );
 
   @override
-  int get schemaVersion => 2;
+  int get schemaVersion => 3;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
     onCreate: (m) => m.createAll(),
     onUpgrade: (m, from, to) async {
-      // v2 adds the settings table.
+      // v2 adds the settings table, v3 due times.
       if (from < 2) await m.createTable(settingRecords);
+      if (from < 3) await m.addColumn(taskRecords, taskRecords.dueTime);
     },
     beforeOpen: (details) async {
       // Write-ahead logging keeps the frequent small writes (every

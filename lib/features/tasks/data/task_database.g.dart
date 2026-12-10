@@ -642,6 +642,17 @@ class $TaskRecordsTable extends TaskRecords
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _dueTimeMeta = const VerificationMeta(
+    'dueTime',
+  );
+  @override
+  late final GeneratedColumn<int> dueTime = GeneratedColumn<int>(
+    'due_time',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _priorityMeta = const VerificationMeta(
     'priority',
   );
@@ -762,6 +773,7 @@ class $TaskRecordsTable extends TaskRecords
     title,
     notes,
     dueDate,
+    dueTime,
     priority,
     completedAt,
     sortOrder,
@@ -822,6 +834,12 @@ class $TaskRecordsTable extends TaskRecords
       context.handle(
         _dueDateMeta,
         dueDate.isAcceptableOrUnknown(data['due_date']!, _dueDateMeta),
+      );
+    }
+    if (data.containsKey('due_time')) {
+      context.handle(
+        _dueTimeMeta,
+        dueTime.isAcceptableOrUnknown(data['due_time']!, _dueTimeMeta),
       );
     }
     if (data.containsKey('priority')) {
@@ -929,6 +947,10 @@ class $TaskRecordsTable extends TaskRecords
         DriftSqlType.string,
         data['${effectivePrefix}due_date'],
       ),
+      dueTime: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}due_time'],
+      ),
       priority: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}priority'],
@@ -989,6 +1011,10 @@ class TaskRecord extends DataClass implements Insertable<TaskRecord> {
   /// Date only, `YYYY-MM-DD`; maps to `DUE;VALUE=DATE`.
   final String? dueDate;
 
+  /// Minutes after local midnight on [dueDate], for tasks due at a set
+  /// time; then `DUE` is a date-time.
+  final int? dueTime;
+
   /// iCalendar PRIORITY, 0 (undefined) to 9.
   final int priority;
 
@@ -1021,6 +1047,7 @@ class TaskRecord extends DataClass implements Insertable<TaskRecord> {
     required this.title,
     required this.notes,
     this.dueDate,
+    this.dueTime,
     required this.priority,
     this.completedAt,
     required this.sortOrder,
@@ -1044,6 +1071,9 @@ class TaskRecord extends DataClass implements Insertable<TaskRecord> {
     map['notes'] = Variable<String>(notes);
     if (!nullToAbsent || dueDate != null) {
       map['due_date'] = Variable<String>(dueDate);
+    }
+    if (!nullToAbsent || dueTime != null) {
+      map['due_time'] = Variable<int>(dueTime);
     }
     map['priority'] = Variable<int>(priority);
     if (!nullToAbsent || completedAt != null) {
@@ -1078,6 +1108,9 @@ class TaskRecord extends DataClass implements Insertable<TaskRecord> {
       dueDate: dueDate == null && nullToAbsent
           ? const Value.absent()
           : Value(dueDate),
+      dueTime: dueTime == null && nullToAbsent
+          ? const Value.absent()
+          : Value(dueTime),
       priority: Value(priority),
       completedAt: completedAt == null && nullToAbsent
           ? const Value.absent()
@@ -1107,6 +1140,7 @@ class TaskRecord extends DataClass implements Insertable<TaskRecord> {
       title: serializer.fromJson<String>(json['title']),
       notes: serializer.fromJson<String>(json['notes']),
       dueDate: serializer.fromJson<String?>(json['dueDate']),
+      dueTime: serializer.fromJson<int?>(json['dueTime']),
       priority: serializer.fromJson<int>(json['priority']),
       completedAt: serializer.fromJson<int?>(json['completedAt']),
       sortOrder: serializer.fromJson<int>(json['sortOrder']),
@@ -1129,6 +1163,7 @@ class TaskRecord extends DataClass implements Insertable<TaskRecord> {
       'title': serializer.toJson<String>(title),
       'notes': serializer.toJson<String>(notes),
       'dueDate': serializer.toJson<String?>(dueDate),
+      'dueTime': serializer.toJson<int?>(dueTime),
       'priority': serializer.toJson<int>(priority),
       'completedAt': serializer.toJson<int?>(completedAt),
       'sortOrder': serializer.toJson<int>(sortOrder),
@@ -1149,6 +1184,7 @@ class TaskRecord extends DataClass implements Insertable<TaskRecord> {
     String? title,
     String? notes,
     Value<String?> dueDate = const Value.absent(),
+    Value<int?> dueTime = const Value.absent(),
     int? priority,
     Value<int?> completedAt = const Value.absent(),
     int? sortOrder,
@@ -1166,6 +1202,7 @@ class TaskRecord extends DataClass implements Insertable<TaskRecord> {
     title: title ?? this.title,
     notes: notes ?? this.notes,
     dueDate: dueDate.present ? dueDate.value : this.dueDate,
+    dueTime: dueTime.present ? dueTime.value : this.dueTime,
     priority: priority ?? this.priority,
     completedAt: completedAt.present ? completedAt.value : this.completedAt,
     sortOrder: sortOrder ?? this.sortOrder,
@@ -1185,6 +1222,7 @@ class TaskRecord extends DataClass implements Insertable<TaskRecord> {
       title: data.title.present ? data.title.value : this.title,
       notes: data.notes.present ? data.notes.value : this.notes,
       dueDate: data.dueDate.present ? data.dueDate.value : this.dueDate,
+      dueTime: data.dueTime.present ? data.dueTime.value : this.dueTime,
       priority: data.priority.present ? data.priority.value : this.priority,
       completedAt: data.completedAt.present
           ? data.completedAt.value
@@ -1213,6 +1251,7 @@ class TaskRecord extends DataClass implements Insertable<TaskRecord> {
           ..write('title: $title, ')
           ..write('notes: $notes, ')
           ..write('dueDate: $dueDate, ')
+          ..write('dueTime: $dueTime, ')
           ..write('priority: $priority, ')
           ..write('completedAt: $completedAt, ')
           ..write('sortOrder: $sortOrder, ')
@@ -1235,6 +1274,7 @@ class TaskRecord extends DataClass implements Insertable<TaskRecord> {
     title,
     notes,
     dueDate,
+    dueTime,
     priority,
     completedAt,
     sortOrder,
@@ -1256,6 +1296,7 @@ class TaskRecord extends DataClass implements Insertable<TaskRecord> {
           other.title == this.title &&
           other.notes == this.notes &&
           other.dueDate == this.dueDate &&
+          other.dueTime == this.dueTime &&
           other.priority == this.priority &&
           other.completedAt == this.completedAt &&
           other.sortOrder == this.sortOrder &&
@@ -1275,6 +1316,7 @@ class TaskRecordsCompanion extends UpdateCompanion<TaskRecord> {
   final Value<String> title;
   final Value<String> notes;
   final Value<String?> dueDate;
+  final Value<int?> dueTime;
   final Value<int> priority;
   final Value<int?> completedAt;
   final Value<int> sortOrder;
@@ -1293,6 +1335,7 @@ class TaskRecordsCompanion extends UpdateCompanion<TaskRecord> {
     this.title = const Value.absent(),
     this.notes = const Value.absent(),
     this.dueDate = const Value.absent(),
+    this.dueTime = const Value.absent(),
     this.priority = const Value.absent(),
     this.completedAt = const Value.absent(),
     this.sortOrder = const Value.absent(),
@@ -1312,6 +1355,7 @@ class TaskRecordsCompanion extends UpdateCompanion<TaskRecord> {
     required String title,
     this.notes = const Value.absent(),
     this.dueDate = const Value.absent(),
+    this.dueTime = const Value.absent(),
     this.priority = const Value.absent(),
     this.completedAt = const Value.absent(),
     required int sortOrder,
@@ -1336,6 +1380,7 @@ class TaskRecordsCompanion extends UpdateCompanion<TaskRecord> {
     Expression<String>? title,
     Expression<String>? notes,
     Expression<String>? dueDate,
+    Expression<int>? dueTime,
     Expression<int>? priority,
     Expression<int>? completedAt,
     Expression<int>? sortOrder,
@@ -1355,6 +1400,7 @@ class TaskRecordsCompanion extends UpdateCompanion<TaskRecord> {
       if (title != null) 'title': title,
       if (notes != null) 'notes': notes,
       if (dueDate != null) 'due_date': dueDate,
+      if (dueTime != null) 'due_time': dueTime,
       if (priority != null) 'priority': priority,
       if (completedAt != null) 'completed_at': completedAt,
       if (sortOrder != null) 'sort_order': sortOrder,
@@ -1376,6 +1422,7 @@ class TaskRecordsCompanion extends UpdateCompanion<TaskRecord> {
     Value<String>? title,
     Value<String>? notes,
     Value<String?>? dueDate,
+    Value<int?>? dueTime,
     Value<int>? priority,
     Value<int?>? completedAt,
     Value<int>? sortOrder,
@@ -1395,6 +1442,7 @@ class TaskRecordsCompanion extends UpdateCompanion<TaskRecord> {
       title: title ?? this.title,
       notes: notes ?? this.notes,
       dueDate: dueDate ?? this.dueDate,
+      dueTime: dueTime ?? this.dueTime,
       priority: priority ?? this.priority,
       completedAt: completedAt ?? this.completedAt,
       sortOrder: sortOrder ?? this.sortOrder,
@@ -1429,6 +1477,9 @@ class TaskRecordsCompanion extends UpdateCompanion<TaskRecord> {
     }
     if (dueDate.present) {
       map['due_date'] = Variable<String>(dueDate.value);
+    }
+    if (dueTime.present) {
+      map['due_time'] = Variable<int>(dueTime.value);
     }
     if (priority.present) {
       map['priority'] = Variable<int>(priority.value);
@@ -1475,6 +1526,7 @@ class TaskRecordsCompanion extends UpdateCompanion<TaskRecord> {
           ..write('title: $title, ')
           ..write('notes: $notes, ')
           ..write('dueDate: $dueDate, ')
+          ..write('dueTime: $dueTime, ')
           ..write('priority: $priority, ')
           ..write('completedAt: $completedAt, ')
           ..write('sortOrder: $sortOrder, ')
@@ -2013,6 +2065,7 @@ typedef $$TaskRecordsTableCreateCompanionBuilder =
       required String title,
       Value<String> notes,
       Value<String?> dueDate,
+      Value<int?> dueTime,
       Value<int> priority,
       Value<int?> completedAt,
       required int sortOrder,
@@ -2033,6 +2086,7 @@ typedef $$TaskRecordsTableUpdateCompanionBuilder =
       Value<String> title,
       Value<String> notes,
       Value<String?> dueDate,
+      Value<int?> dueTime,
       Value<int> priority,
       Value<int?> completedAt,
       Value<int> sortOrder,
@@ -2082,6 +2136,11 @@ class $$TaskRecordsTableFilterComposer
 
   ColumnFilters<String> get dueDate => $composableBuilder(
     column: $table.dueDate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get dueTime => $composableBuilder(
+    column: $table.dueTime,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -2175,6 +2234,11 @@ class $$TaskRecordsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<int> get dueTime => $composableBuilder(
+    column: $table.dueTime,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<int> get priority => $composableBuilder(
     column: $table.priority,
     builder: (column) => ColumnOrderings(column),
@@ -2253,6 +2317,9 @@ class $$TaskRecordsTableAnnotationComposer
   GeneratedColumn<String> get dueDate =>
       $composableBuilder(column: $table.dueDate, builder: (column) => column);
 
+  GeneratedColumn<int> get dueTime =>
+      $composableBuilder(column: $table.dueTime, builder: (column) => column);
+
   GeneratedColumn<int> get priority =>
       $composableBuilder(column: $table.priority, builder: (column) => column);
 
@@ -2327,6 +2394,7 @@ class $$TaskRecordsTableTableManager
                 Value<String> title = const Value.absent(),
                 Value<String> notes = const Value.absent(),
                 Value<String?> dueDate = const Value.absent(),
+                Value<int?> dueTime = const Value.absent(),
                 Value<int> priority = const Value.absent(),
                 Value<int?> completedAt = const Value.absent(),
                 Value<int> sortOrder = const Value.absent(),
@@ -2345,6 +2413,7 @@ class $$TaskRecordsTableTableManager
                 title: title,
                 notes: notes,
                 dueDate: dueDate,
+                dueTime: dueTime,
                 priority: priority,
                 completedAt: completedAt,
                 sortOrder: sortOrder,
@@ -2365,6 +2434,7 @@ class $$TaskRecordsTableTableManager
                 required String title,
                 Value<String> notes = const Value.absent(),
                 Value<String?> dueDate = const Value.absent(),
+                Value<int?> dueTime = const Value.absent(),
                 Value<int> priority = const Value.absent(),
                 Value<int?> completedAt = const Value.absent(),
                 required int sortOrder,
@@ -2383,6 +2453,7 @@ class $$TaskRecordsTableTableManager
                 title: title,
                 notes: notes,
                 dueDate: dueDate,
+                dueTime: dueTime,
                 priority: priority,
                 completedAt: completedAt,
                 sortOrder: sortOrder,

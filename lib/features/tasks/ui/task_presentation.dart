@@ -62,7 +62,22 @@ String _localeTag(BuildContext context) =>
     Localizations.localeOf(context).toLanguageTag();
 
 /// Short due-date label for a task row: "Heute", "Morgen", "Mi., 10. Dez.".
-String shortDueLabel(BuildContext context, DateTime due, DateTime today) {
+String shortDueLabel(
+  BuildContext context,
+  DateTime due,
+  DateTime today, {
+  DayTime? time,
+}) {
+  final l10n = AppLocalizations.of(context);
+  final day = _shortDayLabel(context, due, today);
+  if (time == null) return day;
+  return l10n.dueWithTime(
+    day,
+    DateFormat.Hm(_localeTag(context)).format(time.on(due)),
+  );
+}
+
+String _shortDayLabel(BuildContext context, DateTime due, DateTime today) {
   final l10n = AppLocalizations.of(context);
   final days = calendarDaysBetween(today, due);
   if (days == 0) return l10n.today;

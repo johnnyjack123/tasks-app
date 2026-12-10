@@ -803,6 +803,23 @@ class _DesignGalleryPaneState extends State<DesignGalleryPane> {
               ),
             ),
           ),
+        for (final (label, focused, enabled) in [
+          ('time · default', false, true),
+          ('time · focused', true, true),
+          ('time · disabled', false, false),
+        ])
+          _State(
+            label,
+            AppInteractionOverride(
+              focused: focused,
+              child: AppTimeField(
+                value: const Duration(hours: 9, minutes: 30),
+                semanticLabel: 'Uhrzeit',
+                enabled: enabled,
+                onChanged: (_) {},
+              ),
+            ),
+          ),
       ]),
       _Section('Structure', [
         _State(

@@ -15,6 +15,7 @@ class TaskRow extends StatefulWidget {
     required this.task,
     required this.accent,
     required this.today,
+    this.now,
     required this.onCompletedChanged,
     required this.onRename,
     required this.onToggleFlag,
@@ -37,6 +38,10 @@ class TaskRow extends StatefulWidget {
   /// Colour roles of the task's list.
   final AppAccent accent;
   final DateTime today;
+
+  /// The current time, to show a task due earlier today as overdue; without
+  /// it only past days count.
+  final DateTime? now;
   final ValueChanged<bool> onCompletedChanged;
 
   /// Called with the edited title; an empty title means "delete".
@@ -323,8 +328,13 @@ class TaskRowState extends State<TaskRow> {
     final l10n = AppLocalizations.of(context);
     final task = widget.task;
     final due = task.dueDate;
+    final dueAt = task.dueAt;
+    final now = widget.now;
     final overdue =
-        due != null && !task.isCompleted && due.isBefore(widget.today);
+        due != null &&
+        !task.isCompleted &&
+        (due.isBefore(widget.today) ||
+            (dueAt != null && now != null && dueAt.isBefore(now)));
 
     final parts = <Widget>[
       if (due != null)
@@ -341,7 +351,7 @@ class TaskRowState extends State<TaskRow> {
               SizedBox(width: tokens.spacing.xxs),
             ],
             Text(
-              shortDueLabel(context, due, widget.today),
+              shortDueLabel(context, due, widget.today, time: task.dueTime),
               style: caption.copyWith(
                 color: overdue ? colors.textDanger : colors.textSecondary,
               ),

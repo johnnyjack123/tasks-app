@@ -871,6 +871,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Sync failed; it will be tried again.'**
   String get syncErrorServer;
+
+  /// Label of the switch and field that give a due date a time of day; the app reminds at that time.
+  ///
+  /// In en, this message translates to:
+  /// **'Time'**
+  String get dueTime;
+
+  /// Due label with a time, e.g. 'Today, 09:00'.
+  ///
+  /// In en, this message translates to:
+  /// **'{day}, {time}'**
+  String dueWithTime(String day, String time);
 }
 
 class _AppLocalizationsDelegate

@@ -128,5 +128,7 @@
   "syncStatusOffline": "Offline – Änderungen gehen später raus",
   "syncErrorUnauthorized": "Nextcloud hat die Anmeldung abgelehnt. Prüfe das App-Passwort.",
   "syncErrorCertificate": "Dem Zertifikat des Servers wird nicht vertraut.",
-  "syncErrorServer": "Synchronisierung fehlgeschlagen, wird erneut versucht."
+  "syncErrorServer": "Synchronisierung fehlgeschlagen, wird erneut versucht.",
+  "dueTime": "Uhrzeit",
+  "dueWithTime": "{day}, {time}"
 }

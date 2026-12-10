@@ -44,7 +44,11 @@ void main() {
       title: 'Belege',
       parentId: parent.id,
     );
-    store.updateTask(parent.id, notes: 'Ordner „Finanzen“');
+    store.updateTask(
+      parent.id,
+      notes: 'Ordner „Finanzen“',
+      dueTime: const DayTime(18, 45),
+    );
     store.setCompleted(child.id, true);
     await persistence.flush();
 
@@ -53,6 +57,22 @@ void main() {
     expect(reopened.taskById(parent.id), store.taskById(parent.id));
     expect(reopened.taskById(child.id), store.taskById(child.id));
     expect(reopened.taskById(child.id)!.isCompleted, isTrue);
+    expect(reopened.taskById(parent.id)!.dueTime, const DayTime(18, 45));
+  });
+
+  test('clearing the due date clears its time too', () async {
+    final persistence = await open();
+    final store = persistence.createStore();
+    final list = store.addList(name: 'Privat');
+    final task = store.addTask(
+      listId: list.id,
+      title: 'Anrufen',
+      dueDate: DateTime(2026, 12, 24),
+    );
+    store.updateTask(task.id, dueTime: const DayTime(9, 0));
+    store.updateTask(task.id, dueDate: null);
+    expect(store.taskById(task.id)!.dueTime, isNull);
+    await persistence.flush();
   });
 
   test('only the edited fields are marked for sync', () async {

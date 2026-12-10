@@ -240,5 +240,21 @@
   "syncStatusOffline": "Offline – changes go out later",
   "syncErrorUnauthorized": "Nextcloud refused the sign-in. Check the app password.",
   "syncErrorCertificate": "The server's certificate is not trusted.",
-  "syncErrorServer": "Sync failed; it will be tried again."
+  "syncErrorServer": "Sync failed; it will be tried again.",
+  "dueTime": "Time",
+  "@dueTime": {
+    "description": "Label of the switch and field that give a due date a time of day; the app reminds at that time."
+  },
+  "dueWithTime": "{day}, {time}",
+  "@dueWithTime": {
+    "description": "Due label with a time, e.g. 'Today, 09:00'.",
+    "placeholders": {
+      "day": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  }
 }

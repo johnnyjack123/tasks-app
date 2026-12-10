@@ -1,4 +1,5 @@
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/services.dart';
 
 import '../theme/app_theme.dart';
 import 'app_pressable.dart';
@@ -280,6 +281,165 @@ class AppTextField extends StatelessWidget {
             ),
             field,
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A time of day, typed as text and shown as `HH:mm`.
+///
+/// Typing is forgiving: "9", "930", "9:30" and "21.15" all work, and the
+/// time is taken when the field is submitted or loses focus; anything else
+/// puts the previous time back. Arrow up and down step it by [step].
+class AppTimeField extends StatefulWidget {
+  const AppTimeField({
+    super.key,
+    required this.value,
+    required this.onChanged,
+    required this.semanticLabel,
+    this.step = const Duration(minutes: 15),
+    this.enabled = true,
+  });
+
+  /// Time since midnight, under 24 hours.
+  final Duration value;
+  final ValueChanged<Duration> onChanged;
+  final String semanticLabel;
+  final Duration step;
+  final bool enabled;
+
+  @override
+  State<AppTimeField> createState() => _AppTimeFieldState();
+}
+
+/// Reads a time of day as [AppTimeField] accepts it; null if [text] is not
+/// one.
+Duration? parseTimeOfDay(String text) {
+  final match = RegExp(
+    r'^(\d{1,2})(?:[:.h]?(\d{2}))?$',
+  ).firstMatch(text.trim().replaceAll(' ', ''));
+  if (match == null) return null;
+  final hours = int.parse(match.group(1)!);
+  final minutes = int.parse(match.group(2) ?? '0');
+  if (hours > 23 || minutes > 59) return null;
+  return Duration(hours: hours, minutes: minutes);
+}
+
+String formatTimeOfDay(Duration time) {
+  String two(int n) => n.toString().padLeft(2, '0');
+  return '${two(time.inHours % 24)}:${two(time.inMinutes % 60)}';
+}
+
+class _AppTimeFieldState extends State<AppTimeField> {
+  late final TextEditingController _controller = TextEditingController(
+    text: formatTimeOfDay(widget.value),
+  );
+  late final FocusNode _focusNode = FocusNode(onKeyEvent: _onKey)
+    ..addListener(_onFocusChange);
+
+  @override
+  void didUpdateWidget(AppTimeField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.value != widget.value && !_focusNode.hasFocus) {
+      _controller.text = formatTimeOfDay(widget.value);
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    _focusNode.dispose();
+    super.dispose();
+  }
+
+  void _onFocusChange() {
+    if (_focusNode.hasFocus) {
+      _controller.selection = TextSelection(
+        baseOffset: 0,
+        extentOffset: _controller.text.length,
+      );
+    } else {
+      _commit();
+    }
+  }
+
+  void _commit() {
+    final parsed = parseTimeOfDay(_controller.text);
+    _controller.text = formatTimeOfDay(parsed ?? widget.value);
+    if (parsed != null && parsed != widget.value) widget.onChanged(parsed);
+  }
+
+  /// Steps to the next multiple of [AppTimeField.step], so 9:07 goes to
+  /// 9:15 and back to 9:00, wrapping around midnight.
+  KeyEventResult _onKey(FocusNode node, KeyEvent event) {
+    if (event is KeyUpEvent) return KeyEventResult.ignored;
+    final up = event.logicalKey == LogicalKeyboardKey.arrowUp;
+    if (!up && event.logicalKey != LogicalKeyboardKey.arrowDown) {
+      return KeyEventResult.ignored;
+    }
+    final current = parseTimeOfDay(_controller.text) ?? widget.value;
+    final step = widget.step.inMinutes;
+    final minutes = current.inMinutes;
+    final next = up
+        ? (minutes ~/ step + 1) * step
+        : ((minutes + step - 1) ~/ step - 1) * step;
+    final day = Duration.minutesPerDay;
+    final time = Duration(minutes: (next % day + day) % day);
+    _controller
+      ..text = formatTimeOfDay(time)
+      ..selection = TextSelection(baseOffset: 0, extentOffset: 5);
+    widget.onChanged(time);
+    return KeyEventResult.handled;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    final colors = tokens.colors;
+    final style = tokens.typography.body.copyWith(
+      color: colors.textPrimary,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+    final radius = BorderRadius.circular(tokens.radii.md);
+    final padding = tokens.spacing.sm;
+    final textWidth = (TextPainter(
+      text: TextSpan(text: '00:00', style: style),
+      textDirection: TextDirection.ltr,
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout()).width;
+
+    return Semantics(
+      label: widget.semanticLabel,
+      child: Opacity(
+        opacity: widget.enabled ? 1 : colors.disabledOpacity,
+        child: SizedBox(
+          // Room for the caret after the last digit.
+          width: textWidth + 2 * padding + tokens.spacing.xxs,
+          height: tokens.metrics.controlHeight,
+          child: _FieldFocusRing(
+            focusNode: _focusNode,
+            borderRadius: radius,
+            builder: (context, node) => CupertinoTextField(
+              controller: _controller,
+              focusNode: node,
+              enabled: widget.enabled,
+              maxLines: 1,
+              textAlign: TextAlign.center,
+              textAlignVertical: TextAlignVertical.center,
+              keyboardType: TextInputType.datetime,
+              autocorrect: false,
+              enableSuggestions: false,
+              onSubmitted: (_) => _commit(),
+              padding: EdgeInsets.symmetric(horizontal: padding),
+              decoration: BoxDecoration(
+                color: colors.fillField,
+                borderRadius: radius,
+              ),
+              style: style,
+              cursorColor: colors.accent.fill,
+            ),
+          ),
         ),
       ),
     );

@@ -186,6 +186,8 @@ class _TaskInspectorState extends State<TaskInspector> {
     final tomorrow = DateTime(today.year, today.month, today.day + 1);
     final nextWeek = DateTime(today.year, today.month, today.day + 7);
     void setDue(DateTime? date) => store.updateTask(task.id, dueDate: date);
+    void setTime(DayTime? time) => store.updateTask(task.id, dueTime: time);
+    final dueTime = task.dueTime;
     final subtasks = store.childrenOf(
       task.listId,
       parentId: task.id,
@@ -250,6 +252,32 @@ class _TaskInspectorState extends State<TaskInspector> {
         ),
         SizedBox(height: spacing.md),
         const AppDivider(),
+        if (due != null) ...[
+          _LabeledRow(
+            label: l10n.dueTime,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (dueTime != null) ...[
+                  AppTimeField(
+                    value: Duration(minutes: dueTime.minutes),
+                    semanticLabel: l10n.dueTime,
+                    onChanged: (time) =>
+                        setTime(DayTime.fromMinutes(time.inMinutes)),
+                  ),
+                  SizedBox(width: spacing.sm),
+                ],
+                AppSwitch(
+                  value: dueTime != null,
+                  semanticLabel: l10n.dueTime,
+                  onChanged: (on) =>
+                      setTime(on ? _suggestedTime(due, store.now()) : null),
+                ),
+              ],
+            ),
+          ),
+          const AppDivider(),
+        ],
         _LabeledRow(
           label: l10n.smartFlagged,
           child: AppSwitch(
@@ -361,6 +389,16 @@ class _TaskInspectorState extends State<TaskInspector> {
   }
 }
 
+/// The time a due date gets when its time is switched on: the next full
+/// hour on today's date, the morning on any other.
+DayTime _suggestedTime(DateTime due, DateTime now) {
+  final today =
+      due.year == now.year && due.month == now.month && due.day == now.day;
+  return today && now.hour < 23
+      ? DayTime(now.hour + 1, 0)
+      : const DayTime(9, 0);
+}
+
 class _LabeledRow extends StatelessWidget {
   const _LabeledRow({required this.label, required this.child});
 
@@ -383,7 +421,10 @@ class _LabeledRow extends StatelessWidget {
             ),
           ),
           SizedBox(width: tokens.spacing.md),
+          // Labels are single words; the controls (a time field beside a
+          // switch, a list's name) need the room.
           Flexible(
+            flex: 2,
             child: Align(
               alignment: AlignmentDirectional.centerEnd,
               child: child,

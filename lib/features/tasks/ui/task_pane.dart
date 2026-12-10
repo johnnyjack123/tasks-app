@@ -1094,6 +1094,7 @@ class _TaskListBodyState extends State<_TaskListBody>
       accent: accent,
       depth: entry.depth,
       today: _store.today,
+      now: _store.now(),
       listLabel: entry.showListLabel
           ? _store.listById(task.listId)?.name
           : null,
@@ -1122,6 +1123,7 @@ class _TaskListBodyState extends State<_TaskListBody>
       accent: accent,
       depth: entry.depth,
       today: _store.today,
+      now: _store.now(),
       listLabel: entry.showListLabel ? list?.name : null,
       listAccent: accent,
       subtaskCount: entry.showSubtaskCount ? _store.subtaskCount(task.id) : 0,

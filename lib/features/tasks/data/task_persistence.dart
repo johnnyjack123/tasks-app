@@ -567,6 +567,7 @@ TaskRecordsCompanion _taskCompanion(
   title: Value(task.title),
   notes: Value(task.notes),
   dueDate: Value(_formatDate(task.dueDate)),
+  dueTime: Value(task.dueTime?.minutes),
   priority: Value(task.priority),
   completedAt: Value(task.completedAt?.toUtc().millisecondsSinceEpoch),
   sortOrder: Value(task.sortOrder),
@@ -609,7 +610,7 @@ int _changedListFields(TaskList a, TaskList b) => SyncField.maskOf([
 int _changedTaskFields(Task a, Task b) => SyncField.maskOf([
   if (a.title != b.title) SyncField.title,
   if (a.notes != b.notes) SyncField.notes,
-  if (a.dueDate != b.dueDate) SyncField.dueDate,
+  if (a.dueDate != b.dueDate || a.dueTime != b.dueTime) SyncField.dueDate,
   if (a.priority != b.priority) SyncField.priority,
   if (a.completedAt != b.completedAt) SyncField.completed,
   if (a.parentId != b.parentId) SyncField.parent,
@@ -632,6 +633,9 @@ Task _taskFromRecord(TaskRecord row) => Task(
   title: row.title,
   notes: row.notes,
   dueDate: _parseDate(row.dueDate),
+  dueTime: row.dueDate == null || row.dueTime == null
+      ? null
+      : DayTime.fromMinutes(row.dueTime!),
   priority: row.priority,
   completedAt: row.completedAt == null
       ? null

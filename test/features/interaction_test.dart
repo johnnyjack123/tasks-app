@@ -130,8 +130,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(store.taskById('t10')!.dueDate, DateTime(2026, 12, 9));
 
+      // The flag's switch; the one above it gives the due date a time.
       await tester.tap(
-        find.descendant(of: inspector, matching: find.byType(CupertinoSwitch)),
+        find
+            .descendant(of: inspector, matching: find.byType(CupertinoSwitch))
+            .last,
       );
       await tester.pumpAndSettle();
       expect(store.taskById('t10')!.flagged, isTrue);

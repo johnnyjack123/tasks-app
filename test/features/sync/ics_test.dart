@@ -78,6 +78,8 @@ void main() {
       expect(task.title, 'Steuer, Belege; Ordner');
       expect(task.notes, 'Zeile 1\nZeile 2');
       expect(task.dueDate, DateTime(2026, 12, 15));
+      // A TZID time is read as local time; right while both are in one zone.
+      expect(task.dueTime, const DayTime(17, 0));
       expect(task.priority, 1);
       expect(task.flagged, isTrue);
       expect(task.parentId, 'p9');
@@ -136,6 +138,32 @@ void main() {
       expect(taskFromIcs(ics, listId: 'l1')!.title, 'Milch');
     });
 
+    test('a due time is written in UTC and read back in local time', () {
+      final task = Task(
+        id: 't1',
+        listId: 'l1',
+        title: 'Zahnarzt',
+        sortOrder: 0,
+        dueDate: DateTime(2026, 12, 15),
+        dueTime: const DayTime(9, 30),
+      );
+      final ics = writeTaskIcs(task, now: DateTime.utc(2026, 12, 9));
+      final due = mainTodo(IcsComponent.parse(ics))!.property('DUE')!;
+      expect(due.value, formatUtc(DateTime(2026, 12, 15, 9, 30)));
+      expect(due.param('VALUE'), isNull);
+      expect(taskFromIcs(ics, listId: 'l1'), task);
+
+      // Taking the time away writes a plain date again.
+      final dateOnly = writeTaskIcs(
+        task.copyWith(dueTime: null),
+        base: ics,
+        now: DateTime.utc(2026, 12, 10),
+      );
+      final plain = mainTodo(IcsComponent.parse(dateOnly))!.property('DUE')!;
+      expect(plain.value, '20261215');
+      expect(plain.param('VALUE'), 'DATE');
+    });
+
     test('saving keeps everything this app did not change', () {
       final before = taskFromIcs(_nextcloudTodo, listId: 'l1')!;
       final ics = writeTaskIcs(
@@ -145,7 +173,7 @@ void main() {
       );
       final todo = mainTodo(IcsComponent.parse(ics))!;
       expect(todo.property('SUMMARY')!.text, 'Steuer erledigen');
-      // The due time, which this app does not show, survives.
+      // The due time was not edited, so it keeps its zone.
       expect(todo.property('DUE')!.value, '20261215T170000');
       expect(todo.property('DUE')!.param('TZID'), 'Europe/Berlin');
       expect(todo.property('CATEGORIES')!.value, 'Büro,Finanzen');

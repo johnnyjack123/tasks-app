@@ -48,6 +48,43 @@ const int sortOrderStep = 1024;
 
 const Object _unset = Object();
 
+/// A wall-clock time of day, for due dates that have one.
+@immutable
+class DayTime implements Comparable<DayTime> {
+  const DayTime(this.hour, this.minute)
+    : assert(hour >= 0 && hour < 24),
+      assert(minute >= 0 && minute < 60);
+
+  /// [minutes] after midnight, wrapped into one day.
+  factory DayTime.fromMinutes(int minutes) {
+    final wrapped = minutes % (24 * 60);
+    return DayTime(wrapped ~/ 60, wrapped % 60);
+  }
+
+  final int hour;
+  final int minute;
+
+  int get minutes => hour * 60 + minute;
+
+  /// This time on the local calendar day of [date].
+  DateTime on(DateTime date) =>
+      DateTime(date.year, date.month, date.day, hour, minute);
+
+  @override
+  int compareTo(DayTime other) => minutes.compareTo(other.minutes);
+
+  @override
+  bool operator ==(Object other) =>
+      other is DayTime && other.hour == hour && other.minute == minute;
+
+  @override
+  int get hashCode => minutes;
+
+  @override
+  String toString() =>
+      '${hour.toString().padLeft(2, '0')}:${minute.toString().padLeft(2, '0')}';
+}
+
 /// A task list; maps to one CalDAV calendar collection.
 @immutable
 class TaskList {
@@ -104,9 +141,10 @@ class Task {
     this.parentId,
     this.notes = '',
     this.dueDate,
+    this.dueTime,
     this.priority = 0,
     this.completedAt,
-  });
+  }) : assert(dueTime == null || dueDate != null);
 
   /// Becomes the iCalendar UID, so it is generated on the client and never
   /// changes, even when the task moves to another list.
@@ -120,6 +158,16 @@ class Task {
 
   /// Local calendar date without time (`DUE;VALUE=DATE`).
   final DateTime? dueDate;
+
+  /// Time of day on [dueDate], if the task is due at a set time; then the
+  /// app reminds of it at that time.
+  final DayTime? dueTime;
+
+  /// The moment the task is due, for tasks with a [dueTime].
+  DateTime? get dueAt {
+    final date = dueDate, time = dueTime;
+    return date == null || time == null ? null : time.on(date);
+  }
 
   /// RFC 5545 PRIORITY: 0 undefined, 1 highest … 9 lowest.
   final int priority;
@@ -141,10 +189,14 @@ class Task {
     String? title,
     String? notes,
     Object? dueDate = _unset,
+    Object? dueTime = _unset,
     int? priority,
     Object? completedAt = _unset,
     int? sortOrder,
   }) {
+    final date = identical(dueDate, _unset)
+        ? this.dueDate
+        : dueDate as DateTime?;
     return Task(
       id: id,
       listId: listId ?? this.listId,
@@ -153,7 +205,13 @@ class Task {
           : parentId as String?,
       title: title ?? this.title,
       notes: notes ?? this.notes,
-      dueDate: identical(dueDate, _unset) ? this.dueDate : dueDate as DateTime?,
+      dueDate: date,
+      // A time without a date means nothing; clearing the date clears it.
+      dueTime: date == null
+          ? null
+          : identical(dueTime, _unset)
+          ? this.dueTime
+          : dueTime as DayTime?,
       priority: priority ?? this.priority,
       completedAt: identical(completedAt, _unset)
           ? this.completedAt
@@ -178,6 +236,7 @@ class Task {
       other.title == title &&
       other.notes == notes &&
       other.dueDate == dueDate &&
+      other.dueTime == dueTime &&
       other.priority == priority &&
       other.completedAt == completedAt &&
       other.sortOrder == sortOrder;
@@ -190,6 +249,7 @@ class Task {
     title,
     notes,
     dueDate,
+    dueTime,
     priority,
     completedAt,
     sortOrder,

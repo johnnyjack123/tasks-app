@@ -84,6 +84,7 @@ void main() {
       persistence.createStore().addList(name: 'Privat', color: ListColor.blue);
       await persistence.flush();
       await db.customStatement('DROP TABLE settings');
+      await db.customStatement('ALTER TABLE tasks DROP COLUMN due_time');
       await db.customStatement('PRAGMA user_version = 1');
       await db.close();
 

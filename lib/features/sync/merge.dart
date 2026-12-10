@@ -21,6 +21,7 @@ Task mergeTask({
     title: mine(SyncField.title) ? local.title : remote.title,
     notes: mine(SyncField.notes) ? local.notes : remote.notes,
     dueDate: mine(SyncField.dueDate) ? local.dueDate : remote.dueDate,
+    dueTime: mine(SyncField.dueDate) ? local.dueTime : remote.dueTime,
     priority: mine(SyncField.priority) ? local.priority : remote.priority,
     completedAt: mine(SyncField.completed)
         ? local.completedAt

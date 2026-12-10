@@ -473,4 +473,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get syncErrorServer => 'Sync failed; it will be tried again.';
+
+  @override
+  String get dueTime => 'Time';
+
+  @override
+  String dueWithTime(String day, String time) {
+    return '$day, $time';
+  }
 }

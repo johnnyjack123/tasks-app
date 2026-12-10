@@ -46,13 +46,17 @@ Task? taskFromVtodo(IcsComponent todo, {required String listId}) {
         _appleEpoch;
   }
 
+  final dueProperty = todo.property('DUE');
+  final due = _parseDateTime(dueProperty);
+  final timed = due != null && dueProperty!.value.contains('T');
   return Task(
     id: uid,
     listId: listId,
     parentId: _parentOf(todo),
     title: todo.property('SUMMARY')?.text ?? '',
     notes: todo.property('DESCRIPTION')?.text ?? '',
-    dueDate: _dateOnly(_parseDateTime(todo.property('DUE'))),
+    dueDate: _dateOnly(due),
+    dueTime: timed ? DayTime(due.hour, due.minute) : null,
     priority: (int.tryParse(todo.property('PRIORITY')?.value.trim() ?? '') ?? 0)
         .clamp(0, 9),
     completedAt: completedAt,
@@ -64,7 +68,7 @@ Task? taskFromVtodo(IcsComponent todo, {required String listId}) {
 ///
 /// With a [base], the text last agreed with the server, only the properties
 /// of fields that differ from it are rewritten: everything else stays as
-/// another app wrote it, including a due time this app does not show.
+/// another app wrote it.
 String writeTaskIcs(Task task, {String? base, required DateTime now}) {
   IcsComponent? calendar;
   if (base != null) {
@@ -103,11 +107,16 @@ String writeTaskIcs(Task task, {String? base, required DateTime now}) {
         ? todo.remove('DESCRIPTION')
         : todo.setText('DESCRIPTION', task.notes);
   }
-  if (before?.dueDate != task.dueDate) {
-    final due = task.dueDate;
-    due == null
-        ? todo.remove('DUE')
-        : todo.set('DUE', formatDate(due), params: {'VALUE': 'DATE'});
+  if (before?.dueDate != task.dueDate || before?.dueTime != task.dueTime) {
+    final date = task.dueDate, at = task.dueAt;
+    if (date == null) {
+      todo.remove('DUE');
+    } else if (at == null) {
+      todo.set('DUE', formatDate(date), params: {'VALUE': 'DATE'});
+    } else {
+      // UTC needs no VTIMEZONE, and every client converts it to its zone.
+      todo.set('DUE', formatUtc(at));
+    }
   }
   if (before?.priority != task.priority) {
     task.priority == 0

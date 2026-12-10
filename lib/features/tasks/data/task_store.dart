@@ -216,6 +216,7 @@ class TaskStore extends ChangeNotifier {
     String? title,
     String? notes,
     Object? dueDate = _keep,
+    Object? dueTime = _keep,
     bool? flagged,
   }) {
     final task = _tasks[id];
@@ -228,6 +229,7 @@ class TaskStore extends ChangeNotifier {
           : (dueDate as DateTime?) == null
           ? null
           : dateOnly(dueDate as DateTime),
+      dueTime: identical(dueTime, _keep) ? task.dueTime : dueTime as DayTime?,
     );
     if (flagged != null) updated = updated.withFlag(flagged);
     if (updated == task) return;

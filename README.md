@@ -48,7 +48,9 @@ engine DLL and data folder, so the exe alone cannot run; the setup is the one fi
 
 The APK is signed with the debug key the earlier releases were built with, so it installs over them.
 The workflow takes that key from the repository secret `ANDROID_DEBUG_KEYSTORE` (the base64 of
-`~/.android/debug.keystore`) and refuses to release without it:
+`~/.android/debug.keystore`), hands its path to Gradle in `TASKS_SIGNING_KEYSTORE` (the plugin's own
+default location differs on the runner, where it quietly made a new key), and checks the APK's
+certificate against `EXPECTED_SIGNER` before the release. Without the secret it refuses to release:
 
 ```powershell
 [Convert]::ToBase64String([IO.File]::ReadAllBytes("$HOME\.android\debug.keystore")) |

@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: 2026-12-11 · v0.6.0 ready: CI builds, phone sizes, page turns, repeating tasks_
+_Last updated: 2026-12-11 · v0.6.0 released via CI: phone sizes, page turns, repeating tasks_
 
 ## Where we are
 
@@ -18,14 +18,10 @@ subtasks, details, drag & drop, Mica/Glass and CalDAV sync it has:
 
 ## Next step
 
-1. **Release v0.6.0** once the user has set the repository secret `ANDROID_DEBUG_KEYSTORE` (README,
-   Releases; the workflow refuses to release without it, so the APK keeps installing over the old one):
-   `powershell -File tool
-elease.ps1 -NotesFile <notes>` (notes drafted in the session's
-   scratchpad `notes_060.md`). Nothing builds locally any more.
-2. **User tests** on the phone: sizes and greys, page turns, row swipes, repeating tasks, re-importing
+1. **User tests** on the phone: sizes and greys, page turns, row swipes, repeating tasks, re-importing
    the Takeout file (removes 429 missed occurrences, adds 2 running series).
-3. Fix what the user reports.
+2. Fix what the user reports. Next release: bump the version, commit, then
+   `tool\release.ps1 -NotesFile <notes>`; GitHub Actions builds and publishes.
 
 ## In flight / half-finished
 
@@ -71,9 +67,11 @@ Nothing.
 - **Builds run on GitHub, not locally** (the user's request: the machine ran out of memory). Each job
   on a runner of its own architecture (`windows-11-arm` for arm64 and for the tests, since goldens are
   made on ARM64). The tag's annotation is the release notes (`git tag --cleanup=verbatim`).
-- **The APK stays signed with the user's debug key**, now from the secret `ANDROID_DEBUG_KEYSTORE`; a CI
-  key would stop it installing over the user's app. I may not read the keystore (deny rule), so the user
-  sets the secret; a tagged release fails without it, a manual run only warns.
+- **The APK stays signed with the user's debug key** (certificate SHA-256 `553f7e5c…`), from the secret
+  `ANDROID_DEBUG_KEYSTORE`, whose path `build.gradle.kts` takes from `TASKS_SIGNING_KEYSTORE`: on the
+  runner AGP looked elsewhere for its default key and made a new one, which shipped in the first v0.6.0
+  APK (replaced by a correctly signed one within the hour). The workflow now checks the certificate.
+  I may not read the keystore (deny rule); the user set the secret.
 - **Phones get their own tokens** (`AppThemeData.isTouch`): 17 pt body in w500, 34 pt large title,
   24 px circle; dark canvas black, light sidebar `E9E9EE` with secondary/danger/accent text darkened
   (contrast test covers the phone palettes). Touch rows drop the hidden hover buttons' width.
@@ -124,6 +122,9 @@ None blocking.
   release job skipped as intended without a tag. CI run 48601409018 green.
 - The user's Takeout through the new import (probe test, deleted): 14 series, 2 running (weekly
   WE+SA, weekly TU) come in as series tasks due 2026-12-12 and 12-15; only rules and counts printed.
+- v0.6.0 released by run 48755892833 (all jobs green); its APK replaced after the signing fix, the
+  published APK checked locally with apksigner: certificate `553f7e5c…`, same as v0.5.0. Run
+  48759776378 (main) passed the new certificate check.
 - **Not verified**: anything on a real phone (sizes, page turns, swipes, repeats), a tagged release run
   (needs the secret), plus the older items: Android background run, Linux desktop, setup exe end to
   end, real Nextcloud, toast click with the app closed.

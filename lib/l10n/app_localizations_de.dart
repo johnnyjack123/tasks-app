@@ -150,6 +150,11 @@ class AppLocalizationsDe extends AppLocalizations {
   }
 
   @override
+  String taskCompleted(String title) {
+    return '„$title“ erledigt';
+  }
+
+  @override
   String get undo => 'Rückgängig';
 
   @override

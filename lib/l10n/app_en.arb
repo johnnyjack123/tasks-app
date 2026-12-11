@@ -78,6 +78,15 @@
   "newSubtaskPlaceholder": "New Subtask",
   "deleteTask": "Delete Task",
   "taskDeleted": "“{title}” deleted",
+  "taskCompleted": "“{title}” completed",
+  "@taskCompleted": {
+    "description": "Toast after ticking a task off, with an undo button.",
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
   "@taskDeleted": {
     "placeholders": {
       "title": {

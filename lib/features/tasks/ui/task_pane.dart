@@ -424,6 +424,15 @@ class _TaskListBodyState extends State<_TaskListBody>
 
     final changed = _store.setCompleted(task.id, completed);
     if (changed.isEmpty) return;
+    if (completed) {
+      final l10n = AppLocalizations.of(context);
+      AppToastHost.show(
+        context,
+        message: l10n.taskCompleted(task.title),
+        actionLabel: l10n.undo,
+        onAction: () => _store.reopenTasks(changed),
+      );
+    }
     final batch = ++_pinBatch;
     for (final id in changed) {
       // Toggling back within the linger keeps the original placement, so the

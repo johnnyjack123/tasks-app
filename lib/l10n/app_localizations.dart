@@ -332,6 +332,12 @@ abstract class AppLocalizations {
   /// **'“{title}” deleted'**
   String taskDeleted(String title);
 
+  /// Toast after ticking a task off, with an undo button.
+  ///
+  /// In en, this message translates to:
+  /// **'“{title}” completed'**
+  String taskCompleted(String title);
+
   /// No description provided for @undo.
   ///
   /// In en, this message translates to:

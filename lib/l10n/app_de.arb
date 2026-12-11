@@ -39,6 +39,7 @@
   "newSubtaskPlaceholder": "Neue Unteraufgabe",
   "deleteTask": "Aufgabe löschen",
   "taskDeleted": "„{title}“ gelöscht",
+  "taskCompleted": "„{title}“ erledigt",
   "undo": "Rückgängig",
   "moveTo": "Verschieben nach",
   "indent": "Zur Unteraufgabe machen",

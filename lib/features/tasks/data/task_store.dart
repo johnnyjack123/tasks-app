@@ -212,6 +212,16 @@ class TaskStore extends ChangeNotifier {
     return [for (final t in changed) t.id];
   }
 
+  /// Takes back a [setCompleted] that ticked tasks off: reopens exactly
+  /// the tasks it changed, [ids], so subtasks done before stay done.
+  void reopenTasks(Iterable<String> ids) {
+    _putTasks([
+      for (final id in ids)
+        if (_tasks[id] case final task? when task.isCompleted)
+          task.copyWith(completedAt: null),
+    ]);
+  }
+
   /// Ticks off the current occurrence of a repeating task, as Apple
   /// Reminders does: a completed copy with a new id keeps the occurrence
   /// in the completed tasks, and the task itself moves on to its next date.

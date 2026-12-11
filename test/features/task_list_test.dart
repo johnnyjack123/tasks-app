@@ -92,4 +92,35 @@ void main() {
     await tester.pumpAndSettle();
     expect(top(bike), lessThan(top(tax)));
   }, variant: desktop);
+
+  testWidgets('ticking a task off tells so, and undo reopens it', (
+    tester,
+  ) async {
+    final store = await pumpTestApp(tester);
+    await tapSidebar(tester, 'Privat');
+    const tax = 'Steuererklärung 2025 abschließen';
+    final task = store
+        .smartTasks(SmartList.all, includeCompleted: true)
+        .firstWhere((t) => t.title == tax);
+    final subtasks = store.childrenOf(
+      task.listId,
+      parentId: task.id,
+      includeCompleted: true,
+    );
+    // A subtask done before stays done after the undo.
+    store.setCompleted(subtasks.first.id, true);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.bySemanticsLabel('„$tax“ als erledigt markieren'));
+    await tester.pumpAndSettle();
+    expect(find.text('„$tax“ erledigt'), findsOneWidget);
+    expect(store.taskById(task.id)!.isCompleted, isTrue);
+    expect(store.taskById(subtasks.last.id)!.isCompleted, isTrue);
+
+    await tester.tap(find.text('Rückgängig'));
+    await tester.pumpAndSettle();
+    expect(store.taskById(task.id)!.isCompleted, isFalse);
+    expect(store.taskById(subtasks.last.id)!.isCompleted, isFalse);
+    expect(store.taskById(subtasks.first.id)!.isCompleted, isTrue);
+  }, variant: desktop);
 }

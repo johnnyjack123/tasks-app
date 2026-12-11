@@ -86,16 +86,6 @@ jobs:
             echo "::warning::No ANDROID_DEBUG_KEYSTORE; this APK will not install over released ones."
           fi
       - run: flutter build apk --release --target-platform android-arm64
-      - name: Check the signer
-        if: env.TASKS_SIGNING_KEYSTORE != ''
-        run: |
-          apksigner="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner"
-          signer=$("$apksigner" verify --print-certs build/app/outputs/flutter-apk/app-release.apk |
-            sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
-          if [ "$signer" != "$EXPECTED_SIGNER" ]; then
-            echo "::error::The APK's signer is $signer, not $EXPECTED_SIGNER; it would not install over earlier releases."
-            exit 1
-          fi
       - name: Pack
         run: |
           version=$(sed -n 's/^version:[[:space:]]*\([^+[:space:]]*\).*/\1/p' pubspec.yaml)
@@ -105,6 +95,20 @@ jobs:
         with:
           name: android-arm64
           path: dist/*
+      # After the upload, so a wrong APK can be looked at; the release still
+      # waits for this job.
+      - name: Check the signer
+        if: env.TASKS_SIGNING_KEYSTORE != ''
+        run: |
+          apksigner=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
+          output=$("$apksigner" verify --print-certs dist/*.apk 2>&1) || true
+          signer=$(echo "$output" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | head -1)
+          if [ "$signer" != "$EXPECTED_SIGNER" ]; then
+            echo "$output"
+            echo "::error::The APK's signer is '$signer', not $EXPECTED_SIGNER; it would not install over earlier releases."
+            exit 1
+          fi
+          echo "Signed by $signer"
 
   windows:
     strategy:

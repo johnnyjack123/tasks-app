@@ -202,33 +202,211 @@ void main() {
         String id, {
         required bool done,
         bool hidden = true,
+        String series = 'R1',
+        String start = '2026-12-01T17:00:00Z',
       }) => {
         'kind': 'tasks#task',
         'id': id,
         'title': 'Water the plants',
         'status': done ? 'completed' : 'needsAction',
         if (done) 'completed': '2026-12-01T18:00:00.000Z',
-        'task_recurrence_id': 'R1',
+        'task_recurrence_id': series,
         if (hidden) 'visibility': 'PAST_HIDDEN',
         'scheduled_time': [
-          {'current': true, 'start': '2026-12-01T17:00:00Z'},
+          {'current': true, 'start': start},
         ],
       };
 
-      List<GoogleTaskList> export(List<Map<String, Object?>> tasks) =>
-          parseTakeout(
-            jsonEncode({
-              'kind': 'tasks#taskLists',
-              'items': [
-                {
-                  'kind': 'tasks#taskList',
-                  'id': 'L1',
-                  'title': 'Meine Aufgaben',
-                  'items': tasks,
+      Map<String, Object?> series(
+        String id,
+        Map<String, Object?> interval, {
+        String first = '2026-11-04T17:00:00Z',
+        String? until,
+        bool stopped = false,
+      }) => {
+        'kind': 'tasks#recurrence',
+        'id': id,
+        'title': 'Water the plants',
+        'schedule': {
+          'first_instance_date': first,
+          'interval': {'interval_multiplier': 1, ...interval},
+          'time_zone': 'Europe/Berlin',
+          if (until != null) 'end_condition': {'date_boundary': until},
+        },
+        if (stopped) 'stopped': true,
+      };
+
+      List<GoogleTaskList> export(
+        List<Map<String, Object?>> tasks, {
+        List<Map<String, Object?>> recurrences = const [],
+      }) => parseTakeout(
+        jsonEncode({
+          'kind': 'tasks#taskLists',
+          'items': [
+            {
+              'kind': 'tasks#taskList',
+              'id': 'L1',
+              'title': 'Meine Aufgaben',
+              'items': tasks,
+              'recurrences': recurrences,
+            },
+          ],
+        }),
+      );
+
+      test('the open occurrence of a running series repeats; a stopped '
+          'series stays as it was', () {
+        final store = storeWith([mine]);
+        planGoogleImport(
+          store,
+          export(
+            [
+              occurrence(
+                'open',
+                done: false,
+                hidden: false,
+                start: '2026-12-12T17:00:00Z',
+              ),
+              occurrence('old', done: false, hidden: false, series: 'R2'),
+            ],
+            recurrences: [
+              series('R1', {
+                'weekly': {
+                  'day_of_week': ['WEDNESDAY', 'SATURDAY'],
                 },
-              ],
-            }),
-          );
+              }),
+              series('R2', {'daily': <String, Object?>{}}, stopped: true),
+            ],
+          ),
+          now: now,
+        ).apply(store, includeCompleted: true);
+
+        final tasks = store.tasksOf('mine');
+        final open = tasks.singleWhere(
+          (t) => t.dueDate == DateTime(2026, 12, 12),
+        );
+        expect(open.recurrence?.rule, 'FREQ=WEEKLY;BYDAY=WE,SA');
+        expect(open.dueTime, isNotNull);
+        expect(tasks.singleWhere((t) => t != open).recurrence, isNull);
+      });
+
+      test('a running series with only done occurrences comes in due on its '
+          'next date, at the time it had', () {
+        final store = storeWith([mine]);
+        planGoogleImport(
+          store,
+          export(
+            [
+              occurrence(
+                'done',
+                done: true,
+                hidden: false,
+                start: '2026-11-14T09:00:00Z',
+              ),
+            ],
+            recurrences: [
+              series(
+                'R1',
+                {
+                  'monthly': {
+                    'monthly_day_of_week': {
+                      'week_number': 2,
+                      'day_of_week': 'SATURDAY',
+                    },
+                  },
+                },
+                first: '2026-01-10T09:00:00Z',
+                until: '2027-06-30T00:00:00Z',
+              ),
+            ],
+          ),
+          now: now,
+        ).apply(store, includeCompleted: true);
+
+        final repeating = store
+            .tasksOf('mine')
+            .singleWhere((t) => !t.isCompleted);
+        // The second Saturday of December.
+        expect(repeating.dueDate, DateTime(2026, 12, 12));
+        expect(
+          repeating.recurrence?.rule,
+          'FREQ=MONTHLY;BYDAY=2SA;UNTIL=20270630T235959Z',
+        );
+        expect(
+          repeating.dueTime,
+          DayTime(DateTime.parse('2026-11-14T09:00:00Z').toLocal().hour, 0),
+        );
+      });
+
+      test('an ended series and unknown schedules bring no repeat', () {
+        final lists = export(
+          [occurrence('open', done: false, hidden: false)],
+          recurrences: [
+            series('R1', {
+              'daily': <String, Object?>{},
+            }, until: '2026-12-05T00:00:00Z'),
+          ],
+        );
+        expect(
+          lists.single.series.single.runsOn(DateTime(2026, 12, 10)),
+          isFalse,
+        );
+        final yearly = GoogleSeries.fromJson(
+          series('R9', {'yearly': <String, Object?>{}}),
+        )!;
+        expect(yearly.rule, isNull);
+        final everyOther = GoogleSeries.fromJson({
+          ...series('R8', {'daily': <String, Object?>{}}),
+          'schedule': {
+            'first_instance_date': '2026-11-04T17:00:00Z',
+            'interval': {
+              'interval_multiplier': 2,
+              'daily': <String, Object?>{},
+            },
+          },
+        })!;
+        expect(everyOther.rule?.rule, 'FREQ=DAILY;INTERVAL=2');
+      });
+
+      test('importing again lets an occurrence an earlier import added '
+          'repeat', () {
+        final store = storeWith([mine]);
+        final tasks = [
+          occurrence(
+            'open',
+            done: false,
+            hidden: false,
+            start: '2026-12-12T17:00:00Z',
+          ),
+        ];
+        planGoogleImport(
+          store,
+          export(tasks),
+          now: now,
+        ).apply(store, includeCompleted: true);
+        expect(store.tasksOf('mine').single.recurrence, isNull);
+
+        final plan = planGoogleImport(
+          store,
+          export(
+            tasks,
+            recurrences: [
+              series('R1', {
+                'weekly': {
+                  'day_of_week': ['SATURDAY'],
+                },
+              }),
+            ],
+          ),
+          now: now,
+        );
+        expect(plan.repeats, hasLength(1));
+        plan.apply(store, includeCompleted: true);
+        expect(
+          store.tasksOf('mine').single.recurrence?.rule,
+          'FREQ=WEEKLY;BYDAY=SA',
+        );
+      });
 
       test('missed occurrences Google hides are left out, done ones '
           'stay as history', () {

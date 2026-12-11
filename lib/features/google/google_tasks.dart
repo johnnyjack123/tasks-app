@@ -15,11 +15,133 @@ class GoogleTaskList {
     required this.id,
     required this.title,
     required this.tasks,
+    this.series = const [],
   });
 
   final String id;
   final String title;
   final List<GoogleTask> tasks;
+
+  /// Repeating tasks; only Takeout has them.
+  final List<GoogleSeries> series;
+}
+
+/// A repeating task in a Takeout export (`recurrences` of a list). Google
+/// keeps every occurrence as a task of its own, linked by
+/// [GoogleTask.seriesId]; the API shows the occurrences only.
+class GoogleSeries {
+  const GoogleSeries({
+    required this.id,
+    required this.title,
+    required this.start,
+    this.rule,
+    this.until,
+    this.stopped = false,
+  });
+
+  static GoogleSeries? fromJson(Map<String, Object?> json) {
+    final id = json['id'];
+    final schedule = json['schedule'];
+    if (id is! String || schedule is! Map<String, Object?>) return null;
+    final start = _parseInstant(schedule['first_instance_date']);
+    if (start == null) return null;
+    final end = schedule['end_condition'];
+    return GoogleSeries(
+      id: id,
+      title: (json['title'] as String? ?? '').trim(),
+      start: dateOnly(start),
+      rule: _ruleOf(schedule['interval']),
+      until: end is Map<String, Object?>
+          ? switch (_parseInstant(end['date_boundary'])) {
+              final day? => dateOnly(day),
+              null => null,
+            }
+          : null,
+      stopped: json['stopped'] == true,
+    );
+  }
+
+  final String id;
+  final String title;
+
+  /// Local date of the first occurrence.
+  final DateTime start;
+
+  /// FREQ, INTERVAL and BYDAY of the schedule; null for one the app cannot
+  /// express. The end is [until].
+  final Recurrence? rule;
+
+  /// Last day of the series, if it ends.
+  final DateTime? until;
+
+  /// Ended by hand in Google Tasks.
+  final bool stopped;
+
+  /// Whether the series still runs on [today], in a form the app can take.
+  bool runsOn(DateTime today) =>
+      !stopped && rule != null && !(until?.isBefore(today) ?? false);
+
+  /// The first date of the series on or after [today].
+  DateTime? nextOn(DateTime today) {
+    final next = rule?.firstOnOrAfter(start, today);
+    final until = this.until;
+    return next == null || until != null && next.isAfter(until) ? null : next;
+  }
+
+  /// [rule] with the end, for a task due at a time of day ([timed]) or on
+  /// a day: RFC 5545 wants UNTIL in the same form as DTSTART.
+  Recurrence? ruleFor({required bool timed}) {
+    final rule = this.rule, until = this.until;
+    if (rule == null || until == null) return rule;
+    String two(int n) => n.toString().padLeft(2, '0');
+    final day = '${until.year}${two(until.month)}${two(until.day)}';
+    return Recurrence.tryParse(
+      '${rule.rule};UNTIL=${timed ? '${day}T235959Z' : day}',
+    );
+  }
+}
+
+const _googleWeekdays = {
+  'MONDAY': 'MO',
+  'TUESDAY': 'TU',
+  'WEDNESDAY': 'WE',
+  'THURSDAY': 'TH',
+  'FRIDAY': 'FR',
+  'SATURDAY': 'SA',
+  'SUNDAY': 'SU',
+};
+
+/// Reads Takeout's `interval`, e.g. `{interval_multiplier: 2, weekly:
+/// {day_of_week: [TUESDAY, FRIDAY]}}` or `{monthly: {monthly_day_of_week:
+/// {week_number: 2, day_of_week: SATURDAY}}}`.
+Recurrence? _ruleOf(Object? interval) {
+  if (interval is! Map<String, Object?>) return null;
+  final every = switch (interval['interval_multiplier']) {
+    final int n when n > 1 => ';INTERVAL=$n',
+    _ => '',
+  };
+  String? day(Object? name) => _googleWeekdays[name];
+  final String? rule;
+  if (interval['daily'] is Map) {
+    rule = 'FREQ=DAILY';
+  } else if (interval['weekly'] case final Map<String, Object?> weekly) {
+    final days = [
+      for (final name in weekly['day_of_week'] as List<Object?>? ?? const [])
+        ?day(name),
+    ];
+    rule = days.isEmpty ? 'FREQ=WEEKLY' : 'FREQ=WEEKLY;BYDAY=${days.join(',')}';
+  } else if (interval['monthly'] case {
+    'monthly_day_of_week': {
+      'week_number': final int week,
+      'day_of_week': final name,
+    },
+  } when day(name) != null) {
+    // Google's fifth week is the last one of the month.
+    rule = 'FREQ=MONTHLY;BYDAY=${week >= 5 ? -1 : week}${day(name)}';
+  } else {
+    rule = null;
+  }
+  return rule == null ? null : Recurrence.tryParse('$rule$every');
 }
 
 /// A task in the shape of the API's `tasks#task` resource, which Takeout
@@ -37,6 +159,7 @@ class GoogleTask {
     this.position = '',
     this.links = const [],
     this.hidden = false,
+    this.seriesId,
   });
 
   /// Reads the JSON both sources use; null for entries that are not
@@ -65,6 +188,7 @@ class GoogleTask {
           : DayTime(scheduled.hour, scheduled.minute),
       parentId: json['parent'] as String?,
       position: json['position'] as String? ?? '',
+      seriesId: json['task_recurrence_id'] as String?,
       links: [
         for (final link in json['links'] as List<Object?>? ?? const [])
           if (link is Map<String, Object?> && link['link'] is String)
@@ -95,6 +219,9 @@ class GoogleTask {
   /// occurrence of a repeating task, also the ones never done, and marks
   /// those `visibility: PAST_HIDDEN`; a daily series leaves hundreds.
   final bool hidden;
+
+  /// The [GoogleSeries] this task is an occurrence of.
+  final String? seriesId;
 }
 
 /// Reads a Google Takeout export of Tasks.
@@ -119,6 +246,12 @@ List<GoogleTaskList> parseTakeout(String text) {
           tasks: [
             for (final task in item['items'] as List<Object?>? ?? const [])
               if (task is Map<String, Object?>) ?GoogleTask.fromJson(task),
+          ],
+          series: [
+            for (final series
+                in item['recurrences'] as List<Object?>? ?? const [])
+              if (series is Map<String, Object?>)
+                ?GoogleSeries.fromJson(series),
           ],
         ),
   ];
@@ -233,6 +366,7 @@ class GoogleImportPlan {
     required this.completedCount,
     this.hiddenCount = 0,
     this.staleIds = const [],
+    this.repeats = const [],
   });
 
   /// Lists that do not exist here by name and are created.
@@ -250,6 +384,10 @@ class GoogleImportPlan {
   /// [apply] deletes them.
   final List<String> staleIds;
 
+  /// Open tasks an earlier import added as plain occurrences of a series
+  /// that still runs; [apply] lets them repeat.
+  final List<Task> repeats;
+
   ({int lists, int tasks, int removed}) apply(
     TaskStore store, {
     required bool includeCompleted,
@@ -263,6 +401,9 @@ class GoogleImportPlan {
     // Lists that would stay empty are not worth creating.
     final used = {for (final task in chosen) task.listId};
     final removed = store.deleteTasks(staleIds).length;
+    for (final task in repeats) {
+      store.updateTask(task.id, recurrence: task.recurrence);
+    }
     final added = store.insertMissing(
       lists: [
         for (final list in newLists)
@@ -332,14 +473,43 @@ GoogleImportPlan planGoogleImport(
     completedCount: tasks.where((t) => t.isCompleted).length,
     hiddenCount: hiddenCount,
     staleIds: staleIds,
+    repeats: [
+      for (final task in tasks)
+        if (task.recurrence != null)
+          if (store.taskById(task.id) case final earlier?
+              when !earlier.isCompleted && earlier.recurrence == null)
+            task,
+    ],
   );
 }
 
+/// The tasks of [list]: its occurrences as Google shows them, except that
+/// the open occurrence of a series that still runs repeats, as one task
+/// does here. A running series without an open occurrence comes in as a
+/// task due on its next date.
 List<Task> _tasksOf(GoogleTaskList list, String listId, DateTime now) {
+  final today = dateOnly(now);
   final shown = [
     for (final task in list.tasks)
       if (!task.hidden) task,
   ];
+  final running = {
+    for (final series in list.series)
+      if (series.runsOn(today)) series.id: series,
+  };
+  // The earliest open occurrence carries the repeat; Google shows one.
+  final carriers = <String, GoogleTask>{};
+  for (final task in shown) {
+    final seriesId = task.seriesId;
+    if (task.completed || seriesId == null || !running.containsKey(seriesId)) {
+      continue;
+    }
+    final carrier = carriers[seriesId];
+    if (carrier == null ||
+        (task.dueDate ?? today).isBefore(carrier.dueDate ?? today)) {
+      carriers[seriesId] = task;
+    }
+  }
   final known = {for (final task in shown) task.id};
   final siblings = <String?, List<GoogleTask>>{};
   for (final task in shown) {
@@ -352,6 +522,10 @@ List<Task> _tasksOf(GoogleTaskList list, String listId, DateTime now) {
     for (final (index, google) in children.indexed) {
       final (title, notes) = _titleAndNotes(google);
       if (title.isEmpty) continue;
+      final series = carriers[google.seriesId] == google
+          ? running[google.seriesId]
+          : null;
+      final due = google.dueDate ?? series?.nextOn(today);
       result.add(
         Task(
           id: _localId('task', google.id),
@@ -359,13 +533,40 @@ List<Task> _tasksOf(GoogleTaskList list, String listId, DateTime now) {
           parentId: parent == null ? null : _localId('task', parent),
           title: title,
           notes: notes,
-          dueDate: google.dueDate,
-          dueTime: google.dueDate == null ? null : google.dueTime,
+          dueDate: due,
+          dueTime: due == null ? null : google.dueTime,
           completedAt: google.completed ? google.completedAt ?? now : null,
           sortOrder: index * sortOrderStep,
+          recurrence: due == null
+              ? null
+              : series?.ruleFor(timed: google.dueTime != null),
         ),
       );
     }
+  }
+
+  var order = siblings[null]?.length ?? 0;
+  for (final series in running.values) {
+    if (carriers.containsKey(series.id) || series.title.isEmpty) continue;
+    final due = series.nextOn(today);
+    if (due == null) continue;
+    // The time of day the latest occurrence had.
+    final occurrences = [
+      for (final task in list.tasks)
+        if (task.seriesId == series.id && task.dueDate != null) task,
+    ]..sort((a, b) => b.dueDate!.compareTo(a.dueDate!));
+    final time = occurrences.firstOrNull?.dueTime;
+    result.add(
+      Task(
+        id: _localId('series', series.id),
+        listId: listId,
+        title: series.title,
+        dueDate: due,
+        dueTime: time,
+        sortOrder: order++ * sortOrderStep,
+        recurrence: series.ruleFor(timed: time != null),
+      ),
+    );
   }
   return result;
 }

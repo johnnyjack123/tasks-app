@@ -816,6 +816,15 @@ class _TaskListBodyState extends State<_TaskListBody>
           model,
           animate: context.tokens.motion.standard > Duration.zero,
         );
+        // Only rows on screen in this frame grow in. The list builds the
+        // others as they scroll into view, from this same model; growing
+        // from no height there would shift every row below and make the
+        // list jump while scrolling.
+        if (model.fresh.isNotEmpty) {
+          WidgetsBinding.instance.addPostFrameCallback(
+            (_) => model.fresh = const {},
+          );
+        }
         final shown = model.taskIds.toSet();
         _rowKeys.removeWhere((id, _) => !shown.contains(id));
 
@@ -1447,7 +1456,7 @@ class _TaskListBodyState extends State<_TaskListBody>
       ];
       final entries = _groupByList(open, colors);
       if (results.isEmpty) entries.add(const _EmptyEntry(searching: true));
-      _addDoneSection(entries, done, flat: true);
+      _addDoneSection(entries, done);
       return _ViewModel(
         title: l10n.searchResults,
         titleColor: colors.textPrimary,
@@ -1460,12 +1469,9 @@ class _TaskListBodyState extends State<_TaskListBody>
       case ListDestination(:final listId):
         final list = _store.listById(listId);
         final entries = <_Entry>[];
+        final children = _store.childrenByParent(listId);
         List<Task> openChildren(String? parentId) => [
-          for (final t in _store.childrenOf(
-            listId,
-            parentId: parentId,
-            includeCompleted: true,
-          ))
+          for (final t in children[parentId] ?? const <Task>[])
             if (!_placedDone(t)) t,
         ];
         void addOpenTree(String? parentId, int depth) {
@@ -1492,10 +1498,11 @@ class _TaskListBodyState extends State<_TaskListBody>
         if (!hasOpen) entries.add(const _EmptyEntry(searching: false));
 
         final done = [
-          for (final t in _store.tasksOf(listId))
-            if (_placedDone(t)) t,
+          for (final group in children.values)
+            for (final t in group)
+              if (_placedDone(t)) t,
         ];
-        _addDoneSection(entries, done, flat: false);
+        _addDoneSection(entries, done, children: children);
         return _ViewModel(
           title: list?.name ?? '',
           titleColor: colors.hue(hueOf(list?.color ?? ListColor.blue)).text,
@@ -1525,7 +1532,7 @@ class _TaskListBodyState extends State<_TaskListBody>
           entries.add(_AddEntry(lists.first.id, _store.today));
         }
         if (open.isEmpty) entries.add(const _EmptyEntry(searching: false));
-        _addDoneSection(entries, done, flat: true);
+        _addDoneSection(entries, done);
         return _ViewModel(
           title: style.label,
           titleColor: colors.hue(style.hue).text,
@@ -1548,11 +1555,15 @@ class _TaskListBodyState extends State<_TaskListBody>
   ///
   /// In a list the section keeps the task tree: a completed task carries its
   /// subtasks along. Views that mix lists show every task on its own row.
+  ///
+  /// [children] is [TaskStore.childrenByParent] of the list; without it the
+  /// view mixes lists and the section is flat.
   void _addDoneSection(
     List<_Entry> entries,
     List<Task> done, {
-    required bool flat,
+    Map<String?, List<Task>>? children,
   }) {
+    final flat = children == null;
     if (done.isEmpty) return;
     final expanded = _view.completedExpanded;
     entries.add(_DoneHeaderEntry(done.length, expanded: expanded));
@@ -1572,13 +1583,7 @@ class _TaskListBodyState extends State<_TaskListBody>
     });
 
     void addTree(Task task, int depth) {
-      final subtasks = flat
-          ? const <Task>[]
-          : _store.childrenOf(
-              task.listId,
-              parentId: task.id,
-              includeCompleted: true,
-            );
+      final subtasks = children?[task.id] ?? const <Task>[];
       final open = subtasks.isEmpty ? null : !_view.isCollapsed(task.id);
       entries.add(
         _TaskEntry(

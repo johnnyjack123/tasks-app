@@ -69,6 +69,21 @@ class TaskStore extends ChangeNotifier {
       ..sort(_byOrder);
   }
 
+  /// [childrenOf] for every parent in [listId] at once (the top level under
+  /// null), completed tasks included: one pass instead of one per parent,
+  /// which a list with thousands of tasks needs to stay fast.
+  Map<String?, List<Task>> childrenByParent(String listId) {
+    final result = <String?, List<Task>>{};
+    for (final task in _tasks.values) {
+      if (task.listId != listId) continue;
+      result.putIfAbsent(_shownParentOf(task), () => []).add(task);
+    }
+    for (final children in result.values) {
+      children.sort(_byOrder);
+    }
+    return result;
+  }
+
   /// The parent [task] is shown under. Another app may delete a parent and
   /// leave its subtasks, or keep them in another list; those show at the
   /// top level instead of disappearing.

@@ -1,6 +1,8 @@
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:todo_app/features/tasks/data/task_store.dart';
+import 'package:todo_app/features/tasks/domain/models.dart';
+import 'package:todo_app/features/tasks/ui/task_row.dart';
 
 import '../helpers/test_app.dart';
 
@@ -36,5 +38,58 @@ void main() {
           .where((transition) => transition.sizeFactor.value < 1);
       expect(growing, isEmpty, reason: 'step $step');
     }
+  }, variant: desktop);
+
+  test('flagged tasks come first, per list, keeping their order', () {
+    Task task(String id, String list, {bool flagged = false}) => Task(
+      id: id,
+      listId: list,
+      title: id,
+      priority: flagged ? 1 : 0,
+      sortOrder: 0,
+    );
+    final tasks = [
+      task('a', 'one'),
+      task('b', 'one', flagged: true),
+      task('c', 'one'),
+      task('d', 'one', flagged: true),
+      task('e', 'two'),
+      task('f', 'two', flagged: true),
+    ];
+    expect(flaggedFirst(tasks.sublist(0, 4)).map((t) => t.id), [
+      'b',
+      'd',
+      'a',
+      'c',
+    ]);
+    expect(flaggedFirstPerList(tasks).map((t) => t.id), [
+      'b',
+      'd',
+      'a',
+      'c',
+      'f',
+      'e',
+    ]);
+  });
+
+  testWidgets('a flagged task rises to the top of its list', (tester) async {
+    final store = await pumpTestApp(tester);
+    await tapSidebar(tester, 'Privat');
+    double top(String title) => tester
+        .getTopLeft(
+          find.ancestor(of: find.text(title), matching: find.byType(TaskRow)),
+        )
+        .dy;
+    const bike = 'Fahrrad zur Inspektion bringen';
+    const tax = 'Steuererklärung 2025 abschließen';
+    expect(top(bike), greaterThan(top(tax)));
+
+    final id = store
+        .smartTasks(SmartList.all, includeCompleted: true)
+        .firstWhere((t) => t.title == bike)
+        .id;
+    store.updateTask(id, flagged: true);
+    await tester.pumpAndSettle();
+    expect(top(bike), lessThan(top(tax)));
   }, variant: desktop);
 }

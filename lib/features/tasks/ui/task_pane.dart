@@ -694,12 +694,26 @@ class _TaskListBodyState extends State<_TaskListBody>
     if (slot.targetId == _endSlot) {
       if (destination is ListDestination) {
         _store.moveTask(draggedId, listId: destination.listId);
+        // Flagged tasks come first, so the end of the list is among the
+        // unflagged ones, unless there are none.
+        final last = flaggedFirst([
+          for (final t in _store.childrenOf(
+            destination.listId,
+            parentId: null,
+            includeCompleted: false,
+          ))
+            if (t.id != draggedId) t,
+        ]).lastOrNull;
+        _flagLike(dragged, last);
       }
       _view.select(draggedId);
       return;
     }
     final target = _store.taskById(slot.targetId);
     if (target == null) return;
+    // Next to a task is among the flagged or the unflagged ones, which are
+    // shown apart; the dropped task joins the group the gap was in.
+    if (slot.zone != TaskDropZone.inside) _flagLike(dragged, target);
     switch (slot.zone) {
       case TaskDropZone.before:
         _store.moveTask(
@@ -735,6 +749,14 @@ class _TaskListBodyState extends State<_TaskListBody>
         _view.setCollapsed(target.id, false);
     }
     _view.select(draggedId);
+  }
+
+  /// Flags or unflags [task] to match [neighbour], if both are given.
+  void _flagLike(Task? task, Task? neighbour) {
+    if (task == null || neighbour == null) return;
+    if (task.flagged != neighbour.flagged) {
+      _store.updateTask(task.id, flagged: neighbour.flagged);
+    }
   }
 
   Rect? _rectOf(BuildContext? context) {
@@ -1470,10 +1492,10 @@ class _TaskListBodyState extends State<_TaskListBody>
         final list = _store.listById(listId);
         final entries = <_Entry>[];
         final children = _store.childrenByParent(listId);
-        List<Task> openChildren(String? parentId) => [
+        List<Task> openChildren(String? parentId) => flaggedFirst([
           for (final t in children[parentId] ?? const <Task>[])
             if (!_placedDone(t)) t,
-        ];
+        ]);
         void addOpenTree(String? parentId, int depth) {
           for (final task in openChildren(parentId)) {
             final subtasks = openChildren(task.id);
@@ -1609,7 +1631,7 @@ class _TaskListBodyState extends State<_TaskListBody>
   List<_Entry> _groupByList(List<Task> tasks, AppColors colors) {
     final entries = <_Entry>[];
     String? currentList;
-    for (final task in tasks) {
+    for (final task in flaggedFirstPerList(tasks)) {
       if (task.listId != currentList) {
         currentList = task.listId;
         final list = _store.listById(task.listId);

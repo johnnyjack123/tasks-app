@@ -13,6 +13,7 @@ import 'task_location.dart';
 export 'attachment.dart';
 export 'recurrence.dart';
 export 'task_location.dart';
+export 'task_order.dart';
 
 /// Colour of a list. Stored as a name so it survives palette changes.
 enum ListColor {

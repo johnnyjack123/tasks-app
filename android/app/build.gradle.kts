@@ -31,11 +31,27 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        // Releases are signed with the debug key the first ones were built
+        // with, so each installs over the last: Android refuses an update
+        // from another signer. CI gets that key file from a secret and names
+        // it here, since where the Android Gradle plugin looks for its default
+        // key differs between machines, and it quietly makes a new one there.
+        System.getenv("TASKS_SIGNING_KEYSTORE")?.let { path ->
+            create("shared") {
+                storeFile = file(path)
+                // The fixed, public credentials of every Android debug key.
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig =
+                signingConfigs.findByName("shared") ?: signingConfigs.getByName("debug")
         }
     }
 }

@@ -43,19 +43,17 @@ class GoogleSeries {
     final id = json['id'];
     final schedule = json['schedule'];
     if (id is! String || schedule is! Map<String, Object?>) return null;
-    final start = _parseInstant(schedule['first_instance_date']);
+    final start = _seriesDay(schedule['first_instance_date']);
     if (start == null) return null;
     final end = schedule['end_condition'];
     return GoogleSeries(
       id: id,
       title: (json['title'] as String? ?? '').trim(),
-      start: dateOnly(start),
+      start: start,
       rule: _ruleOf(schedule['interval']),
+      // A day, written as its midnight in UTC like due dates.
       until: end is Map<String, Object?>
-          ? switch (_parseInstant(end['date_boundary'])) {
-              final day? => dateOnly(day),
-              null => null,
-            }
+          ? _parseDueDate(end['date_boundary'])
           : null,
       stopped: json['stopped'] == true,
     );
@@ -607,6 +605,19 @@ DateTime? _parseDueDate(Object? value) {
     int.parse(match.group(2)!),
     int.parse(match.group(3)!),
   );
+}
+
+/// The local day a series starts. A series without a time of day starts
+/// at midnight UTC, which stands for that day as written (see
+/// [_parseDueDate]); one with a time starts on that moment's local day.
+DateTime? _seriesDay(Object? value) {
+  final instant = value is String ? DateTime.tryParse(value) : null;
+  if (instant == null) return null;
+  final utc = instant.toUtc();
+  if (utc.hour == 0 && utc.minute == 0 && utc.second == 0) {
+    return DateTime(utc.year, utc.month, utc.day);
+  }
+  return dateOnly(instant.toLocal());
 }
 
 DateTime? _parseInstant(Object? value) =>

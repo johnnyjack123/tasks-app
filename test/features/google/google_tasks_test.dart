@@ -338,6 +338,26 @@ void main() {
         );
       });
 
+      // Runners west of Greenwich would put midnight UTC on the day before.
+      test('end dates and all-day starts are the days written, in every time '
+          'zone', () {
+        final allDay = GoogleSeries.fromJson(
+          series(
+            'R1',
+            {'daily': <String, Object?>{}},
+            first: '2026-11-04T00:00:00Z',
+            until: '2027-06-30T00:00:00Z',
+          ),
+        )!;
+        expect(allDay.start, DateTime(2026, 11, 4));
+        expect(allDay.until, DateTime(2027, 6, 30));
+        final timed = GoogleSeries.fromJson(
+          series('R2', {'daily': <String, Object?>{}}),
+        )!;
+        final local = DateTime.parse('2026-11-04T17:00:00Z').toLocal();
+        expect(timed.start, DateTime(local.year, local.month, local.day));
+      });
+
       test('an ended series and unknown schedules bring no repeat', () {
         final lists = export(
           [occurrence('open', done: false, hidden: false)],

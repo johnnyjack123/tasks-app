@@ -1,4 +1,5 @@
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/material.dart' show DatePickerDialog, TimePickerDialog;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -183,19 +184,36 @@ void main() {
       return gesture;
     }
 
-    testWidgets('a long press released in place opens the context menu', (
-      tester,
-    ) async {
+    testWidgets('a long press released in place flags the task, and '
+        'unflags it again', (tester) async {
       final store = await pumpTestApp(tester);
       await tapSidebar(tester, 'Einkaufen');
-      final finger = await hold(tester, tester.getRect(row('Tomaten')).center);
+      var finger = await hold(tester, tester.getRect(row('Tomaten')).center);
       await finger.up();
       await tester.pumpAndSettle();
+      expect(store.taskById('t12')!.flagged, isTrue);
+      // No menu: the long press is for the flag.
+      expect(find.text('Aufgabe löschen'), findsNothing);
 
-      await tester.tap(find.text('Aufgabe löschen'));
+      finger = await hold(tester, tester.getRect(row('Tomaten')).center);
+      await finger.up();
       await tester.pumpAndSettle();
-      expect(store.taskById('t12'), isNull);
-      await dismissToast(tester);
+      expect(store.taskById('t12')!.flagged, isFalse);
+    }, variant: touch);
+
+    testWidgets('rows show the flag, also unset, and no details button', (
+      tester,
+    ) async {
+      await pumpTestApp(tester);
+      await tapSidebar(tester, 'Einkaufen');
+      expect(find.bySemanticsLabel('Details anzeigen'), findsNothing);
+      expect(
+        find.descendant(
+          of: row('Tomaten'),
+          matching: find.byIcon(AppIcons.flagOutline),
+        ),
+        findsOneWidget,
+      );
     }, variant: touch);
 
     testWidgets('a long press and a move drags the task, the card above the '
@@ -260,12 +278,6 @@ void main() {
       );
     }, variant: touch);
 
-    /// A button uncovered by swiping, not the same word elsewhere.
-    Finder button(String label) => find.descendant(
-      of: find.byType(AppSwipeActions),
-      matching: find.text(label),
-    );
-
     Future<void> swipe(WidgetTester tester, String title, double dx) async {
       await tester.timedDragFrom(
         tester.getRect(row(title)).center,
@@ -275,52 +287,81 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    testWidgets('swiping toward the start uncovers details, flag and '
-        'delete; delete can be undone', (tester) async {
+    testWidgets('a swipe toward the start opens the details; a short one or '
+        'one toward the end does not', (tester) async {
+      final store = await pumpTestApp(tester);
+      await tapSidebar(tester, 'Einkaufen');
+      final inspector = find.byType(TaskInspector);
+
+      await swipe(tester, 'Tomaten', 200);
+      expect(inspector, findsNothing);
+      expect(store.taskById('t12')!.isCompleted, isFalse);
+
+      await swipe(tester, 'Tomaten', -40);
+      expect(inspector, findsNothing);
+
+      await swipe(tester, 'Tomaten', -200);
+      expect(inspector, findsOneWidget);
+    }, variant: touch);
+
+    testWidgets('the details delete the task, which can be undone', (
+      tester,
+    ) async {
       final store = await pumpTestApp(tester);
       await tapSidebar(tester, 'Einkaufen');
       await swipe(tester, 'Tomaten', -200);
-      expect(button('Details'), findsOneWidget);
-      expect(button('Markieren'), findsOneWidget);
-
-      await tester.tap(button('Löschen'));
+      final delete = find.descendant(
+        of: find.byType(TaskInspector),
+        matching: find.text('Aufgabe löschen'),
+      );
+      await tester.ensureVisible(delete);
+      await tester.pumpAndSettle();
+      await tester.tap(delete);
       await tester.pumpAndSettle();
       expect(store.taskById('t12'), isNull);
+      expect(find.byType(TaskInspector), findsNothing);
+
       await tester.tap(find.text('Rückgängig'));
       await tester.pumpAndSettle();
       expect(store.taskById('t12'), isNotNull);
-      // The row comes back closed.
-      expect(button('Löschen'), findsNothing);
     }, variant: touch);
 
-    testWidgets('a long swipe toward the start deletes the task; one toward '
-        'the end leaves the row closed', (tester) async {
+    testWidgets('the + button adds a task at the top of the list, from a '
+        'sheet with Android\'s date and time pickers', (tester) async {
       final store = await pumpTestApp(tester);
       await tapSidebar(tester, 'Einkaufen');
-      final width = tester.getSize(row('Tomaten')).width;
+      // The inline row for new tasks is the desktop's way.
+      expect(find.text('Neue Aufgabe'), findsNothing);
 
-      // Rows open only toward the start: toward the end, a phone turns
-      // the page back.
-      await swipe(tester, 'Tomaten', 200);
-      expect(button('Löschen'), findsNothing);
-      expect(store.taskById('t12')!.isCompleted, isFalse);
+      await tester.tap(find.bySemanticsLabel('Neue Aufgabe'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(EditableText).last, 'Zwiebeln');
 
-      await swipe(tester, 'Tomaten', -width * 0.8);
-      expect(store.taskById('t12'), isNull);
-      expect(button('Löschen'), findsNothing);
-    }, variant: touch);
+      await tester.tap(find.bySemanticsLabel('Datum festlegen'));
+      await tester.pumpAndSettle();
+      expect(find.byType(DatePickerDialog), findsOneWidget);
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
 
-    testWidgets('only one row is open at a time', (tester) async {
-      await pumpTestApp(tester);
-      await tapSidebar(tester, 'Einkaufen');
-      await swipe(tester, 'Tomaten', -200);
-      await swipe(tester, 'Basilikum', -200);
-      expect(button('Löschen'), findsOneWidget);
-      final basilikum = tester.getRect(row('Basilikum'));
-      expect(
-        tester.getCenter(button('Löschen')).dy,
-        moreOrLessEquals(basilikum.center.dy, epsilon: basilikum.height / 2),
-      );
+      await tester.tap(find.text('Uhrzeit'));
+      await tester.pumpAndSettle();
+      expect(find.byType(TimePickerDialog), findsOneWidget);
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+      expect(find.text('09:00'), findsOneWidget);
+
+      await tester.tap(find.bySemanticsLabel('Markieren').last);
+      await tester.tap(find.text('Speichern'));
+      await tester.pumpAndSettle();
+
+      final added = store
+          .childrenOf('list-einkauf', includeCompleted: false)
+          .first;
+      expect(added.title, 'Zwiebeln');
+      expect(added.dueDate, store.today);
+      expect(added.dueTime, const DayTime(9, 0));
+      expect(added.flagged, isTrue);
+      expect(find.text('Speichern'), findsNothing);
     }, variant: touch);
 
     group('on a phone', () {
@@ -350,7 +391,6 @@ void main() {
         await fling(tester, tester.getCenter(find.text('Tomaten')), 250);
         expect(find.text('Tomaten'), findsNothing);
         expect(sidebarText('Arbeit'), findsOneWidget);
-        expect(button('Löschen'), findsNothing);
 
         await fling(tester, tester.getCenter(sidebarText('Arbeit')), -250);
         expect(find.text('Tomaten'), findsOneWidget);
@@ -383,35 +423,54 @@ void main() {
         expect(sidebarText('Arbeit'), findsNothing);
       }, variant: touch);
 
-      testWidgets('rows still open toward the start', (tester) async {
+      testWidgets('a row swiped toward the start brings its details page '
+          'in with the finger, and it springs back when let go early', (
+        tester,
+      ) async {
         await pumpTestApp(tester, size: phone);
         await tapSidebar(tester, 'Einkaufen');
-        await swipe(tester, 'Tomaten', -200);
-        expect(button('Löschen'), findsOneWidget);
+        final inspector = find.byType(TaskInspector);
+
+        final gesture = await tester.startGesture(
+          tester.getCenter(find.text('Tomaten')),
+        );
+        for (var i = 0; i < 10; i++) {
+          await gesture.moveBy(const Offset(-10, 0));
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        // Part of the way in, under the finger.
+        final left = tester.getTopLeft(inspector).dx;
+        expect(left, greaterThan(phone.width / 2));
+        expect(left, lessThan(phone.width - 50));
+
+        await gesture.up();
+        await tester.pumpAndSettle();
+        expect(inspector, findsNothing);
         expect(find.text('Tomaten'), findsOneWidget);
+
+        await fling(tester, tester.getCenter(find.text('Tomaten')), -250);
+        expect(tester.getTopLeft(inspector).dx, 0);
+        expect(find.bySemanticsLabel('Zurück, Einkaufen'), findsOneWidget);
       }, variant: touch);
 
       testWidgets('the details go with a swipe toward the end, and the list '
           'stays', (tester) async {
         await pumpTestApp(tester, size: phone);
         await tapSidebar(tester, 'Einkaufen');
-        await swipe(tester, 'Tomaten', -200);
-        await tester.tap(button('Details'));
-        await tester.pumpAndSettle();
+        await fling(tester, tester.getCenter(find.text('Tomaten')), -250);
         final inspector = find.byType(TaskInspector);
         expect(inspector, findsOneWidget);
 
-        final panel = tester.getRect(inspector);
-        await fling(tester, panel.bottomCenter - const Offset(0, 40), 250);
+        await fling(tester, const Offset(100, 600), 250);
         expect(inspector, findsNothing);
         expect(find.text('Tomaten'), findsOneWidget);
         expect(sidebarText('Arbeit'), findsNothing);
 
-        // Opened again, the panel is back in place.
-        await swipe(tester, 'Tomaten', -200);
-        await tester.tap(button('Details'));
+        // The back button closes them too.
+        await fling(tester, tester.getCenter(find.text('Tomaten')), -250);
+        await tester.tap(find.bySemanticsLabel('Zurück, Einkaufen'));
         await tester.pumpAndSettle();
-        expect(tester.getRect(inspector), panel);
+        expect(inspector, findsNothing);
       }, variant: touch);
     });
 

@@ -54,6 +54,11 @@ void main() {
       matching: find.bySemanticsLabel('Uhrzeit'),
     );
     expect(find.byType(AppTimeField), findsNothing);
+    // Below the calendar; scrolled into view, it is in the semantics tree.
+    await tester.ensureVisible(
+      find.descendant(of: inspector, matching: find.text('Uhrzeit')),
+    );
+    await tester.pumpAndSettle();
     await tester.tap(timeSwitch.last);
     await tester.pumpAndSettle();
     // Due today at 10:00 test time: the next full hour.

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart' show kMinFlingVelocity;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -11,6 +12,7 @@ import '../../attachments/file_drop.dart';
 import '../../shell/destination.dart';
 import '../data/task_store.dart';
 import '../domain/models.dart';
+import 'quick_add_sheet.dart';
 import 'task_actions.dart';
 import 'task_drag.dart';
 import 'task_presentation.dart';
@@ -48,6 +50,14 @@ class TaskPane extends StatelessWidget {
     final onBack = this.onBack;
     final searching = searchQuery.trim().isNotEmpty;
     final destination = this.destination;
+    final quickAdd = _quickAddTarget(tokens, searching);
+    final quickAddList = quickAdd == null
+        ? null
+        : store.listById(quickAdd.listId);
+    final quickAddAccent =
+        destination is ListDestination && quickAddList != null
+        ? tokens.colors.hue(hueOf(quickAddList.color))
+        : null;
 
     final toolbarRow = Row(
       children: [
@@ -100,31 +110,76 @@ class TaskPane extends StatelessWidget {
               padding: EdgeInsets.only(
                 bottom: math.max(media.viewInsets.bottom, media.padding.bottom),
               ),
-              child: AnimatedSwitcher(
-                duration: motion.standard,
-                reverseDuration: motion.exit,
-                switchInCurve: motion.enterCurve,
-                switchOutCurve: motion.exitCurve,
-                layoutBuilder: (current, previous) => Stack(
-                  fit: StackFit.expand,
-                  children: [...previous, ?current],
-                ),
-                child: _TaskListBody(
-                  // Typing in the search field must not restart the transition
-                  // on every keystroke, so all queries share one key.
-                  key: ValueKey(searching ? 'search' : destination),
-                  store: store,
-                  view: view,
-                  destination: destination,
-                  searchQuery: searchQuery.trim(),
-                  newTaskFocusNode: newTaskFocusNode,
-                ),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  AnimatedSwitcher(
+                    duration: motion.standard,
+                    reverseDuration: motion.exit,
+                    switchInCurve: motion.enterCurve,
+                    switchOutCurve: motion.exitCurve,
+                    layoutBuilder: (current, previous) => Stack(
+                      fit: StackFit.expand,
+                      children: [...previous, ?current],
+                    ),
+                    child: _TaskListBody(
+                      // Typing in the search field must not restart the transition
+                      // on every keystroke, so all queries share one key.
+                      key: ValueKey(searching ? 'search' : destination),
+                      store: store,
+                      view: view,
+                      destination: destination,
+                      searchQuery: searchQuery.trim(),
+                      newTaskFocusNode: newTaskFocusNode,
+                    ),
+                  ),
+                  // Phones add tasks with a big button in thumb reach, out of
+                  // the way while the keyboard is up.
+                  if (quickAdd != null && media.viewInsets.bottom == 0)
+                    PositionedDirectional(
+                      end: tokens.spacing.lg,
+                      bottom: tokens.spacing.lg,
+                      child: AppFloatingButton(
+                        icon: AppIcons.addPlain,
+                        semanticLabel: l10n.newTask,
+                        accent: quickAddAccent,
+                        onPressed: () => showQuickAdd(
+                          context,
+                          store: store,
+                          target: quickAdd,
+                        ),
+                      ),
+                    ),
+                ],
               ),
             ),
           ),
         ],
       ),
     );
+  }
+
+  /// Where the "+" button adds a task in this view, or null where it has
+  /// no place: without touch, in search results, or without lists.
+  QuickAddTarget? _quickAddTarget(AppThemeData tokens, bool searching) {
+    if (!tokens.isTouchPlatform || searching) return null;
+    final lists = store.lists;
+    return switch (destination) {
+      ListDestination(:final listId) when store.listById(listId) != null => (
+        listId: listId,
+        dueDate: null,
+        flagged: false,
+      ),
+      SmartDestination(:final kind) when lists.isNotEmpty => (
+        listId: lists.first.id,
+        // Due today in the views that only show tasks with a date.
+        dueDate: kind == SmartList.today || kind == SmartList.scheduled
+            ? store.today
+            : null,
+        flagged: kind == SmartList.flagged,
+      ),
+      _ => null,
+    };
   }
 }
 
@@ -318,10 +373,6 @@ class _TaskListBodyState extends State<_TaskListBody>
   /// entry they were below (null at the top). Moved rows shrink away at their
   /// old place although they are still shown, at the new one.
   final Map<Key, ({_TaskEntry entry, Key? anchor, bool moved})> _departing = {};
-
-  /// Tasks deleted by a swipe, with the colour of the button that did it,
-  /// until their rows have shrunk away.
-  final Map<String, Color> _swipedAway = {};
 
   /// The drag feedback's card, to find where it was let go.
   final GlobalKey _feedbackKey = GlobalKey(debugLabel: 'drag feedback');
@@ -1070,18 +1121,9 @@ class _TaskListBodyState extends State<_TaskListBody>
         if (dimmed) {
           ghost = Opacity(opacity: colors.dragSourceOpacity, child: ghost);
         }
-        // A row swiped away has already slid aside; what closes the gap is
-        // the button it uncovered, not the row coming back.
-        if (_swipedAway[departed.task.id] case final color?) {
-          ghost = ColoredBox(
-            color: color,
-            child: Opacity(opacity: 0, child: ghost),
-          );
-        }
         return _DepartTransition(
           onDone: () => setState(() {
             _departing.remove(departed.key);
-            _swipedAway.remove(departed.task.id);
           }),
           child: ExcludeSemantics(child: IgnorePointer(child: ghost)),
         );
@@ -1254,7 +1296,17 @@ class _TaskListBodyState extends State<_TaskListBody>
       row = FadeTransition(opacity: _reveal, child: row);
     }
     row = FileDropTarget(taskId: task.id, child: row);
-    row = _swipeActions(task, row);
+    row = _detailsSwipe(task, row);
+    final touch = tokens.isTouchPlatform;
+    // With touch a long press flags the task (and a long press that moves
+    // drags it); the menu is for a right click.
+    if (touch && entry.done) {
+      row = GestureDetector(
+        behavior: HitTestBehavior.translucent,
+        onLongPress: () => _store.toggleFlag(task.id),
+        child: row,
+      );
+    }
 
     final menu = AppContextMenuRegion(
       onOpen: () => _select(task.id),
@@ -1264,8 +1316,9 @@ class _TaskListBodyState extends State<_TaskListBody>
         onCompletedChanged: (value) => _setCompleted(task, value),
         onEditTitle: () => _rowKeys[task.id]?.currentState?.startEditing(),
       ),
-      // Completed rows cannot be dragged, so the menu takes the long press.
-      longPress: entry.done,
+      // Completed desktop rows cannot be dragged, so the menu takes the long
+      // press of a touchscreen laptop.
+      longPress: entry.done && !touch,
       child: row,
     );
     row = menu;
@@ -1281,7 +1334,9 @@ class _TaskListBodyState extends State<_TaskListBody>
       accent,
       entry.depth,
       row,
-      onHeld: (position) => menu.open(context, position),
+      onHeld: touch
+          ? (_) => _store.toggleFlag(task.id)
+          : (position) => menu.open(context, position),
     );
     if (!_structureEditable) return row;
 
@@ -1333,44 +1388,44 @@ class _TaskListBodyState extends State<_TaskListBody>
     );
   }
 
-  /// With touch: swipe toward the end to tick a task off, toward the start
-  /// for details, flag and delete, as in iOS lists.
-  Widget _swipeActions(Task task, Widget row) {
-    final l10n = AppLocalizations.of(context);
-    final colors = context.tokens.colors;
-    final danger = colors.hue(AppHue.red);
-    // The row is back, so a ghost left from swiping it away earlier is gone.
-    _swipedAway.remove(task.id);
-    return AppSwipeActions(
+  /// With touch, a row swiped toward the start brings in its details: on a
+  /// phone as a page that follows the finger, elsewhere once let go far or
+  /// fast enough. Toward the end the swipe is left to the page behind.
+  Widget _detailsSwipe(Task task, Widget row) {
+    final tokens = context.tokens;
+    if (!tokens.isTouchPlatform) return row;
+    final turn = AppPageTurn.maybeOf(context);
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    double toStart(double delta) => rtl ? delta : -delta;
+    var travelled = 0.0;
+    return AppDirectionalDrag(
       enabled: _editingTaskId != task.id,
-      // Nothing toward the end: on a phone that swipe turns the page back,
-      // and the circle is right there to tick a task off.
-      trailing: [
-        AppSwipeAction(
-          label: l10n.swipeDetails,
-          semanticLabel: l10n.openDetails,
-          icon: AppIcons.info,
-          accent: colors.hue(AppHue.graphite),
-          onPressed: () => _view.openDetails(task.id),
-        ),
-        AppSwipeAction(
-          label: task.flagged ? l10n.swipeUnflag : l10n.flagTask,
-          semanticLabel: task.flagged ? l10n.unflagTask : l10n.flagTask,
-          icon: task.flagged ? AppIcons.flagOutline : AppIcons.flagFilled,
-          accent: colors.hue(AppHue.orange),
-          onPressed: () => _store.toggleFlag(task.id),
-        ),
-        AppSwipeAction(
-          label: l10n.swipeDelete,
-          semanticLabel: l10n.deleteTask,
-          icon: AppIcons.delete,
-          accent: danger,
-          onPressed: () {
-            _swipedAway[task.id] = danger.fill;
-            _actions.delete(task.id);
-          },
-        ),
-      ],
+      accepts: (toEnd) => toEnd < 0,
+      onStart: (_) {
+        travelled = 0;
+        if (turn == null) return;
+        // Before the details open, so the page follows the finger instead
+        // of turning in by itself.
+        turn.startForward();
+        _view.openDetails(task.id);
+      },
+      onUpdate: (details) {
+        if (turn != null) {
+          turn.update(details);
+        } else {
+          travelled += toStart(details.primaryDelta ?? 0);
+        }
+      },
+      onEnd: (details) {
+        if (turn != null) {
+          turn.end(details);
+          return;
+        }
+        final fling = toStart(details.primaryVelocity ?? 0) > kMinFlingVelocity;
+        if (fling || travelled > tokens.metrics.swipeActionWidth) {
+          _view.openDetails(task.id);
+        }
+      },
       child: row,
     );
   }
@@ -1474,6 +1529,7 @@ class _TaskListBodyState extends State<_TaskListBody>
   _ViewModel _buildModel(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final colors = context.tokens.colors;
+    final touch = context.tokens.isTouchPlatform;
 
     if (widget.searchQuery.isNotEmpty) {
       final results = _store.search(widget.searchQuery);
@@ -1525,7 +1581,8 @@ class _TaskListBodyState extends State<_TaskListBody>
 
         addOpenTree(null, 0);
         final hasOpen = entries.isNotEmpty;
-        entries.add(_AddEntry(listId, null));
+        // Touch adds with the floating "+" button instead.
+        if (!touch) entries.add(_AddEntry(listId, null));
         if (!hasOpen) entries.add(const _EmptyEntry(searching: false));
 
         final done = [
@@ -1559,7 +1616,7 @@ class _TaskListBodyState extends State<_TaskListBody>
             ? _groupByDay(context, open, colors)
             : _groupByList(open, colors);
         final lists = _store.lists;
-        if (kind == SmartList.today && lists.isNotEmpty) {
+        if (kind == SmartList.today && lists.isNotEmpty && !touch) {
           entries.add(_AddEntry(lists.first.id, _store.today));
         }
         if (open.isEmpty) entries.add(const _EmptyEntry(searching: false));

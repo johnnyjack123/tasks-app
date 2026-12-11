@@ -127,11 +127,14 @@ void main() {
       'only then leaves the app', (tester) async {
     await pumpTestApp(tester, size: const Size(390, 800));
     await tapSidebar(tester, 'Privat');
-    await tester.tap(find.text('Fahrrad zur Inspektion bringen'));
+    // A swipe toward the start opens a phone's details page.
+    await tester.timedDrag(
+      find.text('Fahrrad zur Inspektion bringen'),
+      const Offset(-250, 0),
+      const Duration(milliseconds: 300),
+    );
     await tester.pumpAndSettle();
-    await tester.tap(find.bySemanticsLabel('Details anzeigen'));
-    await tester.pumpAndSettle();
-    final inspector = find.bySemanticsLabel('Details schließen');
+    final inspector = find.bySemanticsLabel('Zurück, Privat');
     expect(inspector, findsOneWidget);
 
     Future<bool> back() async {

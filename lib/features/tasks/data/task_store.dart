@@ -278,7 +278,10 @@ class TaskStore extends ChangeNotifier {
     required String title,
     String? parentId,
     DateTime? dueDate,
+    DayTime? dueTime,
+    String notes = '',
     bool flagged = false,
+    bool atTop = false,
   }) {
     final siblings = childrenOf(
       listId,
@@ -290,9 +293,16 @@ class TaskStore extends ChangeNotifier {
       listId: listId,
       parentId: parentId,
       title: title.trim(),
+      notes: notes.trim(),
       dueDate: dueDate == null ? null : dateOnly(dueDate),
+      // A time of day needs a day to fall on.
+      dueTime: dueDate == null ? null : dueTime,
       priority: flagged ? 1 : 0,
-      sortOrder: siblings.isEmpty ? 0 : siblings.last.sortOrder + sortOrderStep,
+      sortOrder: siblings.isEmpty
+          ? 0
+          : atTop
+          ? siblings.first.sortOrder - sortOrderStep
+          : siblings.last.sortOrder + sortOrderStep,
     );
     _putTasks([task]);
     return task;

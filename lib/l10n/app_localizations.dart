@@ -482,6 +482,36 @@ abstract class AppLocalizations {
   /// **'New Task'**
   String get newTask;
 
+  /// No description provided for @quickAddSave.
+  ///
+  /// In en, this message translates to:
+  /// **'Save'**
+  String get quickAddSave;
+
+  /// No description provided for @quickAddNotes.
+  ///
+  /// In en, this message translates to:
+  /// **'Add notes'**
+  String get quickAddNotes;
+
+  /// No description provided for @quickAddDate.
+  ///
+  /// In en, this message translates to:
+  /// **'Set date'**
+  String get quickAddDate;
+
+  /// No description provided for @quickAddTime.
+  ///
+  /// In en, this message translates to:
+  /// **'Time'**
+  String get quickAddTime;
+
+  /// No description provided for @removeTime.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove time'**
+  String get removeTime;
+
   /// No description provided for @colorName.
   ///
   /// In en, this message translates to:

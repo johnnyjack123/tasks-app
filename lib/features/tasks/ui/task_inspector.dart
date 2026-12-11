@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/widgets.dart';
 
 import '../../../design/design.dart';
@@ -13,7 +15,8 @@ import 'task_actions.dart';
 import 'task_presentation.dart';
 import 'task_view_controller.dart';
 
-/// Details of one task: title, notes, date, flag, list and subtasks.
+/// Details of one task: title, notes, date, flag, list and subtasks, on
+/// grouped cards as in the settings.
 ///
 /// Edits apply immediately; there is no save button, as in Apple Reminders.
 class TaskInspector extends StatefulWidget {
@@ -22,11 +25,16 @@ class TaskInspector extends StatefulWidget {
     required this.store,
     required this.view,
     required this.taskId,
+    this.asPage = false,
   });
 
   final TaskStore store;
   final TaskViewController view;
   final String taskId;
+
+  /// Shown as a phone's page of its own instead of a panel: a way back to
+  /// the list instead of a close button, clear of the system bars.
+  final bool asPage;
 
   @override
   State<TaskInspector> createState() => _TaskInspectorState();
@@ -112,59 +120,41 @@ class _TaskInspectorState extends State<TaskInspector> {
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
+    final colors = tokens.colors;
     final spacing = tokens.spacing;
     final l10n = AppLocalizations.of(context);
+    final media = MediaQuery.of(context);
+    final asPage = widget.asPage;
 
     return ListenableBuilder(
       listenable: widget.store,
       builder: (context, _) {
         final task = _task;
         if (task == null) return const SizedBox.shrink();
+        final list = widget.store.listById(task.listId);
+        final header = asPage
+            ? _PageHeader(
+                label: list?.name ?? l10n.back,
+                onBack: widget.view.closeDetails,
+              )
+            : _PanelHeader(onClose: widget.view.closeDetails);
         final inspector = Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // The caption buttons may sit above this corner; the header moves
-            // below them, and the strip they leave grabs the window.
-            Stack(
-              children: [
-                const Positioned.fill(child: WindowDragArea()),
-                Padding(
-                  padding: EdgeInsetsDirectional.fromSTEB(
-                    spacing.lg,
-                    spacing.sm + captionInset(context).height,
-                    spacing.sm,
-                    0,
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Semantics(
-                          header: true,
-                          child: Text(
-                            l10n.taskDetails,
-                            style: tokens.typography.headline.copyWith(
-                              color: tokens.colors.textSecondary,
-                            ),
-                          ),
-                        ),
-                      ),
-                      AppIconButton(
-                        icon: AppIcons.close,
-                        semanticLabel: l10n.closeDetails,
-                        onPressed: widget.view.closeDetails,
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
+            header,
             Expanded(
               child: SingleChildScrollView(
                 padding: EdgeInsets.fromLTRB(
-                  spacing.lg,
+                  spacing.md,
                   spacing.xs,
-                  spacing.lg,
-                  spacing.lg,
+                  spacing.md,
+                  spacing.xl +
+                      (asPage
+                          ? math.max(
+                              media.viewInsets.bottom,
+                              media.padding.bottom,
+                            )
+                          : 0),
                 ),
                 child: _content(context, task),
               ),
@@ -172,11 +162,14 @@ class _TaskInspectorState extends State<TaskInspector> {
           ],
         );
         // Files dropped anywhere on the details attach to its task.
-        return FileDropTarget(
+        final content = FileDropTarget(
           taskId: task.id,
           borderRadius: BorderRadius.zero,
           child: inspector,
         );
+        return asPage
+            ? ColoredBox(color: colors.groupedBackground, child: content)
+            : content;
       },
     );
   }
@@ -186,11 +179,13 @@ class _TaskInspectorState extends State<TaskInspector> {
     final colors = tokens.colors;
     final spacing = tokens.spacing;
     final typography = tokens.typography;
+    final metrics = tokens.metrics;
     final l10n = AppLocalizations.of(context);
     final store = widget.store;
     final actions = TaskActions(context, store, widget.view);
     final list = store.listById(task.listId);
     final accent = colors.hue(hueOf(list?.color ?? ListColor.blue));
+    final touch = tokens.isTouchPlatform;
     final today = store.today;
     final due = task.dueDate;
     final tomorrow = DateTime(today.year, today.month, today.day + 1);
@@ -206,252 +201,475 @@ class _TaskInspectorState extends State<TaskInspector> {
     final services = TaskServices.maybeOf(context);
     final attachments = services?.attachments;
     final places = services?.places;
+    final repeat = task.recurrence;
+    final preset = repeat?.presetFor(due ?? today);
+
+    Widget badge(IconData icon, AppHue hue) =>
+        AppIconBadge(icon: icon, accent: colors.hue(hue), square: true);
+    final chooser = Icon(
+      AppIcons.choose,
+      size: metrics.disclosureSize,
+      color: colors.textPlaceholder,
+    );
+
+    Future<void> pickDate() async {
+      final picked = await showAppDatePicker(
+        context,
+        initial: due ?? today,
+        first: DateTime(today.year - 5),
+      today: today,
+        last: DateTime(today.year + 10, 12, 31),
+        accent: accent,
+      );
+      if (picked != null) setDue(picked);
+    }
+
+    Future<void> pickTime(DateTime due) async {
+      final picked = await showAppTimePicker(
+        context,
+        initial: Duration(
+          minutes: (dueTime ?? _suggestedTime(due, store.now())).minutes,
+        ),
+        accent: accent,
+      );
+      if (picked != null) setTime(DayTime.fromMinutes(picked.inMinutes));
+    }
+
+    void pickRepeat(BuildContext rowContext) {
+      void pick(Recurrence? rule) =>
+          store.updateTask(task.id, recurrence: rule);
+      showAppMenuBelow(rowContext, [
+        AppMenuItem(
+          label: l10n.repeatNever,
+          checked: repeat == null,
+          onSelected: () => pick(null),
+        ),
+        const AppMenuSeparator(),
+        for (final option in RepeatPreset.values)
+          AppMenuItem(
+            label: presetLabel(l10n, option),
+            checked: preset == option,
+            onSelected: () => pick(Recurrence.preset(option)),
+          ),
+        // A rule from another app stays until another is picked.
+        if (repeat != null && preset == null) ...[
+          const AppMenuSeparator(),
+          AppMenuItem(
+            label: repeatLabel(l10n, repeat, due ?? today),
+            checked: true,
+            enabled: false,
+            onSelected: () {},
+          ),
+        ],
+      ], alignEnd: true);
+    }
+
+    final quickDates = Wrap(
+      spacing: spacing.xs,
+      runSpacing: spacing.xs,
+      children: [
+        AppChip(
+          label: l10n.today,
+          selected: due == today,
+          onPressed: () => setDue(today),
+        ),
+        AppChip(
+          label: l10n.tomorrow,
+          selected: due == tomorrow,
+          onPressed: () => setDue(tomorrow),
+        ),
+        AppChip(
+          label: l10n.nextWeek,
+          selected: due == nextWeek,
+          onPressed: () => setDue(nextWeek),
+        ),
+        AppChip(
+          label: l10n.noDate,
+          selected: due == null,
+          onPressed: () => setDue(null),
+        ),
+      ],
+    );
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        AppInlineTextField(
-          controller: _title,
-          focusNode: _titleFocus,
-          placeholder: l10n.titlePlaceholder,
-          variant: AppInlineTextVariant.title,
-          wrap: true,
-          links: true,
-          onChanged: (text) {
-            if (text.trim().isNotEmpty) store.updateTask(task.id, title: text);
-          },
-          onSubmitted: (_) => _notesFocus.requestFocus(),
-        ),
-        SizedBox(height: spacing.md),
-        AppTextArea(
-          controller: _notes,
-          focusNode: _notesFocus,
-          placeholder: l10n.notesPlaceholder,
-          links: true,
-          onChanged: (text) => store.updateTask(task.id, notes: text),
-        ),
-        AppSectionHeader(label: l10n.dueDate),
-        Wrap(
-          spacing: spacing.xs,
-          runSpacing: spacing.xs,
+        AppFormSection(
           children: [
-            AppChip(
-              label: l10n.today,
-              selected: due == today,
-              onPressed: () => setDue(today),
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                spacing.md,
+                spacing.sm,
+                spacing.md,
+                spacing.xs,
+              ),
+              child: AppInlineTextField(
+                controller: _title,
+                focusNode: _titleFocus,
+                placeholder: l10n.titlePlaceholder,
+                variant: AppInlineTextVariant.title,
+                wrap: true,
+                links: true,
+                onChanged: (text) {
+                  if (text.trim().isNotEmpty) {
+                    store.updateTask(task.id, title: text);
+                  }
+                },
+                onSubmitted: (_) => _notesFocus.requestFocus(),
+              ),
             ),
-            AppChip(
-              label: l10n.tomorrow,
-              selected: due == tomorrow,
-              onPressed: () => setDue(tomorrow),
-            ),
-            AppChip(
-              label: l10n.nextWeek,
-              selected: due == nextWeek,
-              onPressed: () => setDue(nextWeek),
-            ),
-            AppChip(
-              label: l10n.noDate,
-              selected: due == null,
-              onPressed: () => setDue(null),
+            Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: spacing.md,
+                vertical: spacing.xs,
+              ),
+              child: AppTextArea(
+                controller: _notes,
+                focusNode: _notesFocus,
+                placeholder: l10n.notesPlaceholder,
+                links: true,
+                onChanged: (text) => store.updateTask(task.id, notes: text),
+              ),
             ),
           ],
         ),
-        SizedBox(height: spacing.sm),
-        AppCalendar(
-          selected: due,
-          today: today,
-          onSelected: setDue,
-          previousMonthLabel: l10n.previousMonth,
-          nextMonthLabel: l10n.nextMonth,
-        ),
-        SizedBox(height: spacing.md),
-        const AppDivider(),
-        if (due != null) ...[
-          _LabeledRow(
-            label: l10n.dueTime,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (dueTime != null) ...[
-                  AppTimeField(
-                    value: Duration(minutes: dueTime.minutes),
-                    semanticLabel: l10n.dueTime,
-                    onChanged: (time) =>
-                        setTime(DayTime.fromMinutes(time.inMinutes)),
-                  ),
-                  SizedBox(width: spacing.sm),
-                ],
-                AppSwitch(
-                  value: dueTime != null,
-                  semanticLabel: l10n.dueTime,
-                  onChanged: (on) =>
-                      setTime(on ? _suggestedTime(due, store.now()) : null),
+        SizedBox(height: spacing.lg),
+        AppFormSection(
+          children: [
+            AppFormRow(
+              leading: badge(AppIcons.calendarFill, AppHue.red),
+              title: l10n.dueDate,
+              value: due == null
+                  ? l10n.noDate
+                  : longDayLabel(context, due, today),
+              chevron: touch,
+              // Phones pick the day in Android's calendar dialog; the
+              // desktop has the month right here.
+              onPressed: touch ? pickDate : null,
+              below: Padding(
+                padding: EdgeInsets.only(top: spacing.xxs),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    quickDates,
+                    if (!touch) ...[
+                      SizedBox(height: spacing.sm),
+                      AppCalendar(
+                        selected: due,
+                        today: today,
+                        onSelected: setDue,
+                        previousMonthLabel: l10n.previousMonth,
+                        nextMonthLabel: l10n.nextMonth,
+                      ),
+                    ],
+                  ],
                 ),
-              ],
+              ),
             ),
-          ),
-          const AppDivider(),
-        ],
-        _LabeledRow(
-          label: l10n.repeat,
-          child: Builder(
-            builder: (buttonContext) {
-              final repeat = task.recurrence;
-              final anchor = due ?? today;
-              final preset = repeat?.presetFor(anchor);
-              void pick(Recurrence? rule) =>
-                  store.updateTask(task.id, recurrence: rule);
-              return AppButton(
-                label: repeat == null || due == null
-                    ? l10n.repeatNever
-                    : repeatLabel(l10n, repeat, due),
-                icon: AppIcons.repeat,
-                onPressed: () => showAppMenuBelow(buttonContext, [
-                  AppMenuItem(
-                    label: l10n.repeatNever,
-                    icon: repeat == null ? AppIcons.check : null,
-                    onSelected: () => pick(null),
-                  ),
-                  const AppMenuSeparator(),
-                  for (final option in RepeatPreset.values)
-                    AppMenuItem(
-                      label: presetLabel(l10n, option),
-                      icon: preset == option ? AppIcons.check : null,
-                      onSelected: () => pick(Recurrence.preset(option)),
-                    ),
-                  // A rule from another app stays until another is picked.
-                  if (repeat != null && preset == null) ...[
-                    const AppMenuSeparator(),
-                    AppMenuItem(
-                      label: repeatLabel(l10n, repeat, anchor),
-                      icon: AppIcons.check,
-                      enabled: false,
-                      onSelected: () {},
+            if (due != null)
+              AppFormRow(
+                leading: badge(AppIcons.time, AppHue.blue),
+                title: l10n.dueTime,
+                value: touch && dueTime != null
+                    ? formatTimeOfDay(Duration(minutes: dueTime.minutes))
+                    : null,
+                onPressed: touch ? () => pickTime(due) : null,
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (dueTime != null && !touch) ...[
+                      AppTimeField(
+                        value: Duration(minutes: dueTime.minutes),
+                        semanticLabel: l10n.dueTime,
+                        onChanged: (time) =>
+                            setTime(DayTime.fromMinutes(time.inMinutes)),
+                      ),
+                      SizedBox(width: spacing.sm),
+                    ],
+                    AppSwitch(
+                      value: dueTime != null,
+                      semanticLabel: l10n.dueTime,
+                      onChanged: (on) =>
+                          setTime(on ? _suggestedTime(due, store.now()) : null),
                     ),
                   ],
-                ]),
-              );
-            },
-          ),
-        ),
-        const AppDivider(),
-        _LabeledRow(
-          label: l10n.smartFlagged,
-          child: AppSwitch(
-            value: task.flagged,
-            semanticLabel: l10n.smartFlagged,
-            onChanged: (value) => store.updateTask(task.id, flagged: value),
-          ),
-        ),
-        const AppDivider(),
-        _LabeledRow(
-          label: l10n.list,
-          child: Builder(
-            builder: (buttonContext) => AppButton(
-              label: list?.name ?? '',
-              icon: iconOf(list?.icon ?? ListIcon.list),
-              onPressed: () => showAppMenuBelow(buttonContext, [
-                for (final option in store.lists)
-                  AppMenuItem(
-                    label: option.name,
-                    leading: AppIconBadge(
-                      icon: iconOf(option.icon),
-                      accent: colors.hue(hueOf(option.color)),
-                    ),
-                    enabled: option.id != task.listId,
-                    onSelected: () => actions.moveToList(task.id, option.id),
-                  ),
-              ]),
+                ),
+              ),
+            Builder(
+              builder: (rowContext) => AppFormRow(
+                leading: badge(AppIcons.repeat, AppHue.graphite),
+                title: l10n.repeat,
+                value: repeat == null || due == null
+                    ? l10n.repeatNever
+                    : repeatLabel(l10n, repeat, due),
+                trailing: chooser,
+                onPressed: () => pickRepeat(rowContext),
+              ),
             ),
-          ),
+          ],
+        ),
+        SizedBox(height: spacing.lg),
+        AppFormSection(
+          children: [
+            AppFormRow(
+              leading: badge(AppIcons.flagFilled, AppHue.orange),
+              title: l10n.smartFlagged,
+              trailing: AppSwitch(
+                value: task.flagged,
+                semanticLabel: l10n.smartFlagged,
+                onChanged: (value) => store.updateTask(task.id, flagged: value),
+              ),
+            ),
+            Builder(
+              builder: (rowContext) => AppFormRow(
+                leading: AppIconBadge(
+                  icon: iconOf(list?.icon ?? ListIcon.list),
+                  accent: accent,
+                ),
+                title: l10n.list,
+                value: list?.name ?? '',
+                trailing: chooser,
+                onPressed: () => showAppMenuBelow(rowContext, [
+                  for (final option in store.lists)
+                    AppMenuItem(
+                      label: option.name,
+                      leading: AppIconBadge(
+                        icon: iconOf(option.icon),
+                        accent: colors.hue(hueOf(option.color)),
+                      ),
+                      checked: option.id == task.listId,
+                      onSelected: () {
+                        if (option.id != task.listId) {
+                          actions.moveToList(task.id, option.id);
+                        }
+                      },
+                    ),
+                ], alignEnd: true),
+              ),
+            ),
+          ],
         ),
         if (places != null || task.location != null) ...[
-          const AppDivider(),
-          AppSectionHeader(label: l10n.location),
-          LocationRow(store: store, task: task, places: places),
-        ],
-        const AppDivider(),
-        AppSectionHeader(label: l10n.subtasks),
-        for (final subtask in subtasks)
-          Padding(
-            padding: EdgeInsets.symmetric(vertical: spacing.xs),
-            child: Row(
-              children: [
-                AppCheckCircle(
-                  checked: subtask.isCompleted,
-                  accent: accent,
-                  onChanged: (value) => store.setCompleted(subtask.id, value),
-                  semanticLabel: subtask.isCompleted
-                      ? l10n.markOpen(subtask.title)
-                      : l10n.markCompleted(subtask.title),
+          SizedBox(height: spacing.lg),
+          AppFormSection(
+            header: l10n.location,
+            children: [
+              Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: spacing.md,
+                  vertical: spacing.sm,
                 ),
-                SizedBox(width: spacing.md),
-                Expanded(
-                  child: AppPressable(
-                    onPressed: () => widget.view.openDetails(subtask.id),
-                    enlargeHitTarget: false,
-                    focusRingRadius: BorderRadius.circular(tokens.radii.xs),
-                    builder: (context, state) => Text(
-                      subtask.title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: typography.body.copyWith(
-                        color: subtask.isCompleted
-                            ? colors.textSecondary
-                            : colors.textPrimary,
-                        decoration: state.hovered
-                            ? TextDecoration.underline
-                            : null,
-                        decorationColor: colors.textSecondary,
+                child: LocationRow(store: store, task: task, places: places),
+              ),
+            ],
+          ),
+        ],
+        SizedBox(height: spacing.lg),
+        AppFormSection(
+          header: l10n.subtasks,
+          children: [
+            for (final subtask in subtasks)
+              Padding(
+                padding: EdgeInsets.symmetric(
+                  horizontal: spacing.md,
+                  vertical: spacing.sm,
+                ),
+                child: Row(
+                  children: [
+                    AppCheckCircle(
+                      checked: subtask.isCompleted,
+                      accent: accent,
+                      onChanged: (value) =>
+                          store.setCompleted(subtask.id, value),
+                      semanticLabel: subtask.isCompleted
+                          ? l10n.markOpen(subtask.title)
+                          : l10n.markCompleted(subtask.title),
+                    ),
+                    SizedBox(width: spacing.md),
+                    Expanded(
+                      child: AppPressable(
+                        onPressed: () => widget.view.openDetails(subtask.id),
+                        enlargeHitTarget: false,
+                        focusRingRadius: BorderRadius.circular(tokens.radii.xs),
+                        builder: (context, state) => Text(
+                          subtask.title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: typography.body.copyWith(
+                            color: subtask.isCompleted
+                                ? colors.textSecondary
+                                : colors.textPrimary,
+                            decoration: state.hovered
+                                ? TextDecoration.underline
+                                : null,
+                            decorationColor: colors.textSecondary,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: spacing.md,
+                vertical: spacing.sm,
+              ),
+              child: Row(
+                children: [
+                  ExcludeSemantics(
+                    child: GestureDetector(
+                      onTap: _newSubtaskFocus.requestFocus,
+                      child: Icon(
+                        AppIcons.addPlain,
+                        size: metrics.checkSize,
+                        color: accent.control,
                       ),
                     ),
                   ),
-                ),
-              ],
+                  SizedBox(width: spacing.md),
+                  Expanded(
+                    child: AppInlineTextField(
+                      controller: _newSubtask,
+                      focusNode: _newSubtaskFocus,
+                      placeholder: l10n.newSubtaskPlaceholder,
+                      onSubmitted: (title) => _addSubtask(task, title),
+                    ),
+                  ),
+                ],
+              ),
             ),
+          ],
+        ),
+        if (attachments != null) ...[
+          SizedBox(height: spacing.sm),
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: spacing.xs),
+            child: AttachmentSection(task: task, service: attachments),
           ),
+        ],
+        SizedBox(height: spacing.lg),
+        AppFormSection(
+          children: [
+            AppFormRow(
+              leading: badge(AppIcons.delete, AppHue.red),
+              title: l10n.deleteTask,
+              destructive: true,
+              onPressed: () => actions.delete(task.id),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+}
+
+/// The desktop panel's top: its name and a close button, below the
+/// window's caption buttons where they sit above this corner.
+class _PanelHeader extends StatelessWidget {
+  const _PanelHeader({required this.onClose});
+
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    final spacing = tokens.spacing;
+    final l10n = AppLocalizations.of(context);
+    return Stack(
+      children: [
+        // The strip the caption buttons leave grabs the window.
+        const Positioned.fill(child: WindowDragArea()),
         Padding(
-          padding: EdgeInsets.symmetric(vertical: spacing.xs),
+          padding: EdgeInsetsDirectional.fromSTEB(
+            spacing.lg,
+            spacing.sm + captionInset(context).height,
+            spacing.sm,
+            spacing.xs,
+          ),
           child: Row(
             children: [
-              ExcludeSemantics(
-                child: GestureDetector(
-                  onTap: _newSubtaskFocus.requestFocus,
-                  child: Icon(
-                    AppIcons.addPlain,
-                    size: tokens.metrics.checkSize,
-                    color: accent.control,
+              Expanded(
+                child: Semantics(
+                  header: true,
+                  child: Text(
+                    l10n.taskDetails,
+                    style: tokens.typography.headline.copyWith(
+                      color: tokens.colors.textSecondary,
+                    ),
                   ),
                 ),
               ),
-              SizedBox(width: spacing.md),
-              Expanded(
-                child: AppInlineTextField(
-                  controller: _newSubtask,
-                  focusNode: _newSubtaskFocus,
-                  placeholder: l10n.newSubtaskPlaceholder,
-                  onSubmitted: (title) => _addSubtask(task, title),
-                ),
+              AppIconButton(
+                icon: AppIcons.close,
+                semanticLabel: l10n.closeDetails,
+                onPressed: onClose,
               ),
             ],
           ),
         ),
-        if (attachments != null) ...[
-          const AppDivider(),
-          AttachmentSection(task: task, service: attachments),
-        ],
-        SizedBox(height: spacing.lg),
-        Align(
+      ],
+    );
+  }
+}
+
+/// A phone page's top: back to the list, named after it, under the status
+/// bar.
+class _PageHeader extends StatelessWidget {
+  const _PageHeader({required this.label, required this.onBack});
+
+  final String label;
+  final VoidCallback onBack;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    final colors = tokens.colors;
+    final spacing = tokens.spacing;
+    final metrics = tokens.metrics;
+    final l10n = AppLocalizations.of(context);
+    return Padding(
+      padding: EdgeInsets.only(top: MediaQuery.paddingOf(context).top),
+      child: SizedBox(
+        height: metrics.toolbarHeight,
+        child: Align(
           alignment: AlignmentDirectional.centerStart,
-          child: AppButton(
-            label: l10n.deleteTask,
-            icon: AppIcons.delete,
-            variant: AppButtonVariant.destructive,
-            onPressed: () => actions.delete(task.id),
+          child: Padding(
+            padding: EdgeInsetsDirectional.only(start: spacing.xs),
+            child: AppPressable(
+              onPressed: onBack,
+              semanticLabel: '${l10n.back}, $label',
+              focusRingRadius: BorderRadius.circular(tokens.radii.sm),
+              builder: (context, state) => Opacity(
+                opacity: state.pressed ? 0.5 : 1,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      AppIcons.back,
+                      size: metrics.iconSize + spacing.xxs,
+                      color: colors.accentText,
+                    ),
+                    ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxWidth: metrics.sidebarWidth,
+                      ),
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: tokens.typography.body.copyWith(
+                          color: colors.accentText,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
           ),
         ),
-      ],
+      ),
     );
   }
 }
@@ -464,41 +682,4 @@ DayTime _suggestedTime(DateTime due, DateTime now) {
   return today && now.hour < 23
       ? DayTime(now.hour + 1, 0)
       : const DayTime(9, 0);
-}
-
-class _LabeledRow extends StatelessWidget {
-  const _LabeledRow({required this.label, required this.child});
-
-  final String label;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = context.tokens;
-    return ConstrainedBox(
-      constraints: BoxConstraints(minHeight: tokens.metrics.taskRowMinHeight),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              label,
-              style: tokens.typography.body.copyWith(
-                color: tokens.colors.textPrimary,
-              ),
-            ),
-          ),
-          SizedBox(width: tokens.spacing.md),
-          // Labels are single words; the controls (a time field beside a
-          // switch, a list's name) need the room.
-          Flexible(
-            flex: 2,
-            child: Align(
-              alignment: AlignmentDirectional.centerEnd,
-              child: child,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
 }

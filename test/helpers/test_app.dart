@@ -34,6 +34,11 @@ Future<void> loadAppFonts() async {
   final icons = FontLoader('packages/cupertino_icons/CupertinoIcons')
     ..addFont(asset('packages/cupertino_icons/assets/CupertinoIcons.ttf'));
   await icons.load();
+
+  // Android's date and time pickers draw Material's icons.
+  final material = FontLoader('MaterialIcons')
+    ..addFont(asset('fonts/MaterialIcons-Regular.otf'));
+  await material.load();
 }
 
 TaskStore testStore({DateTime Function()? clock}) =>

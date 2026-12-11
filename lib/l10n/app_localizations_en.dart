@@ -233,6 +233,21 @@ class AppLocalizationsEn extends AppLocalizations {
   String get newTask => 'New Task';
 
   @override
+  String get quickAddSave => 'Save';
+
+  @override
+  String get quickAddNotes => 'Add notes';
+
+  @override
+  String get quickAddDate => 'Set date';
+
+  @override
+  String get quickAddTime => 'Time';
+
+  @override
+  String get removeTime => 'Remove time';
+
+  @override
   String colorName(String color) {
     String _temp0 = intl.Intl.selectLogic(color, {
       'red': 'Red',

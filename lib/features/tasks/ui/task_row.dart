@@ -294,10 +294,10 @@ class TaskRowState extends State<TaskRow> {
             ),
           ),
           SizedBox(width: spacing.sm),
-          // Touch has no hover to fade the buttons in, and swipes reach both
-          // actions, so there they take room only while shown and titles
-          // keep the full width.
-          if (!touch || revealButtons)
+          // Touch has no hover to fade buttons in: a swipe toward the start
+          // opens the details there, and the flag stays in view, also as a
+          // hint that a long press sets it.
+          if (!touch)
             _TrailingButton(
               lineHeight: firstLine,
               visible: revealButtons,
@@ -308,19 +308,18 @@ class TaskRowState extends State<TaskRow> {
                 onPressed: widget.onOpenDetails,
               ),
             ),
-          if (!touch || task.flagged || revealButtons)
-            _TrailingButton(
-              lineHeight: firstLine,
-              visible: task.flagged || revealButtons,
-              onFocusChange: _onButtonFocus,
-              child: AppIconButton(
-                icon: task.flagged ? AppIcons.flagFilled : AppIcons.flagOutline,
-                semanticLabel: task.flagged ? l10n.unflagTask : l10n.flagTask,
-                active: task.flagged,
-                activeAccent: colors.hue(AppHue.orange),
-                onPressed: widget.onToggleFlag,
-              ),
+          _TrailingButton(
+            lineHeight: firstLine,
+            visible: touch || task.flagged || revealButtons,
+            onFocusChange: _onButtonFocus,
+            child: AppIconButton(
+              icon: task.flagged ? AppIcons.flagFilled : AppIcons.flagOutline,
+              semanticLabel: task.flagged ? l10n.unflagTask : l10n.flagTask,
+              active: task.flagged,
+              activeAccent: colors.hue(AppHue.orange),
+              onPressed: widget.onToggleFlag,
             ),
+          ),
         ],
       ),
     );

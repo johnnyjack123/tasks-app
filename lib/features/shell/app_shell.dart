@@ -11,7 +11,7 @@ import '../settings/language_controller.dart';
 import '../settings/settings_page.dart';
 import '../google/google_client_controller.dart';
 import '../reminders/reminder_scheduler.dart';
-import '../reminders/reminder_settings_rows.dart';
+import '../reminders/reminder_settings_section.dart';
 import '../sync/nextcloud_account.dart';
 import '../sync/sync_controller.dart';
 import '../tasks/data/task_store.dart';
@@ -265,12 +265,16 @@ class _AppShellState extends State<AppShell> {
                   onShowFrontChanged: (front) =>
                       setState(() => _narrowShowsContent = front),
                   back: sidebar,
-                  front: _DetailsLayout(
-                    store: _store,
-                    view: _view,
-                    docked: false,
-                    child: content,
-                  ),
+                  // Phones open details as a page of their own; a narrow
+                  // desktop window keeps the floating panel.
+                  front: tokens.isTouchPlatform
+                      ? _DetailsPage(store: _store, view: _view, child: content)
+                      : _DetailsLayout(
+                          store: _store,
+                          view: _view,
+                          docked: false,
+                          child: content,
+                        ),
                 ),
               );
             }
@@ -295,6 +299,60 @@ class _AppShellState extends State<AppShell> {
           },
         ),
       ),
+    );
+  }
+}
+
+/// A phone's details: a page that turns over the list, brought in by a row
+/// swiped toward the start (see [AppPageTurn.maybeOf]) or a tap, and sent
+/// back with a swipe toward the end, the back button or Android's back.
+class _DetailsPage extends StatefulWidget {
+  const _DetailsPage({
+    required this.store,
+    required this.view,
+    required this.child,
+  });
+
+  final TaskStore store;
+  final TaskViewController view;
+  final Widget child;
+
+  @override
+  State<_DetailsPage> createState() => _DetailsPageState();
+}
+
+class _DetailsPageState extends State<_DetailsPage> {
+  /// Keeps the page's content while it turns away.
+  String? _shownId;
+
+  @override
+  Widget build(BuildContext context) {
+    final store = widget.store;
+    final view = widget.view;
+    return ListenableBuilder(
+      listenable: Listenable.merge([view, store]),
+      builder: (context, _) {
+        final id = view.detailsId;
+        final open = id != null && store.taskById(id) != null;
+        if (open) _shownId = id;
+        final shownId = _shownId;
+        return AppPageTurn(
+          showFront: open,
+          canTurnForward: false,
+          onShowFrontChanged: (front) {
+            if (!front) view.closeDetails();
+          },
+          back: widget.child,
+          front: shownId == null
+              ? const SizedBox.shrink()
+              : TaskInspector(
+                  store: store,
+                  view: view,
+                  taskId: shownId,
+                  asPage: true,
+                ),
+        );
+      },
     );
   }
 }

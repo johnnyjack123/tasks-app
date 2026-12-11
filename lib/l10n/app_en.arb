@@ -139,6 +139,11 @@
   "removeDate": "Remove Date",
   "editTitle": "Edit Title",
   "newTask": "New Task",
+  "quickAddSave": "Save",
+  "quickAddNotes": "Add notes",
+  "quickAddDate": "Set date",
+  "quickAddTime": "Time",
+  "removeTime": "Remove time",
   "colorName": "{color, select, red{Red} orange{Orange} yellow{Yellow} green{Green} mint{Mint} teal{Teal} cyan{Cyan} blue{Blue} indigo{Indigo} purple{Purple} pink{Pink} brown{Brown} other{Graphite}}",
   "@colorName": {
     "placeholders": {

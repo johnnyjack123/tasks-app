@@ -104,7 +104,8 @@ To build it yourself (`flutter build linux --release`), see the packages the wor
 | `Esc` | close details, deselect, clear search |
 
 On touch screens, a long press picks up a task or list to drag it. Holding still without moving flags
-or unflags a task (completed tasks at once) and opens a list's menu; menus open as bottom sheets.
+or unflags a task (completed tasks at once) and opens a list's menu; menus and dialogs open as bottom
+sheets.
 Android's back button closes the details, then returns from a list to the sidebar.
 
 The settings are a page of their own (`pushAppPage`, `ShellPage`) with grouped rows as on iOS

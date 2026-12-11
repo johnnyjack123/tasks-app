@@ -45,6 +45,8 @@ Nothing.
 - **Material pickers only on touch**; the desktop keeps the inline `AppCalendar` and `AppTimeField`.
   `uses-material-design: true` for their icon font; the theme comes from the tokens (`_materialTheme`).
 - **The FAB and quick add are touch-only**; the desktop keeps the inline "New task" row.
+- **On touch every dialog is a bottom sheet**: `showAppModal` delegates to `showAppSheet` there and
+  `AppModalPanel` drops its own surface inside it, so list info and the place picker match the menus.
 
 - **Background sync on Windows is a scheduled task, not a tray process**: zero memory between runs.
   Two named mutexes keep the app and a background run from writing at the same time.
@@ -121,20 +123,20 @@ None blocking.
 - Per-monitor wallpapers, snap layouts, persisting collapsed subtasks; gallery entries for
   `AppDragFlight`, `AppPageTurn` and `AppSwipeDismiss` are missing.
 - `AppSwipeActions` is no longer used by the task list (kept in the design system and gallery).
-- The list editor and the location sheet still use `AppModalPanel`, not the new page/sheet look.
 - A re-imported Takeout whose series moved on to a newer open occurrence would add that occurrence as a
   second repeating task (ids follow Google's occurrences).
 - **Goldens** only compare on Windows ARM64.
 
 ## Verification state (2026-12-11)
 
-- `flutter analyze`: no issues. `flutter test --concurrency=4`: 361 passed, 2 skipped (shader tests).
+- `flutter analyze`: no issues. `flutter test --concurrency=4`: 362 passed, 2 skipped (shader tests).
   Each of the three feature commits (06ba23a, 315312e, d719281) analyzed and tested on its own in a
   worktree.
 - Goldens regenerated and looked at: settings (light top, dark scrolled with the bar title, a menu with
   the check), account page with an error, Google import, reminders, desktop details (grouped cards),
   phone list with flags and +, details page while turning and settled, quick add sheet, Android's
-  calendar and clock dial (Material icons load in tests now), a menu as a bottom sheet, the gallery.
+  calendar and clock dial (Material icons load in tests now), a menu and list info as bottom sheets,
+  the gallery.
 - **Not verified**: anything on a real phone (swipe feel, pickers, keyboard with the sheet), the scroll
   fix on the user's laptop, plus the older items: Android background run, Linux desktop, setup exe end
   to end, real Nextcloud, toast click with the app closed.
@@ -146,7 +148,7 @@ None blocking.
 ### 2026-12-11
 - v0.7.0: version in settings, clickable links, settings/account/import as pages, undo toast, flagged
   first, scroll lag fix, phone details page by swipe, long-press flag, + button and quick add sheet,
-  Material pickers, menus as sheets on touch.
+  Material pickers, menus and dialogs as sheets on touch.
 - CI: release.yml builds and publishes everything on GitHub's runners; ci.yml tests main.
 - Phone tokens (larger, bolder, deeper greys), page turns by swiping, swipe-to-close details.
 - Repeating tasks (RRULE, schema v5), running Takeout series imported as repeating tasks.

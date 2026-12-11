@@ -29,7 +29,8 @@ Every version people use is a GitHub release with all builds attached. Nothing i
 
 ```sh
 # bump version: in pubspec.yaml, commit, then
-powershell -ExecutionPolicy Bypass -File toolelease.ps1 [-NotesFile notes.md]
+powershell -ExecutionPolicy Bypass -File tool
+elease.ps1 [-NotesFile notes.md]
 ```
 
 The script pushes, tags the commit `v<version>` with the notes as the tag message, and pushes the tag.
@@ -102,13 +103,23 @@ On touch screens, a long press picks up a task or list to drag it; holding still
 its menu instead (completed tasks open the menu at once). Android's back button closes the details,
 then returns from a list to the sidebar.
 
-Swiping a task works as in iOS lists (`AppSwipeActions`): toward the end uncovers **Done** (or
-**Reopen**), toward the start **Details**, **Flag** and **Delete**. A long swipe past about half the row
-runs the outermost button at once (done, or delete with undo), with a haptic tick at the threshold. One
-row is open at a time; a tap, scrolling or opening another row closes it. Screen readers get the same
-actions as custom actions of the row. With touch, task rows are one finger target (44 px) tall: title and
-circle are centred in that first line, and the circle takes taps across the gutter and the gap to the
-title.
+On a phone (the narrow layout) the sidebar and the list are two pages (`AppPageTurn`): the list slides
+in over the sidebar, and a sideways swipe anywhere turns the page with the finger, toward the end back to
+the sidebar, toward the start forward to the last list; let go past halfway or flung, it turns, else it
+springs back. The floating details panel goes with a swipe toward the end as well (`AppSwipeDismiss`).
+
+Swiping a task toward the start uncovers **Details**, **Flag** and **Delete**, as in Apple Reminders
+(`AppSwipeActions`); a long swipe past about half the row deletes at once, with undo and a haptic tick at
+the threshold. Rows open only that way, so a swipe toward the end over a row turns the page instead: a
+drag recognizer that knows its direction (`AppDirectionalDrag`) lets a closed row pass it on. One row is
+open at a time; a tap, scrolling or opening another row closes it. Screen readers get the same actions as
+custom actions of the row. With touch, task rows are one finger target (44 px) tall: title and circle are
+centred in that first line, and the circle takes taps across the gutter and the gap to the title.
+
+Touch platforms get their own type scale and sizes (`AppTypography.forPlatform`, `AppMetrics.of(…,
+touch: true)`): iOS's 17 pt body and 34 pt large title in heavier weights, a 24 px circle, larger badges
+and rows. Dark mode on a phone is black, as on iOS; light mode has a darker grouped grey behind the
+sidebar tiles, with secondary text darkened to keep its contrast.
 
 In debug builds the brush icon at the bottom of the sidebar opens the **design gallery**.
 
@@ -193,6 +204,16 @@ Other windows never show through; nothing in Flutter can see behind its own wind
   so the edit is not lost. Moving a task to another list is a PUT in the new calendar plus a DELETE.
 - **Failures:** offline, wrong password or an untrusted certificate end the round; any other error skips
   that item and is retried next round.
+- **Repeating tasks** (**Repeat** in the details: daily, weekdays, weekly, every 2 weeks, monthly,
+  yearly; a repeat needs a due date and sets today's if there is none, and clearing the date stops it)
+  are an `RRULE` with `DTSTART` on the due date, as Apple Reminders writes them.
+  Ticking one off works like Apple's: a completed copy (new UID) keeps the occurrence, and the task
+  moves on to its next date, the first one after both its due date and today, so a daily task done three
+  days late does not come back three times. `DTSTART` moves with it, and `COUNT` goes down by the
+  occurrences used. The app follows daily, weekly, monthly and yearly rules with `INTERVAL`, `BYDAY`
+  (also "2nd Tuesday"), `BYMONTHDAY`, `BYMONTH`, `COUNT` and `UNTIL` (`Recurrence`,
+  `lib/features/tasks/domain/recurrence.dart`). Other rules from other apps (`BYSETPOS`, hourly …) are
+  kept as they are and shown as "Custom", but ticking such a task off completes it.
 
 `SyncController` decides when: at start, 2 s after the last local edit, every 5 minutes, when the app
 returns to the foreground, and from the button in the sidebar footer, which also shows the state.
@@ -291,8 +312,11 @@ Settings → Data:
 
   Takeout also keeps every past occurrence of a repeating task, including the ones never done, which
   Google hides (`visibility: PAST_HIDDEN`); a daily series leaves hundreds. The import leaves those out,
-  and importing again removes the ones an earlier version added if they are still open. The app has no
-  repeating tasks yet, so a series that is still running comes over only as its past, done occurrences.
+  and importing again removes the ones an earlier version added if they are still open. The series
+  themselves are in the list's `recurrences` (daily, weekly on given days, monthly on the nth weekday,
+  an end date, `stopped`); the API has none of this. A series that still runs becomes one repeating
+  task: its open occurrence, or, without one, a task due on its next date at the time the latest
+  occurrence had. Done occurrences stay as history; stopped and ended series bring no repeat.
 
 ### Languages
 

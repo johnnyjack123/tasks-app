@@ -102,7 +102,8 @@ jobs:
         run: |
           apksigner=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
           output=$("$apksigner" verify --print-certs dist/*.apk 2>&1) || true
-          signer=$(echo "$output" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | head -1)
+          # "Signer #1 certificate …" or "V2 Signer: certificate …", by version.
+          signer=$(echo "$output" | sed -n 's/^.*[Ss]igner.*certificate SHA-256 digest: //p' | head -1)
           if [ "$signer" != "$EXPECTED_SIGNER" ]; then
             echo "$output"
             echo "::error::The APK's signer is '$signer', not $EXPECTED_SIGNER; it would not install over earlier releases."

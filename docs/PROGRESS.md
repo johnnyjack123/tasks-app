@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: 2026-12-11 · v0.7.0: settings as pages, phone details page, quick add, long-press flags_
+_Last updated: 2026-12-11 · v0.7.1: settings as pages, phone details page, quick add, long-press flags_
 
 ## Where we are
 
@@ -137,6 +137,7 @@ None blocking.
   phone list with flags and +, details page while turning and settled, quick add sheet, Android's
   calendar and clock dial (Material icons load in tests now), a menu and list info as bottom sheets,
   the gallery.
+- v0.7.0 released by run 48842294840 (all jobs green, 7 assets).
 - **Not verified**: anything on a real phone (swipe feel, pickers, keyboard with the sheet), the scroll
   fix on the user's laptop, plus the older items: Android background run, Linux desktop, setup exe end
   to end, real Nextcloud, toast click with the app closed.
@@ -148,7 +149,7 @@ None blocking.
 ### 2026-12-11
 - v0.7.0: version in settings, clickable links, settings/account/import as pages, undo toast, flagged
   first, scroll lag fix, phone details page by swipe, long-press flag, + button and quick add sheet,
-  Material pickers, menus and dialogs as sheets on touch.
+  Material pickers, menus as sheets on touch. v0.7.1: dialogs (list info, place) as sheets on touch.
 - CI: release.yml builds and publishes everything on GitHub's runners; ci.yml tests main.
 - Phone tokens (larger, bolder, deeper greys), page turns by swiping, swipe-to-close details.
 - Repeating tasks (RRULE, schema v5), running Takeout series imported as repeating tasks.

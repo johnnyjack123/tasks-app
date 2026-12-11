@@ -292,6 +292,49 @@ class _TaskInspectorState extends State<TaskInspector> {
           const AppDivider(),
         ],
         _LabeledRow(
+          label: l10n.repeat,
+          child: Builder(
+            builder: (buttonContext) {
+              final repeat = task.recurrence;
+              final anchor = due ?? today;
+              final preset = repeat?.presetFor(anchor);
+              void pick(Recurrence? rule) =>
+                  store.updateTask(task.id, recurrence: rule);
+              return AppButton(
+                label: repeat == null || due == null
+                    ? l10n.repeatNever
+                    : repeatLabel(l10n, repeat, due),
+                icon: AppIcons.repeat,
+                onPressed: () => showAppMenuBelow(buttonContext, [
+                  AppMenuItem(
+                    label: l10n.repeatNever,
+                    icon: repeat == null ? AppIcons.check : null,
+                    onSelected: () => pick(null),
+                  ),
+                  const AppMenuSeparator(),
+                  for (final option in RepeatPreset.values)
+                    AppMenuItem(
+                      label: presetLabel(l10n, option),
+                      icon: preset == option ? AppIcons.check : null,
+                      onSelected: () => pick(Recurrence.preset(option)),
+                    ),
+                  // A rule from another app stays until another is picked.
+                  if (repeat != null && preset == null) ...[
+                    const AppMenuSeparator(),
+                    AppMenuItem(
+                      label: repeatLabel(l10n, repeat, anchor),
+                      icon: AppIcons.check,
+                      enabled: false,
+                      onSelected: () {},
+                    ),
+                  ],
+                ]),
+              );
+            },
+          ),
+        ),
+        const AppDivider(),
+        _LabeledRow(
           label: l10n.smartFlagged,
           child: AppSwitch(
             value: task.flagged,

@@ -8,6 +8,10 @@ typedef DeletedTasks = List<Task>;
 /// A deleted list together with its tasks, for undo.
 typedef DeletedList = ({TaskList list, List<Task> tasks});
 
+/// One occurrence of a repeating task ticked off: the task as it was, and
+/// the completed copy that keeps the occurrence.
+typedef CompletedOccurrence = ({Task before, Task done});
+
 /// Receives every record-level change, e.g. to persist it.
 ///
 /// Called synchronously after the in-memory state changed; implementations
@@ -160,10 +164,18 @@ class TaskStore extends ChangeNotifier {
   /// under a done parent. For the same reason reopening a task reopens its
   /// completed ancestors, but not its children.
   ///
+  /// A repeating task moves on instead, see [completeOccurrence]; its
+  /// subtasks stay as they are.
+  ///
   /// Returns the ids of all tasks whose state changed.
   List<String> setCompleted(String id, bool completed) {
     final task = _tasks[id];
     if (task == null || task.isCompleted == completed) return const [];
+    if (completed) {
+      if (completeOccurrence(id) case final occurrence?) {
+        return [occurrence.done.id, id];
+      }
+    }
     final now = _clock();
     final changed = <Task>[];
     if (completed) {
@@ -183,6 +195,57 @@ class TaskStore extends ChangeNotifier {
     }
     _putTasks(changed);
     return [for (final t in changed) t.id];
+  }
+
+  /// Ticks off the current occurrence of a repeating task, as Apple
+  /// Reminders does: a completed copy with a new id keeps the occurrence
+  /// in the completed tasks, and the task itself moves on to its next date.
+  ///
+  /// Returns null, changing nothing, when [id] does not repeat or its
+  /// series ends here; [setCompleted] then completes it like any task.
+  CompletedOccurrence? completeOccurrence(String id) {
+    final task = _tasks[id];
+    if (task == null || task.isCompleted || !task.repeats) return null;
+    final next = task.recurrence!.advance(task.dueDate!, today);
+    if (next == null) return null;
+    final done = Task(
+      id: newUid(),
+      listId: task.listId,
+      parentId: task.parentId,
+      title: task.title,
+      notes: task.notes,
+      dueDate: task.dueDate,
+      dueTime: task.dueTime,
+      priority: task.priority,
+      completedAt: _clock(),
+      sortOrder: task.sortOrder,
+    );
+    _putTasks([done, task.copyWith(dueDate: next.due, recurrence: next.rule)]);
+    return (before: task, done: done);
+  }
+
+  /// Whether ticking [id] off moves it on to a next date instead of
+  /// completing it.
+  bool movesOn(String id) {
+    final task = _tasks[id];
+    return task != null &&
+        !task.isCompleted &&
+        task.repeats &&
+        task.recurrence!.advance(task.dueDate!, today) != null;
+  }
+
+  /// Takes back a [completeOccurrence].
+  void undoOccurrence(CompletedOccurrence occurrence) {
+    final done = _tasks[occurrence.done.id];
+    if (done != null) {
+      _tasks.remove(done.id);
+      sink?.tasksChanged(const [], [done]);
+    }
+    if (_tasks.containsKey(occurrence.before.id)) {
+      _putTasks([occurrence.before]);
+    } else {
+      notifyListeners();
+    }
   }
 
   Task addTask({
@@ -211,6 +274,11 @@ class TaskStore extends ChangeNotifier {
   }
 
   /// Updates the editable fields of a task. Pass `dueDate: null` to clear it.
+  ///
+  /// A repeat needs a due date to count from: setting one on a task without
+  /// makes it due today, and clearing the date stops the repeat. A newly set
+  /// repeat moves the date to its first fitting day, such as Monday for
+  /// weekdays picked on a Saturday.
   void updateTask(
     String id, {
     String? title,
@@ -220,9 +288,17 @@ class TaskStore extends ChangeNotifier {
     bool? flagged,
     List<Attachment>? attachments,
     Object? location = _keep,
+    Object? recurrence = _keep,
   }) {
     final task = _tasks[id];
     if (task == null) return;
+    if (!identical(recurrence, _keep) && recurrence is Recurrence) {
+      final from = identical(dueDate, _keep)
+          ? task.dueDate
+          : dueDate as DateTime?;
+      final start = dateOnly(from ?? today);
+      dueDate = recurrence.firstOnOrAfter(start, start) ?? start;
+    }
     var updated = task.copyWith(
       title: title?.trim(),
       notes: notes,
@@ -234,7 +310,11 @@ class TaskStore extends ChangeNotifier {
       dueTime: identical(dueTime, _keep) ? task.dueTime : dueTime as DayTime?,
       attachments: attachments,
       location: identical(location, _keep) ? task.location : location,
+      recurrence: identical(recurrence, _keep) ? task.recurrence : recurrence,
     );
+    if (updated.dueDate == null && updated.recurrence != null) {
+      updated = updated.copyWith(recurrence: null);
+    }
     if (flagged != null) updated = updated.withFlag(flagged);
     if (updated == task) return;
     _putTasks([updated]);

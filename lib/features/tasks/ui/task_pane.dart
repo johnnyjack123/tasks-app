@@ -295,6 +295,12 @@ class _TaskListBodyState extends State<_TaskListBody>
   final List<Timer> _pinTimers = [];
   int _pinBatch = 0;
 
+  /// Repeating tasks ticked off a moment ago. They show ticked for
+  /// [AppMotion.completionLinger] before moving on to their next date, so
+  /// the tick plays where the user clicked, as for any other task, and a
+  /// second click takes it back.
+  final Map<String, ({Task shown, Timer timer})> _ticking = {};
+
   String? _draggingTaskId;
 
   /// Height of the dragged row; the drop gap opens to this height.
@@ -357,6 +363,11 @@ class _TaskListBodyState extends State<_TaskListBody>
     for (final timer in _pinTimers) {
       timer.cancel();
     }
+    // Leaving the view does not take back a tick.
+    for (final id in _ticking.keys.toList()) {
+      _ticking.remove(id)!.timer.cancel();
+      _store.completeOccurrence(id);
+    }
     final flight = _flightEntry;
     _flightEntry = null;
     flight
@@ -385,6 +396,22 @@ class _TaskListBodyState extends State<_TaskListBody>
       _pins[task.id]?.completedAt ?? task.completedAt;
 
   void _setCompleted(Task task, bool completed) {
+    if (_ticking.containsKey(task.id)) {
+      if (!completed) setState(() => _ticking.remove(task.id)!.timer.cancel());
+      return;
+    }
+    if (completed && _store.movesOn(task.id)) {
+      setState(() {
+        _ticking[task.id] = (
+          shown: task.copyWith(completedAt: _store.now()),
+          timer: Timer(
+            context.tokens.motion.completionLinger,
+            () => _moveOn(task.id),
+          ),
+        );
+      });
+      return;
+    }
     final before = <String, DateTime?>{
       for (final t in _store.subtreeOf(task.id)) t.id: t.completedAt,
     };
@@ -416,6 +443,18 @@ class _TaskListBodyState extends State<_TaskListBody>
           setState(() => _pins.removeWhere((_, pin) => pin.batch == batch));
         }),
       );
+  }
+
+  void _moveOn(String taskId) {
+    final ticking = _ticking.remove(taskId);
+    if (ticking == null) return;
+    ticking.timer.cancel();
+    if (!mounted) {
+      _store.completeOccurrence(taskId);
+      return;
+    }
+    setState(() {});
+    _actions.completeOccurrence(taskId);
   }
 
   void _select(String taskId) {
@@ -1142,7 +1181,7 @@ class _TaskListBodyState extends State<_TaskListBody>
 
     Widget row = TaskRow(
       key: _rowKeys.putIfAbsent(task.id, GlobalKey<TaskRowState>.new),
-      task: task,
+      task: _ticking[task.id]?.shown ?? task,
       accent: accent,
       depth: entry.depth,
       today: _store.today,

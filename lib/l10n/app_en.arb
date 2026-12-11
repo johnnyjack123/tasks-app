@@ -443,5 +443,61 @@
       }
     }
   },
-  "locationSave": "Use This Place"
+  "locationSave": "Use This Place",
+  "repeat": "Repeat",
+  "@repeat": {
+    "description": "Label of the inspector row that picks how a task repeats."
+  },
+  "repeatNever": "Never",
+  "repeatDaily": "Daily",
+  "repeatWeekdays": "Weekdays",
+  "repeatWeekly": "Weekly",
+  "repeatBiweekly": "Every 2 Weeks",
+  "repeatMonthly": "Monthly",
+  "repeatYearly": "Yearly",
+  "repeatCustom": "Custom",
+  "@repeatCustom": {
+    "description": "A repeat rule from another app that the picker cannot show; it is kept as it is."
+  },
+  "repeatEveryDays": "{count, plural, =1{Daily} other{Every {count} days}}",
+  "@repeatEveryDays": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "repeatEveryWeeks": "{count, plural, =1{Weekly} other{Every {count} weeks}}",
+  "@repeatEveryWeeks": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "repeatEveryMonths": "{count, plural, =1{Monthly} other{Every {count} months}}",
+  "@repeatEveryMonths": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "repeatEveryYears": "{count, plural, =1{Yearly} other{Every {count} years}}",
+  "@repeatEveryYears": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "repeatedTask": "Next on {date}",
+  "@repeatedTask": {
+    "description": "Toast after ticking off a repeating task, which moved on to its next date.",
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  }
 }

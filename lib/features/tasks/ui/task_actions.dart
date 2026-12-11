@@ -28,6 +28,23 @@ class TaskActions {
     _showUndo(_l10n.taskDeleted(task.title), () => store.restoreTasks(removed));
   }
 
+  /// Ticks off the current occurrence of a repeating task, telling when it
+  /// is due again, with undo; false when the task does not move on (see
+  /// [TaskStore.completeOccurrence]).
+  bool completeOccurrence(String taskId) {
+    final occurrence = store.completeOccurrence(taskId);
+    final next = store.taskById(taskId);
+    if (occurrence == null || next == null) return false;
+    final date = shortDueLabel(
+      context,
+      next.dueDate!,
+      store.today,
+      time: next.dueTime,
+    );
+    _showUndo(_l10n.repeatedTask(date), () => store.undoOccurrence(occurrence));
+    return true;
+  }
+
   /// Handles an edited title; an empty title deletes the task.
   void rename(String taskId, String title) {
     if (title.trim().isEmpty) {

@@ -23,7 +23,8 @@ enum SyncField {
   icon,
   // Appended: the mask is stored, so existing bits keep their meaning.
   attachments,
-  location;
+  location,
+  recurrence;
 
   int get bit => 1 << index;
 
@@ -120,6 +121,9 @@ class TaskRecords extends Table {
   /// JSON `TaskLocation` of a location reminder.
   TextColumn get location => text().nullable()();
 
+  /// RRULE value of a repeating task.
+  TextColumn get recurrence => text().nullable()();
+
   @override
   Set<Column<Object>> get primaryKey => {id};
 }
@@ -153,19 +157,20 @@ class TaskDatabase extends _$TaskDatabase {
   );
 
   @override
-  int get schemaVersion => 4;
+  int get schemaVersion => 5;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
     onCreate: (m) => m.createAll(),
     onUpgrade: (m, from, to) async {
       // v2 adds the settings table, v3 due times, v4 attachments and
-      // location reminders.
+      // location reminders, v5 repeats.
       if (from < 2) await m.createTable(settingRecords);
       if (from < 3) await _addMissing(m, [taskRecords.dueTime]);
       if (from < 4) {
         await _addMissing(m, [taskRecords.attachments, taskRecords.location]);
       }
+      if (from < 5) await _addMissing(m, [taskRecords.recurrence]);
     },
     beforeOpen: (details) async {
       // Write-ahead logging keeps the frequent small writes (every

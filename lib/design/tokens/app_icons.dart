@@ -42,6 +42,7 @@ abstract final class AppIcons {
   static const IconData document = CupertinoIcons.doc;
   static const IconData download = CupertinoIcons.arrow_down_to_line;
   static const IconData location = CupertinoIcons.location;
+  static const IconData repeat = CupertinoIcons.repeat;
 
   static const IconData listGeneric = CupertinoIcons.list_bullet;
   static const IconData listHome = CupertinoIcons.house_fill;

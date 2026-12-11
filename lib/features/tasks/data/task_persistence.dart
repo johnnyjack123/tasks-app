@@ -579,6 +579,7 @@ TaskRecordsCompanion _taskCompanion(
   location: Value(
     task.location == null ? null : jsonEncode(task.location!.toJson()),
   ),
+  recurrence: Value(task.recurrence?.rule),
 );
 
 class _Pending<T> {
@@ -604,6 +605,7 @@ final int _allTaskFields = SyncField.maskOf([
   SyncField.list,
   SyncField.attachments,
   SyncField.location,
+  SyncField.recurrence,
 ]);
 
 /// List order is local only (CalDAV has no standard for it), so it is not a
@@ -625,6 +627,7 @@ int _changedTaskFields(Task a, Task b) => SyncField.maskOf([
   if (a.listId != b.listId) SyncField.list,
   if (!listEquals(a.attachments, b.attachments)) SyncField.attachments,
   if (a.location != b.location) SyncField.location,
+  if (a.recurrence != b.recurrence) SyncField.recurrence,
 ]);
 
 TaskList _listFromRecord(ListRecord row) => TaskList(
@@ -655,6 +658,7 @@ Task _taskFromRecord(TaskRecord row) => Task(
   sortOrder: row.sortOrder,
   attachments: decodeAttachments(row.attachments),
   location: _decodeLocation(row.location),
+  recurrence: Recurrence.tryParse(row.recurrence),
 );
 
 TaskLocation? _decodeLocation(String? text) {

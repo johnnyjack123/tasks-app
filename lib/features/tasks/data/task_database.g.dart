@@ -787,6 +787,17 @@ class $TaskRecordsTable extends TaskRecords
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _recurrenceMeta = const VerificationMeta(
+    'recurrence',
+  );
+  @override
+  late final GeneratedColumn<String> recurrence = GeneratedColumn<String>(
+    'recurrence',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -808,6 +819,7 @@ class $TaskRecordsTable extends TaskRecords
     deleted,
     attachments,
     location,
+    recurrence,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -953,6 +965,12 @@ class $TaskRecordsTable extends TaskRecords
         location.isAcceptableOrUnknown(data['location']!, _locationMeta),
       );
     }
+    if (data.containsKey('recurrence')) {
+      context.handle(
+        _recurrenceMeta,
+        recurrence.isAcceptableOrUnknown(data['recurrence']!, _recurrenceMeta),
+      );
+    }
     return context;
   }
 
@@ -1038,6 +1056,10 @@ class $TaskRecordsTable extends TaskRecords
         DriftSqlType.string,
         data['${effectivePrefix}location'],
       ),
+      recurrence: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}recurrence'],
+      ),
     );
   }
 
@@ -1093,6 +1115,9 @@ class TaskRecord extends DataClass implements Insertable<TaskRecord> {
 
   /// JSON `TaskLocation` of a location reminder.
   final String? location;
+
+  /// RRULE value of a repeating task.
+  final String? recurrence;
   const TaskRecord({
     required this.id,
     required this.listId,
@@ -1113,6 +1138,7 @@ class TaskRecord extends DataClass implements Insertable<TaskRecord> {
     required this.deleted,
     this.attachments,
     this.location,
+    this.recurrence,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -1154,6 +1180,9 @@ class TaskRecord extends DataClass implements Insertable<TaskRecord> {
     if (!nullToAbsent || location != null) {
       map['location'] = Variable<String>(location);
     }
+    if (!nullToAbsent || recurrence != null) {
+      map['recurrence'] = Variable<String>(recurrence);
+    }
     return map;
   }
 
@@ -1192,6 +1221,9 @@ class TaskRecord extends DataClass implements Insertable<TaskRecord> {
       location: location == null && nullToAbsent
           ? const Value.absent()
           : Value(location),
+      recurrence: recurrence == null && nullToAbsent
+          ? const Value.absent()
+          : Value(recurrence),
     );
   }
 
@@ -1220,6 +1252,7 @@ class TaskRecord extends DataClass implements Insertable<TaskRecord> {
       deleted: serializer.fromJson<bool>(json['deleted']),
       attachments: serializer.fromJson<String?>(json['attachments']),
       location: serializer.fromJson<String?>(json['location']),
+      recurrence: serializer.fromJson<String?>(json['recurrence']),
     );
   }
   @override
@@ -1245,6 +1278,7 @@ class TaskRecord extends DataClass implements Insertable<TaskRecord> {
       'deleted': serializer.toJson<bool>(deleted),
       'attachments': serializer.toJson<String?>(attachments),
       'location': serializer.toJson<String?>(location),
+      'recurrence': serializer.toJson<String?>(recurrence),
     };
   }
 
@@ -1268,6 +1302,7 @@ class TaskRecord extends DataClass implements Insertable<TaskRecord> {
     bool? deleted,
     Value<String?> attachments = const Value.absent(),
     Value<String?> location = const Value.absent(),
+    Value<String?> recurrence = const Value.absent(),
   }) => TaskRecord(
     id: id ?? this.id,
     listId: listId ?? this.listId,
@@ -1288,6 +1323,7 @@ class TaskRecord extends DataClass implements Insertable<TaskRecord> {
     deleted: deleted ?? this.deleted,
     attachments: attachments.present ? attachments.value : this.attachments,
     location: location.present ? location.value : this.location,
+    recurrence: recurrence.present ? recurrence.value : this.recurrence,
   );
   TaskRecord copyWithCompanion(TaskRecordsCompanion data) {
     return TaskRecord(
@@ -1318,6 +1354,9 @@ class TaskRecord extends DataClass implements Insertable<TaskRecord> {
           ? data.attachments.value
           : this.attachments,
       location: data.location.present ? data.location.value : this.location,
+      recurrence: data.recurrence.present
+          ? data.recurrence.value
+          : this.recurrence,
     );
   }
 
@@ -1342,7 +1381,8 @@ class TaskRecord extends DataClass implements Insertable<TaskRecord> {
           ..write('dirtyFields: $dirtyFields, ')
           ..write('deleted: $deleted, ')
           ..write('attachments: $attachments, ')
-          ..write('location: $location')
+          ..write('location: $location, ')
+          ..write('recurrence: $recurrence')
           ..write(')'))
         .toString();
   }
@@ -1368,6 +1408,7 @@ class TaskRecord extends DataClass implements Insertable<TaskRecord> {
     deleted,
     attachments,
     location,
+    recurrence,
   );
   @override
   bool operator ==(Object other) =>
@@ -1391,7 +1432,8 @@ class TaskRecord extends DataClass implements Insertable<TaskRecord> {
           other.dirtyFields == this.dirtyFields &&
           other.deleted == this.deleted &&
           other.attachments == this.attachments &&
-          other.location == this.location);
+          other.location == this.location &&
+          other.recurrence == this.recurrence);
 }
 
 class TaskRecordsCompanion extends UpdateCompanion<TaskRecord> {
@@ -1414,6 +1456,7 @@ class TaskRecordsCompanion extends UpdateCompanion<TaskRecord> {
   final Value<bool> deleted;
   final Value<String?> attachments;
   final Value<String?> location;
+  final Value<String?> recurrence;
   final Value<int> rowid;
   const TaskRecordsCompanion({
     this.id = const Value.absent(),
@@ -1435,6 +1478,7 @@ class TaskRecordsCompanion extends UpdateCompanion<TaskRecord> {
     this.deleted = const Value.absent(),
     this.attachments = const Value.absent(),
     this.location = const Value.absent(),
+    this.recurrence = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   TaskRecordsCompanion.insert({
@@ -1457,6 +1501,7 @@ class TaskRecordsCompanion extends UpdateCompanion<TaskRecord> {
     this.deleted = const Value.absent(),
     this.attachments = const Value.absent(),
     this.location = const Value.absent(),
+    this.recurrence = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        listId = Value(listId),
@@ -1484,6 +1529,7 @@ class TaskRecordsCompanion extends UpdateCompanion<TaskRecord> {
     Expression<bool>? deleted,
     Expression<String>? attachments,
     Expression<String>? location,
+    Expression<String>? recurrence,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -1506,6 +1552,7 @@ class TaskRecordsCompanion extends UpdateCompanion<TaskRecord> {
       if (deleted != null) 'deleted': deleted,
       if (attachments != null) 'attachments': attachments,
       if (location != null) 'location': location,
+      if (recurrence != null) 'recurrence': recurrence,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -1530,6 +1577,7 @@ class TaskRecordsCompanion extends UpdateCompanion<TaskRecord> {
     Value<bool>? deleted,
     Value<String?>? attachments,
     Value<String?>? location,
+    Value<String?>? recurrence,
     Value<int>? rowid,
   }) {
     return TaskRecordsCompanion(
@@ -1552,6 +1600,7 @@ class TaskRecordsCompanion extends UpdateCompanion<TaskRecord> {
       deleted: deleted ?? this.deleted,
       attachments: attachments ?? this.attachments,
       location: location ?? this.location,
+      recurrence: recurrence ?? this.recurrence,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -1616,6 +1665,9 @@ class TaskRecordsCompanion extends UpdateCompanion<TaskRecord> {
     if (location.present) {
       map['location'] = Variable<String>(location.value);
     }
+    if (recurrence.present) {
+      map['recurrence'] = Variable<String>(recurrence.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -1644,6 +1696,7 @@ class TaskRecordsCompanion extends UpdateCompanion<TaskRecord> {
           ..write('deleted: $deleted, ')
           ..write('attachments: $attachments, ')
           ..write('location: $location, ')
+          ..write('recurrence: $recurrence, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -2185,6 +2238,7 @@ typedef $$TaskRecordsTableCreateCompanionBuilder =
       Value<bool> deleted,
       Value<String?> attachments,
       Value<String?> location,
+      Value<String?> recurrence,
       Value<int> rowid,
     });
 typedef $$TaskRecordsTableUpdateCompanionBuilder =
@@ -2208,6 +2262,7 @@ typedef $$TaskRecordsTableUpdateCompanionBuilder =
       Value<bool> deleted,
       Value<String?> attachments,
       Value<String?> location,
+      Value<String?> recurrence,
       Value<int> rowid,
     });
 
@@ -2312,6 +2367,11 @@ class $$TaskRecordsTableFilterComposer
 
   ColumnFilters<String> get location => $composableBuilder(
     column: $table.location,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get recurrence => $composableBuilder(
+    column: $table.recurrence,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -2419,6 +2479,11 @@ class $$TaskRecordsTableOrderingComposer
     column: $table.location,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get recurrence => $composableBuilder(
+    column: $table.recurrence,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$TaskRecordsTableAnnotationComposer
@@ -2494,6 +2559,11 @@ class $$TaskRecordsTableAnnotationComposer
 
   GeneratedColumn<String> get location =>
       $composableBuilder(column: $table.location, builder: (column) => column);
+
+  GeneratedColumn<String> get recurrence => $composableBuilder(
+    column: $table.recurrence,
+    builder: (column) => column,
+  );
 }
 
 class $$TaskRecordsTableTableManager
@@ -2546,6 +2616,7 @@ class $$TaskRecordsTableTableManager
                 Value<bool> deleted = const Value.absent(),
                 Value<String?> attachments = const Value.absent(),
                 Value<String?> location = const Value.absent(),
+                Value<String?> recurrence = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => TaskRecordsCompanion(
                 id: id,
@@ -2567,6 +2638,7 @@ class $$TaskRecordsTableTableManager
                 deleted: deleted,
                 attachments: attachments,
                 location: location,
+                recurrence: recurrence,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -2590,6 +2662,7 @@ class $$TaskRecordsTableTableManager
                 Value<bool> deleted = const Value.absent(),
                 Value<String?> attachments = const Value.absent(),
                 Value<String?> location = const Value.absent(),
+                Value<String?> recurrence = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => TaskRecordsCompanion.insert(
                 id: id,
@@ -2611,6 +2684,7 @@ class $$TaskRecordsTableTableManager
                 deleted: deleted,
                 attachments: attachments,
                 location: location,
+                recurrence: recurrence,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

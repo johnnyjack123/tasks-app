@@ -64,6 +64,7 @@ Task? taskFromVtodo(IcsComponent todo, {required String listId}) {
     sortOrder: _sortOrderOf(todo),
     attachments: attachmentsOf(todo),
     location: locationOf(todo),
+    recurrence: Recurrence.tryParse(todo.property('RRULE')?.value),
   );
 }
 
@@ -110,16 +111,24 @@ String writeTaskIcs(Task task, {String? base, required DateTime now}) {
         ? todo.remove('DESCRIPTION')
         : todo.setText('DESCRIPTION', task.notes);
   }
-  if (before?.dueDate != task.dueDate || before?.dueTime != task.dueTime) {
-    final date = task.dueDate, at = task.dueAt;
-    if (date == null) {
-      todo.remove('DUE');
-    } else if (at == null) {
-      todo.set('DUE', formatDate(date), params: {'VALUE': 'DATE'});
+  final dueChanged =
+      before?.dueDate != task.dueDate || before?.dueTime != task.dueTime;
+  if (dueChanged) _writeDate(todo, 'DUE', task);
+  final recurrenceChanged = before?.recurrence != task.recurrence;
+  if (recurrenceChanged) {
+    final recurrence = task.recurrence;
+    if (recurrence == null) {
+      todo
+        ..remove('RRULE')
+        ..remove('DTSTART');
     } else {
-      // UTC needs no VTIMEZONE, and every client converts it to its zone.
-      todo.set('DUE', formatUtc(at));
+      todo.set('RRULE', recurrence.rule);
     }
+  }
+  // An RRULE repeats from DTSTART (RFC 5545 §3.8.5.3), which this app keeps
+  // on the due date, as Apple Reminders does, and moves on with it.
+  if (task.recurrence != null && (dueChanged || recurrenceChanged)) {
+    _writeDate(todo, 'DTSTART', task);
   }
   if (before?.priority != task.priority) {
     task.priority == 0
@@ -157,6 +166,19 @@ String writeTaskIcs(Task task, {String? base, required DateTime now}) {
     ..set('DTSTAMP', stamp)
     ..set('LAST-MODIFIED', stamp);
   return calendar.write();
+}
+
+/// Writes the due date of [task] as the date property [name].
+void _writeDate(IcsComponent todo, String name, Task task) {
+  final date = task.dueDate, at = task.dueAt;
+  if (date == null) {
+    todo.remove(name);
+  } else if (at == null) {
+    todo.set(name, formatDate(date), params: {'VALUE': 'DATE'});
+  } else {
+    // UTC needs no VTIMEZONE, and every client converts it to its zone.
+    todo.set(name, formatUtc(at));
+  }
 }
 
 bool _sameList<T>(List<T> a, List<T> b) {

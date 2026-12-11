@@ -203,5 +203,19 @@
   "locationCurrent": "Aktueller Standort",
   "locationNothingFound": "Nichts gefunden.",
   "locationChosen": "Gewählt: {title}",
-  "locationSave": "Diesen Ort verwenden"
+  "locationSave": "Diesen Ort verwenden",
+  "repeat": "Wiederholen",
+  "repeatNever": "Nie",
+  "repeatDaily": "Täglich",
+  "repeatWeekdays": "Wochentags",
+  "repeatWeekly": "Wöchentlich",
+  "repeatBiweekly": "Alle 2 Wochen",
+  "repeatMonthly": "Monatlich",
+  "repeatYearly": "Jährlich",
+  "repeatCustom": "Benutzerdefiniert",
+  "repeatEveryDays": "{count, plural, =1{Täglich} other{Alle {count} Tage}}",
+  "repeatEveryWeeks": "{count, plural, =1{Wöchentlich} other{Alle {count} Wochen}}",
+  "repeatEveryMonths": "{count, plural, =1{Monatlich} other{Alle {count} Monate}}",
+  "repeatEveryYears": "{count, plural, =1{Jährlich} other{Alle {count} Jahre}}",
+  "repeatedTask": "Wieder fällig: {date}"
 }

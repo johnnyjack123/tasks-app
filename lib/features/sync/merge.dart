@@ -31,6 +31,9 @@ Task mergeTask({
         ? local.attachments
         : _withPending(remote.attachments, local.attachments),
     location: mine(SyncField.location) ? local.location : remote.location,
+    recurrence: mine(SyncField.recurrence)
+        ? local.recurrence
+        : remote.recurrence,
   );
 }
 

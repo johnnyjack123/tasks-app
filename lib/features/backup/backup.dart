@@ -67,6 +67,7 @@ String exportBackup(TaskStore store, {required DateTime now}) {
               case final files when files.isNotEmpty)
             'attachments': [for (final a in files) a.toJson()],
           if (task.location case final place?) 'location': place.toJson(),
+          if (task.recurrence case final repeat?) 'recurrence': repeat.rule,
         },
     ],
   });
@@ -156,6 +157,7 @@ Task? _taskFrom(Map<String, Object?> json) {
       final Map<String, Object?> place => TaskLocation.fromJson(place),
       _ => null,
     },
+    recurrence: Recurrence.tryParse(json['recurrence'] as String?),
   );
 }
 

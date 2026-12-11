@@ -400,6 +400,22 @@ class TaskRowState extends State<TaskRow> {
             ),
           ],
         ),
+      if (task.recurrence case final repeat? when due != null)
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              AppIcons.repeat,
+              size: caption.fontSize,
+              color: colors.textSecondary,
+            ),
+            SizedBox(width: tokens.spacing.xxs),
+            Text(
+              repeatLabel(l10n, repeat, due),
+              style: caption.copyWith(color: colors.textSecondary),
+            ),
+          ],
+        ),
       if (widget.listLabel case final label?)
         Text(
           label,

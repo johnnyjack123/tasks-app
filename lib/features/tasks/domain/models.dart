@@ -7,9 +7,11 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 
 import 'attachment.dart';
+import 'recurrence.dart';
 import 'task_location.dart';
 
 export 'attachment.dart';
+export 'recurrence.dart';
 export 'task_location.dart';
 
 /// Colour of a list. Stored as a name so it survives palette changes.
@@ -152,6 +154,7 @@ class Task {
     this.completedAt,
     this.attachments = const [],
     this.location,
+    this.recurrence,
   }) : assert(dueTime == null || dueDate != null);
 
   /// Becomes the iCalendar UID, so it is generated on the client and never
@@ -190,6 +193,13 @@ class Task {
   /// Where the task reminds, besides or instead of its due time.
   final TaskLocation? location;
 
+  /// How the task repeats (`RRULE`), from its [dueDate]; ignored without
+  /// one.
+  final Recurrence? recurrence;
+
+  /// Whether ticking the task off moves it on to a next date.
+  bool get repeats => recurrence != null && dueDate != null;
+
   bool get isCompleted => completedAt != null;
 
   /// Flagged means high priority (1–4), which is what Nextcloud Tasks shows
@@ -209,6 +219,7 @@ class Task {
     int? sortOrder,
     List<Attachment>? attachments,
     Object? location = _unset,
+    Object? recurrence = _unset,
   }) {
     final date = identical(dueDate, _unset)
         ? this.dueDate
@@ -237,6 +248,9 @@ class Task {
       location: identical(location, _unset)
           ? this.location
           : location as TaskLocation?,
+      recurrence: identical(recurrence, _unset)
+          ? this.recurrence
+          : recurrence as Recurrence?,
     );
   }
 
@@ -261,7 +275,8 @@ class Task {
       other.completedAt == completedAt &&
       other.sortOrder == sortOrder &&
       listEquals(other.attachments, attachments) &&
-      other.location == location;
+      other.location == location &&
+      other.recurrence == recurrence;
 
   @override
   int get hashCode => Object.hash(
@@ -277,6 +292,7 @@ class Task {
     sortOrder,
     Object.hashAll(attachments),
     location,
+    recurrence,
   );
 }
 

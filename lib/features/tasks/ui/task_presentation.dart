@@ -89,6 +89,32 @@ String _shortDayLabel(BuildContext context, DateTime due, DateTime today) {
       : DateFormat.yMMMEd(locale).format(due);
 }
 
+/// The name of a repeat: "Täglich", "Alle 3 Wochen", or "Benutzerdefiniert"
+/// for a rule from another app that the picker has no entry for.
+String repeatLabel(AppLocalizations l10n, Recurrence repeat, DateTime anchor) {
+  if (repeat.presetFor(anchor) case final preset?) {
+    return presetLabel(l10n, preset);
+  }
+  if (!repeat.isPlain) return l10n.repeatCustom;
+  final n = repeat.interval;
+  return switch (repeat.frequency!) {
+    RepeatFrequency.daily => l10n.repeatEveryDays(n),
+    RepeatFrequency.weekly => l10n.repeatEveryWeeks(n),
+    RepeatFrequency.monthly => l10n.repeatEveryMonths(n),
+    RepeatFrequency.yearly => l10n.repeatEveryYears(n),
+  };
+}
+
+String presetLabel(AppLocalizations l10n, RepeatPreset preset) =>
+    switch (preset) {
+      RepeatPreset.daily => l10n.repeatDaily,
+      RepeatPreset.weekdays => l10n.repeatWeekdays,
+      RepeatPreset.weekly => l10n.repeatWeekly,
+      RepeatPreset.biweekly => l10n.repeatBiweekly,
+      RepeatPreset.monthly => l10n.repeatMonthly,
+      RepeatPreset.yearly => l10n.repeatYearly,
+    };
+
 /// Section title in the scheduled view: "Heute", "Morgen",
 /// "Mittwoch, 10. Dezember".
 String longDayLabel(BuildContext context, DateTime day, DateTime today) {

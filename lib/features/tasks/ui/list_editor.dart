@@ -102,7 +102,9 @@ class _ListEditorState extends State<_ListEditor> {
                       placeholder: l10n.listName,
                       minLines: 1,
                       maxLines: 1,
-                      autofocus: true,
+                      // On a phone the keyboard would cover the colours
+                      // and symbols below.
+                      autofocus: !tokens.isTouchPlatform,
                       onChanged: (name) =>
                           store.updateList(list.id, name: name),
                       onSubmitted: (_) => _close(),

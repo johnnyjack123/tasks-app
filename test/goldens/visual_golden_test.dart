@@ -467,6 +467,29 @@ void main() {
     variant: TargetPlatformVariant.only(TargetPlatform.android),
   );
 
+  testGolden(
+    'list info as a sheet on a phone, dark',
+    (tester) async {
+      await pumpTestApp(
+        tester,
+        size: const Size(390, 760),
+        mode: AppThemeMode.dark,
+      );
+      final privat = find.text('Privat');
+      final finger = await tester.startGesture(tester.getCenter(privat));
+      await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
+      await finger.up();
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Listeninfo …'));
+      await tester.pumpAndSettle();
+      await expectLater(
+        find.byType(CupertinoApp),
+        matchesGoldenFile('list_editor_phone_dark.png'),
+      );
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
+
   // Phones get their own type scale and greys; the sidebar is the start page.
   testGolden(
     'app sidebar on a phone',

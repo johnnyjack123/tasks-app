@@ -1,26 +1,30 @@
 # Progress
 
-_Last updated: 2026-12-10 · v0.6.0: swipe actions on touch, touch row layout, Takeout repeats fixed_
+_Last updated: 2026-12-11 · v0.6.0 ready: CI builds, phone sizes, page turns, repeating tasks_
 
 ## Where we are
 
-The app is released on GitHub for each version (`tool/release.ps1`: Windows zip and setup exe, arm64
-APK); publishing a release makes `.github/workflows/desktop.yml` attach Windows x64, Linux x64 and Linux
-arm64 builds. On top of lists, subtasks, details, drag & drop, Mica/Glass and CalDAV sync it has:
-- Google Tasks import and JSON backups (Settings → Data);
+Every version is built, tested and published by GitHub Actions (`.github/workflows/release.yml`, on a
+pushed `v*` tag from `tool/release.ps1`): tests on Windows on ARM, Windows arm64/x64, Linux x64/arm64
+and the arm64 APK in parallel, then the release. `ci.yml` tests every push to main. On top of lists,
+subtasks, details, drag & drop, Mica/Glass and CalDAV sync it has:
+- Google Tasks import (running Takeout series become repeating tasks) and JSON backups;
+- repeating tasks (RRULE, Apple-style completion with a done copy), schema v5;
 - time reminders on Windows and Android, also while the app is closed;
 - background sync on Windows (Task Scheduler) and Android (WorkManager), none on Linux yet;
 - attachments uploaded to Nextcloud, location reminders on Android, an Android home-screen widget;
 - Linux: account password in the Secret Service keyring; no reminders yet;
-- on touch: iOS-style swipe actions on task rows (done/reopen; details, flag, delete).
+- on phones: iOS-sized type and controls, page turns by swiping, swipe actions toward the start.
 
 ## Next step
 
-1. **User tests** on the phone: swipes, the row layout, re-importing the Takeout file (should remove
-   the 429 missed repeats an earlier import added), background sync with the app closed, widget,
-   location reminder.
-2. **Repeating tasks** (RRULE in the VTODO) would let Google's running series come over; today only
-   their past, done occurrences do. Not requested yet.
+1. **Release v0.6.0** once the user has set the repository secret `ANDROID_DEBUG_KEYSTORE` (README,
+   Releases; the workflow refuses to release without it, so the APK keeps installing over the old one):
+   `powershell -File tool
+elease.ps1 -NotesFile <notes>` (notes drafted in the session's
+   scratchpad `notes_060.md`). Nothing builds locally any more.
+2. **User tests** on the phone: sizes and greys, page turns, row swipes, repeating tasks, re-importing
+   the Takeout file (removes 429 missed occurrences, adds 2 running series).
 3. Fix what the user reports.
 
 ## In flight / half-finished
@@ -64,6 +68,27 @@ Nothing.
   taller with the title stuck at the top. Desktop layout is pixel-identical (goldens unchanged).
 - **Swipes only with touch** (`AppSwipeActions`): with a mouse a drag moves the row. One row open at a
   time via a static slot that only a finger claims (a closing row must not re-claim it).
+- **Builds run on GitHub, not locally** (the user's request: the machine ran out of memory). Each job
+  on a runner of its own architecture (`windows-11-arm` for arm64 and for the tests, since goldens are
+  made on ARM64). The tag's annotation is the release notes (`git tag --cleanup=verbatim`).
+- **The APK stays signed with the user's debug key**, now from the secret `ANDROID_DEBUG_KEYSTORE`; a CI
+  key would stop it installing over the user's app. I may not read the keystore (deny rule), so the user
+  sets the secret; a tagged release fails without it, a manual run only warns.
+- **Phones get their own tokens** (`AppThemeData.isTouch`): 17 pt body in w500, 34 pt large title,
+  24 px circle; dark canvas black, light sidebar `E9E9EE` with secondary/danger/accent text darkened
+  (contrast test covers the phone palettes). Touch rows drop the hidden hover buttons' width.
+- **Page turns** (`AppPageTurn`): both pages stay in the tree (Offstage when hidden) so state survives;
+  swipe toward the end goes back, toward the start forward to the last list. Row swipe actions open
+  only toward the start now (the leading "done" swipe is gone, as in Apple Reminders), and
+  `AppDirectionalDrag` lets a closed row pass a swipe in the other direction to the page.
+- **Repeats follow Apple**: ticking off makes a completed copy (new id) and moves the task to the first
+  date after both its due date and today (no catching up on missed days); DTSTART = DUE, moved
+  together; COUNT decremented. Own RRULE engine (`Recurrence`) for DAILY/WEEKLY/MONTHLY/YEARLY with
+  INTERVAL, BYDAY (ordinals), BYMONTHDAY, BYMONTH, COUNT, UNTIL; other rules are kept verbatim, shown as
+  custom, and complete normally. Subtasks of a repeating task are left as they are. Clearing the due
+  date drops the repeat (an RRULE needs DTSTART).
+- **The pane shows a ticked repeating task for `completionLinger` before moving it on** (`_ticking`), so
+  it does not vanish from Today mid-tick; leaving the view commits pending ticks.
 - **Real Liquid Glass over the desktop is not possible natively either**: `HostBackdropBrush` only
   takes composition effects, and `DisplacementMapEffect`/`PixelShaderEffect` are NoComposition.
 
@@ -81,37 +106,36 @@ None blocking.
 - **Login Flow v2** would be friendlier than an app password.
 - **Glass on Windows/Linux** stays an imitation until Flutter uses Impeller there; a patched engine with
   a DirectComposition swapchain could let DWM blur behind the window, but not refract.
-- Per-monitor wallpapers, snap layouts, `AppDragFlight` gallery entry, persisting collapsed subtasks.
+- Per-monitor wallpapers, snap layouts, persisting collapsed subtasks; gallery entries for
+  `AppDragFlight`, `AppPageTurn` and `AppSwipeDismiss` are missing.
+- A re-imported Takeout whose series moved on to a newer open occurrence would add that occurrence as a
+  second repeating task (ids follow Google's occurrences).
 - **Goldens** only compare on Windows ARM64.
 
-## Verification state (2026-12-10, v0.6.0)
+## Verification state (2026-12-11)
 
-- `flutter analyze`: no issues. `flutter test --concurrency=4`: 256 passed, 2 skipped (shader tests,
-  need `--enable-impeller`); new: 5 touch tests (row layout, swipe open/delete/undo, long swipe
-  completes, one row open), 2 Takeout repeat tests, phone golden `app_list_phone.png`. Gallery goldens
-  updated for the swipe section; all desktop app goldens unchanged.
-- The user's real Takeout export (2915 tasks) through `planGoogleImport`: 132 open, 2340 completed,
-  429 hidden left out (before: 561 open). Only counts were printed; the probe test was deleted.
-- Intermediate commits 4c22980 and 6c78e9f analyzed and their tests run in a separate worktree.
-- Earlier (v0.5.0): the default test concurrency hung while Gradle daemons held the RAM; use
-  `gradlew --stop` and `--concurrency=4`.
-- GitHub Actions run 48545347913 (dispatched on main, before the version bump): Windows x64, Linux
-  x64 and Linux arm64 all green (2–4 min each). The keyring tests (3) passed against a real
-  gnome-keyring on both Linux runners. Artifacts checked: x86-64 setup exe and zip, x86-64 and
-  aarch64 ELF binaries with `libsqlite3.so` bundled.
-- Local: `flutter build windows --release` and `flutter build apk --release` OK (APK 20.9 MB;
-  `SyncWorker` kept by R8, work-runtime merged). `package_windows.ps1` built zip + setup; the setup
-  is ARM64, `asInvoker`, and its payload unpacks with the system tar.
-- **Not verified**: swipes and the row layout on a real phone (only widget tests and the golden),
-  the Android background run on a device (WorkManager scheduling, the headless
-  engine, the awaitIdle gate), the Linux app's window and keyring prompt on a real desktop (WSL could
-  not start its VM), installing from the setup exe end to end (would replace the user's install),
-  plus everything listed before: phone features, real Nextcloud upload, OLE drag with a real mouse,
-  toast click with the app closed.
+- `flutter analyze`: no issues. `flutter test --concurrency=4`: 339 passed, 2 skipped (shader tests).
+  New: 18 recurrence engine tests, 14 repeating-task tests (store, VTODO, merge, backup, v4→v5
+  migration, details picker + tick + undo), 4 Takeout series tests, 4 page-turn tests, contrast for
+  the phone palettes, goldens `app_sidebar_phone`, `app_list_phone_dark`, `app_page_turn_phone`
+  (looked at: half-turned page with parallax, dim and edge shadow), details goldens with the Repeat row.
+- GitHub Actions run 48604518007 (release.yml dispatched on main 929c31e): test on windows-11-arm
+  (goldens compare there), Windows arm64/x64, Linux x64/arm64 (keyring tests), Android all green; the
+  release job skipped as intended without a tag. CI run 48601409018 green.
+- The user's Takeout through the new import (probe test, deleted): 14 series, 2 running (weekly
+  WE+SA, weekly TU) come in as series tasks due 2026-12-12 and 12-15; only rules and counts printed.
+- **Not verified**: anything on a real phone (sizes, page turns, swipes, repeats), a tagged release run
+  (needs the secret), plus the older items: Android background run, Linux desktop, setup exe end to
+  end, real Nextcloud, toast click with the app closed.
 
 ---
 
 ## Log
+
+### 2026-12-11
+- CI: release.yml builds and publishes everything on GitHub's runners; ci.yml tests main.
+- Phone tokens (larger, bolder, deeper greys), page turns by swiping, swipe-to-close details.
+- Repeating tasks (RRULE, schema v5), running Takeout series imported as repeating tasks.
 
 ### 2026-12-10
 - Swipe actions on touch, touch row layout fix, Takeout missed repeats skipped and cleaned up; v0.6.0.
@@ -124,26 +148,9 @@ None blocking.
   (Android), home-screen widget (Android); schema v4.
 
 
-### 2026-12-09
-- Round 3:
-  - CalDAV sync (ICS, DAV client, merge, engine, controller, sync button);
-  - own app icon;
-  - rename to "Tasks";
-  - touch drag and menu;
-  - Android: shader glass, Keystore cipher, back button, system bars.
-- Round 2:
-  - faster strike;
-  - drag lift/land/fly-back;
-  - language setting;
-  - Nextcloud account;
-  - install scripts.
-- Round 1:
-  - animated strike-through and completed section;
-  - drop gaps;
-  - self-drawn Mica.
-- Earlier: native ARM64 toolchain; settings table and sheet; custom title bar; Liquid Glass in `AppSurface`.
-
-### 2026-12-08
-- Design system: menus, toasts, modal, calendar, chips, switch, disclosure, text area, drag feedback.
-- Tasks UI: selection, keyboard, details panel, list editor, undo, drag & drop, appear animations.
-- Persistence: Drift/SQLite, `TaskPersistence` with per-field dirty bits, default list, flush on exit.
+### Earlier
+- 2026-12-09: CalDAV sync, app icon, rename to "Tasks", touch drag and menu, Android glass/Keystore/
+  back button; strike-through and completed section, drag animations, language setting, Nextcloud
+  account, install scripts, self-drawn Mica, native ARM64 toolchain, settings, custom title bar.
+- 2026-12-08: design system primitives, tasks UI (selection, keyboard, details, undo, drag & drop),
+  Drift persistence with per-field dirty bits.

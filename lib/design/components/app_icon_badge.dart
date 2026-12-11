@@ -16,6 +16,7 @@ class AppIconBadge extends StatelessWidget {
     required this.accent,
     this.size = AppBadgeSize.small,
     this.inverted = false,
+    this.square = false,
   });
 
   final IconData icon;
@@ -25,6 +26,10 @@ class AppIconBadge extends StatelessWidget {
   /// Swaps fill and glyph colours, for badges placed on an [AppAccent.fill]
   /// background such as a selected tile.
   final bool inverted;
+
+  /// A rounded square instead of a circle, for the rows of a settings page,
+  /// where circles are list icons.
+  final bool square;
 
   @override
   Widget build(BuildContext context) {
@@ -44,7 +49,8 @@ class AppIconBadge extends StatelessWidget {
         width: diameter,
         height: diameter,
         decoration: BoxDecoration(
-          shape: BoxShape.circle,
+          shape: square ? BoxShape.rectangle : BoxShape.circle,
+          borderRadius: square ? BorderRadius.circular(tokens.radii.sm) : null,
           color: inverted ? accent.onFill : accent.fill,
         ),
         child: Icon(

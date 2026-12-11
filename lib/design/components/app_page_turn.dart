@@ -21,6 +21,7 @@ class AppPageTurn extends StatefulWidget {
     required this.front,
     required this.showFront,
     required this.onShowFrontChanged,
+    this.canTurnForward = true,
   });
 
   final Widget back;
@@ -31,12 +32,33 @@ class AppPageTurn extends StatefulWidget {
   /// [showFront] back.
   final ValueChanged<bool> onShowFrontChanged;
 
+  /// Whether a swipe anywhere on [back] brings [front] back. Off where the
+  /// front page depends on what was swiped, e.g. a task's details, which a
+  /// row brings in through [maybeOf].
+  final bool canTurnForward;
+
+  /// The nearest page turn around [context], for a widget on its back page
+  /// to turn it forward with its own drag.
+  static AppPageTurnDrag? maybeOf(BuildContext context) =>
+      context.findAncestorStateOfType<_AppPageTurnState>();
+
   @override
   State<AppPageTurn> createState() => _AppPageTurnState();
 }
 
+/// Turns an [AppPageTurn] with a drag that started outside it, e.g. a row
+/// swiped toward the start that brings in its details page.
+abstract interface class AppPageTurnDrag {
+  /// Starts turning toward the front page; call before showing it, so the
+  /// page follows the finger instead of turning by itself.
+  void startForward();
+  void update(DragUpdateDetails details);
+  void end(DragEndDetails details);
+}
+
 class _AppPageTurnState extends State<AppPageTurn>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin
+    implements AppPageTurnDrag {
   /// 0 with [AppPageTurn.back] shown, 1 with [AppPageTurn.front].
   late final AnimationController _progress;
   late bool _target;
@@ -72,10 +94,23 @@ class _AppPageTurnState extends State<AppPageTurn>
     super.dispose();
   }
 
-  bool _accepts(double toEnd) =>
-      toEnd > 0 ? _progress.value > 0 : _progress.value < 1;
+  bool _accepts(double toEnd) => toEnd > 0
+      ? _progress.value > 0
+      : widget.canTurnForward && _progress.value < 1;
 
   void _onDragStart(DragStartDetails details) => _progress.stop();
+
+  @override
+  void startForward() {
+    _progress.stop();
+    _target = true;
+  }
+
+  @override
+  void update(DragUpdateDetails details) => _onDragUpdate(details);
+
+  @override
+  void end(DragEndDetails details) => _onDragEnd(details);
 
   void _onDragUpdate(DragUpdateDetails details) {
     final delta = details.primaryDelta ?? 0;

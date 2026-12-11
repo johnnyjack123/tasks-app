@@ -161,6 +161,12 @@ class AppColors {
 
   final Map<AppHue, AppAccent> hues;
 
+  /// Behind grouped rows, as on a settings page.
+  Color get groupedBackground => sidebar;
+
+  /// The rounded cards grouped rows sit on.
+  Color get groupedCard => surfaceRaised;
+
   /// The colour roles for a list hue.
   AppAccent hue(AppHue hue) => hues[hue]!;
 

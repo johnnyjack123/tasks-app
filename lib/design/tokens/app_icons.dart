@@ -43,6 +43,25 @@ abstract final class AppIcons {
   static const IconData download = CupertinoIcons.arrow_down_to_line;
   static const IconData location = CupertinoIcons.location;
   static const IconData repeat = CupertinoIcons.repeat;
+  static const IconData language = CupertinoIcons.globe;
+  static const IconData appearance = CupertinoIcons.circle_lefthalf_fill;
+  static const IconData density = CupertinoIcons.text_justify;
+  static const IconData separation = CupertinoIcons.square_stack_3d_up_fill;
+  static const IconData corners = CupertinoIcons.app;
+  static const IconData glass = CupertinoIcons.sparkles;
+  static const IconData window = CupertinoIcons.macwindow;
+  static const IconData exportFile = CupertinoIcons.square_arrow_up;
+  static const IconData importFile = CupertinoIcons.square_arrow_down;
+  static const IconData cloud = CupertinoIcons.cloud_fill;
+  static const IconData time = CupertinoIcons.clock_fill;
+  static const IconData calendarFill = CupertinoIcons.calendar;
+  static const IconData bell = CupertinoIcons.bell_fill;
+  static const IconData about = CupertinoIcons.info_circle_fill;
+  static const IconData notes = CupertinoIcons.text_alignleft;
+  static const IconData star = CupertinoIcons.star;
+  static const IconData starFill = CupertinoIcons.star_fill;
+  static const IconData clock = CupertinoIcons.clock;
+  static const IconData choose = CupertinoIcons.chevron_up_chevron_down;
 
   static const IconData listGeneric = CupertinoIcons.list_bullet;
   static const IconData listHome = CupertinoIcons.house_fill;

@@ -166,6 +166,20 @@ class AppMetrics {
 
   double get toastMaxWidth => 440;
 
+  /// The round "new" button floating over a phone's list, and its glyph.
+  double get fabSize => 58;
+  double get fabGlyph => 28;
+
+  /// Widest a page's grouped content gets; wider windows centre it.
+  double get pageMaxWidth => 640;
+
+  /// The bar at the top of a sheet that shows it can be dragged away.
+  double get grabberWidth => 36;
+  double get grabberHeight => 5;
+
+  /// How far, as a share of its height, a sheet must be dragged down to go.
+  double get sheetDismissFraction => 0.3;
+
   /// Window caption buttons (minimize, maximize, close), sized like
   /// Windows 11's so they sit where users expect them.
   double get captionButtonWidth => 46;

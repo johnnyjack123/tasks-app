@@ -550,6 +550,144 @@ class _DesignGalleryPaneState extends State<DesignGalleryPane> {
             _MicaSample(active: active),
           ),
       ]),
+      _Section('Pages: grouped rows, choices, floating button', [
+        _State(
+          'form section',
+          SizedBox(
+            width: 360,
+            child: AppFormSection(
+              header: 'Darstellung',
+              footer: 'Eine Erklärung unter der Karte.',
+              children: [
+                AppFormRow(
+                  leading: AppIconBadge(
+                    icon: AppIcons.language,
+                    accent: colors.hue(AppHue.blue),
+                    square: true,
+                  ),
+                  title: 'Sprache',
+                  value: 'Deutsch',
+                  trailing: Icon(
+                    AppIcons.choose,
+                    size: tokens.metrics.disclosureSize,
+                    color: colors.textPlaceholder,
+                  ),
+                  onPressed: () {},
+                ),
+                AppFormRow(
+                  leading: AppIconBadge(
+                    icon: AppIcons.glass,
+                    accent: colors.hue(AppHue.cyan),
+                    square: true,
+                  ),
+                  title: 'Liquid Glass',
+                  subtitle: 'Menüs, Panels und Leisten aus Glas',
+                  trailing: AppSwitch(
+                    value: true,
+                    onChanged: (_) {},
+                    semanticLabel: 'Liquid Glass',
+                  ),
+                ),
+                AppFormRow(
+                  leading: AppIconBadge(
+                    icon: AppIcons.cloud,
+                    accent: colors.hue(AppHue.blue),
+                    square: true,
+                  ),
+                  title: 'anna auf cloud.example.com',
+                  subtitle: 'Synchronisierung fehlgeschlagen',
+                  alert: true,
+                  chevron: true,
+                  onPressed: () {},
+                ),
+                AppFormRow(title: 'Verbinden', accent: true, onPressed: () {}),
+                AppFormRow(
+                  title: 'Verbinden (gesperrt)',
+                  accent: true,
+                  enabled: false,
+                  onPressed: () {},
+                ),
+                AppFormRow(
+                  title: 'Abmelden',
+                  destructive: true,
+                  onPressed: () {},
+                ),
+              ],
+            ),
+          ),
+          background: colors.groupedBackground,
+        ),
+        _State(
+          'form row · hover',
+          SizedBox(
+            width: 280,
+            child: AppInteractionOverride(
+              hovered: true,
+              child: AppFormSection(
+                children: [
+                  AppFormRow(title: 'Backup exportieren', onPressed: () {}),
+                ],
+              ),
+            ),
+          ),
+          background: colors.groupedBackground,
+        ),
+        _State(
+          'form field rows',
+          SizedBox(
+            width: 280,
+            child: AppFormSection(
+              footer: 'Fehler unter der Karte',
+              footerAlert: true,
+              children: [
+                AppFormFieldRow(
+                  label: 'Server-Adresse',
+                  placeholder: 'cloud.example.com',
+                  controller: _server,
+                ),
+              ],
+            ),
+          ),
+          background: colors.groupedBackground,
+        ),
+        _State(
+          'menu of choices',
+          AppMenuPanel(
+            autofocus: false,
+            onClose: () {},
+            entries: [
+              AppMenuItem(
+                label: 'Komfortabel',
+                checked: true,
+                onSelected: () {},
+              ),
+              AppMenuItem(label: 'Kompakt', onSelected: () {}),
+            ],
+          ),
+          background: colors.canvas,
+        ),
+        _State(
+          'floating button',
+          AppFloatingButton(
+            icon: AppIcons.addPlain,
+            semanticLabel: 'Neue Aufgabe',
+            onPressed: () {},
+          ),
+          background: colors.canvas,
+        ),
+        _State(
+          'floating button · pressed',
+          AppInteractionOverride(
+            pressed: true,
+            child: AppFloatingButton(
+              icon: AppIcons.addPlain,
+              semanticLabel: 'Neue Aufgabe',
+              onPressed: () {},
+            ),
+          ),
+          background: colors.canvas,
+        ),
+      ]),
       _Section('Menu, toast, surfaces', [
         _State(
           'menu',

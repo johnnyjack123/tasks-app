@@ -442,3 +442,60 @@ class AppDisclosure extends StatelessWidget {
     );
   }
 }
+
+/// The round button that floats over a phone's list for its main action,
+/// such as adding a task: big, in the accent colour, raised above the rows.
+class AppFloatingButton extends StatelessWidget {
+  const AppFloatingButton({
+    super.key,
+    required this.icon,
+    required this.semanticLabel,
+    required this.onPressed,
+    this.accent,
+  });
+
+  final IconData icon;
+  final String semanticLabel;
+  final VoidCallback? onPressed;
+
+  /// Colour roles; defaults to the app accent, e.g. the list's colour.
+  final AppAccent? accent;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    final motion = tokens.motion;
+    final metrics = tokens.metrics;
+    final accent = this.accent ?? tokens.colors.accent;
+    final shape = BorderRadius.circular(tokens.radii.pill);
+
+    return AppPressable(
+      onPressed: onPressed,
+      semanticLabel: semanticLabel,
+      focusRingRadius: shape,
+      builder: (context, state) => AnimatedScale(
+        scale: state.pressed ? motion.pressScaleLarge : 1,
+        duration: motion.quick,
+        curve: motion.standardCurve,
+        child: Container(
+          width: metrics.fabSize,
+          height: metrics.fabSize,
+          decoration: BoxDecoration(
+            color: accent.fill,
+            borderRadius: shape,
+            boxShadow: tokens.elevation.overlay.shadows,
+          ),
+          foregroundDecoration: state.pressed || state.hovered
+              ? BoxDecoration(
+                  color: state.pressed
+                      ? tokens.colors.fillPressed
+                      : tokens.colors.fillHover,
+                  borderRadius: shape,
+                )
+              : null,
+          child: Icon(icon, size: metrics.fabGlyph, color: accent.onFill),
+        ),
+      ),
+    );
+  }
+}

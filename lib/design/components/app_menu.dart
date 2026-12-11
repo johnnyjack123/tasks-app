@@ -5,7 +5,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../theme/app_theme.dart';
+import '../tokens/app_icons.dart';
 import 'app_pressable.dart';
+import 'app_sheet.dart';
 import 'app_structure.dart';
 import 'app_surface.dart';
 
@@ -23,6 +25,7 @@ final class AppMenuItem extends AppMenuEntry {
     this.destructive = false,
     this.enabled = true,
     this.shortcut,
+    this.checked = false,
   });
 
   final String label;
@@ -36,6 +39,9 @@ final class AppMenuItem extends AppMenuEntry {
 
   /// Display-only shortcut hint, e.g. "Strg+I".
   final String? shortcut;
+
+  /// Marks the current choice of a menu of options with a checkmark.
+  final bool checked;
 }
 
 final class AppMenuSeparator extends AppMenuEntry {
@@ -48,13 +54,26 @@ final class AppMenuSectionLabel extends AppMenuEntry {
 }
 
 /// Opens a menu with its top-left corner at the global [position], flipped
-/// to stay on screen.
+/// to stay on screen. With touch the menu is a sheet from the bottom edge
+/// instead, in reach of the thumb, as phones show choices.
+///
+/// With [alignEnd] the menu's top-right corner is at [position] instead, for
+/// a menu that opens under a value shown at the end of a row.
 void showAppMenu({
   required BuildContext context,
   required Offset position,
   required List<AppMenuEntry> entries,
+  bool alignEnd = false,
 }) {
   if (entries.isEmpty) return;
+  if (context.tokens.isTouchPlatform) {
+    // The choice runs once the sheet is gone, so what it changes is seen.
+    showAppSheet<AppMenuItem>(
+      context: context,
+      builder: (_) => _MenuSheet(entries: entries),
+    ).then((item) => item?.onSelected());
+    return;
+  }
   final overlay = Overlay.of(context, rootOverlay: true);
   final theme = AppTheme.of(context);
   final overlayBox = overlay.context.findRenderObject()! as RenderBox;
@@ -72,20 +91,33 @@ void showAppMenu({
   entry = OverlayEntry(
     builder: (_) => AppThemeScope(
       data: theme,
-      child: _MenuOverlay(anchor: anchor, entries: entries, onClose: close),
+      child: _MenuOverlay(
+        anchor: anchor,
+        alignEnd: alignEnd,
+        entries: entries,
+        onClose: close,
+      ),
     ),
   );
   overlay.insert(entry);
 }
 
-/// Opens a menu just below the widget that owns [context].
-void showAppMenuBelow(BuildContext context, List<AppMenuEntry> entries) {
+/// Opens a menu just below the widget that owns [context], from its start
+/// edge, or from its end edge with [alignEnd].
+void showAppMenuBelow(
+  BuildContext context,
+  List<AppMenuEntry> entries, {
+  bool alignEnd = false,
+}) {
   final box = context.findRenderObject()! as RenderBox;
   final gap = context.tokens.spacing.xs;
   showAppMenu(
     context: context,
-    position: box.localToGlobal(Offset(0, box.size.height + gap)),
+    position: box.localToGlobal(
+      Offset(alignEnd ? box.size.width : 0, box.size.height + gap),
+    ),
     entries: entries,
+    alignEnd: alignEnd,
   );
 }
 
@@ -131,14 +163,133 @@ class AppContextMenuRegion extends StatelessWidget {
   }
 }
 
+/// A menu's entries as the rows of a sheet.
+class _MenuSheet extends StatelessWidget {
+  const _MenuSheet({required this.entries});
+
+  final List<AppMenuEntry> entries;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    final colors = tokens.colors;
+    final spacing = tokens.spacing;
+
+    return SingleChildScrollView(
+      padding: EdgeInsets.fromLTRB(
+        spacing.sm,
+        spacing.sm,
+        spacing.sm,
+        spacing.md,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final entry in entries)
+            switch (entry) {
+              AppMenuItem() => _MenuSheetItem(item: entry),
+              AppMenuSeparator() => Padding(
+                padding: EdgeInsets.symmetric(vertical: spacing.xs),
+                child: const AppDivider(),
+              ),
+              AppMenuSectionLabel(:final label) => Padding(
+                padding: EdgeInsets.fromLTRB(
+                  spacing.md,
+                  spacing.sm,
+                  spacing.md,
+                  spacing.xxs,
+                ),
+                child: Text(
+                  label,
+                  style: tokens.typography.captionEmphasis.copyWith(
+                    color: colors.textSecondary,
+                  ),
+                ),
+              ),
+            },
+        ],
+      ),
+    );
+  }
+}
+
+class _MenuSheetItem extends StatelessWidget {
+  const _MenuSheetItem({required this.item});
+
+  final AppMenuItem item;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    final colors = tokens.colors;
+    final spacing = tokens.spacing;
+    final radius = BorderRadius.circular(tokens.radii.md);
+    final foreground = item.destructive
+        ? colors.textDanger
+        : colors.textPrimary;
+    final leading = item.leading;
+
+    return AppPressable(
+      onPressed: item.enabled ? () => Navigator.of(context).pop(item) : null,
+      selected: item.checked,
+      enlargeHitTarget: false,
+      focusRingRadius: radius,
+      builder: (context, state) => Opacity(
+        opacity: state.enabled ? 1 : colors.disabledOpacity,
+        child: AnimatedContainer(
+          duration: tokens.motion.quick,
+          curve: tokens.motion.standardCurve,
+          constraints: BoxConstraints(
+            minHeight: tokens.metrics.minTouchTarget + spacing.xs,
+          ),
+          padding: EdgeInsets.symmetric(horizontal: spacing.md),
+          decoration: BoxDecoration(
+            color: state.pressed ? colors.fillPressed : null,
+            borderRadius: radius,
+          ),
+          child: Row(
+            children: [
+              if (leading != null) ...[
+                leading,
+                SizedBox(width: spacing.md),
+              ] else if (item.icon != null) ...[
+                Icon(
+                  item.icon,
+                  size: tokens.metrics.iconSize,
+                  color: foreground,
+                ),
+                SizedBox(width: spacing.md),
+              ],
+              Expanded(
+                child: Text(
+                  item.label,
+                  style: tokens.typography.body.copyWith(color: foreground),
+                ),
+              ),
+              if (item.checked)
+                Icon(
+                  AppIcons.check,
+                  size: tokens.metrics.iconSize,
+                  color: colors.accentText,
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _MenuOverlay extends StatelessWidget {
   const _MenuOverlay({
     required this.anchor,
+    required this.alignEnd,
     required this.entries,
     required this.onClose,
   });
 
   final Offset anchor;
+  final bool alignEnd;
   final List<AppMenuEntry> entries;
   final VoidCallback onClose;
 
@@ -172,7 +323,11 @@ class _MenuOverlay extends StatelessWidget {
               ),
             ),
             CustomSingleChildLayout(
-              delegate: _MenuLayout(anchor: anchor, margin: tokens.spacing.sm),
+              delegate: _MenuLayout(
+                anchor: anchor,
+                alignEnd: alignEnd,
+                margin: tokens.spacing.sm,
+              ),
               child: TweenAnimationBuilder<double>(
                 tween: Tween(begin: 0, end: 1),
                 duration: motion.quick,
@@ -181,7 +336,9 @@ class _MenuOverlay extends StatelessWidget {
                   opacity: t,
                   child: Transform.scale(
                     scale: lerpDouble(motion.popoverEnterScale, 1, t),
-                    alignment: Alignment.topLeft,
+                    alignment: alignEnd
+                        ? Alignment.topRight
+                        : Alignment.topLeft,
                     child: child,
                   ),
                 ),
@@ -199,9 +356,14 @@ class _MenuOverlay extends StatelessWidget {
 }
 
 class _MenuLayout extends SingleChildLayoutDelegate {
-  _MenuLayout({required this.anchor, required this.margin});
+  _MenuLayout({
+    required this.anchor,
+    required this.alignEnd,
+    required this.margin,
+  });
 
   final Offset anchor;
+  final bool alignEnd;
   final double margin;
 
   @override
@@ -216,7 +378,9 @@ class _MenuLayout extends SingleChildLayoutDelegate {
 
   @override
   Offset getPositionForChild(Size size, Size childSize) {
-    var x = anchor.dx;
+    var x = alignEnd
+        ? math.max(margin, anchor.dx - childSize.width)
+        : anchor.dx;
     var y = anchor.dy;
     if (x + childSize.width > size.width - margin) {
       x = math.max(margin, anchor.dx - childSize.width);
@@ -229,7 +393,9 @@ class _MenuLayout extends SingleChildLayoutDelegate {
 
   @override
   bool shouldRelayout(_MenuLayout oldDelegate) =>
-      oldDelegate.anchor != anchor || oldDelegate.margin != margin;
+      oldDelegate.anchor != anchor ||
+      oldDelegate.alignEnd != alignEnd ||
+      oldDelegate.margin != margin;
 }
 
 /// The panel of a menu without positioning; [showAppMenu] places it, the
@@ -329,6 +495,7 @@ class _MenuItemView extends StatelessWidget {
             }
           : null,
       autofocus: autofocus,
+      selected: item.checked,
       showFocusRing: false,
       enlargeHitTarget: false,
       focusRingRadius: BorderRadius.circular(tokens.radii.sm),
@@ -376,6 +543,16 @@ class _MenuItemView extends StatelessWidget {
                     style: tokens.typography.body.copyWith(color: foreground),
                   ),
                 ),
+                if (item.checked) ...[
+                  SizedBox(width: spacing.md),
+                  Icon(
+                    AppIcons.check,
+                    size: tokens.metrics.iconSize,
+                    color: highlighted
+                        ? colors.accent.onFill
+                        : colors.accentText,
+                  ),
+                ],
                 if (item.shortcut case final shortcut?) ...[
                   SizedBox(width: spacing.lg),
                   Text(

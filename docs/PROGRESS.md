@@ -137,7 +137,9 @@ None blocking.
   phone list with flags and +, details page while turning and settled, quick add sheet, Android's
   calendar and clock dial (Material icons load in tests now), a menu and list info as bottom sheets,
   the gallery.
-- v0.7.0 released by run 48842294840 (all jobs green, 7 assets).
+- v0.7.0 released by run 48842294840, v0.7.1 by run 48843590750 (all jobs green, 7 assets each).
+- Repo made public on 2026-12-11 after auditing all history (noreply identity only, no keys or
+  personal data); Actions minutes are free for public repos.
 - **Not verified**: anything on a real phone (swipe feel, pickers, keyboard with the sheet), the scroll
   fix on the user's laptop, plus the older items: Android background run, Linux desktop, setup exe end
   to end, real Nextcloud, toast click with the app closed.

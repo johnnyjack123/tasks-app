@@ -229,6 +229,27 @@ void main() {
     variant: TargetPlatformVariant.only(TargetPlatform.windows),
   );
 
+  testWidgets('on a phone a swipe toward the end follows the finger back '
+      'out of the settings', (tester) async {
+    await pumpTestApp(tester, size: const Size(390, 760));
+    await tester.tap(find.bySemanticsLabel('Einstellungen'));
+    await tester.pumpAndSettle();
+    final title = find.text('Darstellung');
+    final start = tester.getTopLeft(title).dx;
+
+    final gesture = await tester.startGesture(const Offset(100, 400));
+    for (var i = 0; i < 10; i++) {
+      await gesture.moveBy(const Offset(10, 0));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    expect(tester.getTopLeft(title).dx, greaterThan(start + 50));
+    await gesture.moveBy(const Offset(150, 0));
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(title, findsNothing);
+    expect(find.text('Meine Listen'), findsOneWidget);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
   testWidgets('the gear in the sidebar opens the settings with Mica', (
     tester,
   ) async {

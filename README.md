@@ -5,7 +5,9 @@ Flutter, Windows first, Android second; macOS, Linux and iOS from the same code 
 
 Status: lists, subtasks, due dates with optional times, details panel, drag & drop (mouse and touch)
 and keyboard control work and are stored in SQLite. Backups go to a JSON file, and Google Tasks can be
-imported (Settings → Data). Completed tasks move into a collapsible "Completed" section at the end of each list.
+imported (Settings → Data). Completed tasks move into a collapsible "Completed" section at the end of each list,
+flagged tasks lead their list, and a ticked task shows a toast with **Undo**. Links in titles and notes
+open in the browser.
 Tasks and lists sync with a Nextcloud account over CalDAV (see [Sync](#sync)). Custom title bar, Mica
 (drawn by the app, see below) and an optional Liquid Glass material are in. The UI is in German and
 English (Settings → Language); the app is called "Tasks" in every language. Files dropped on a task
@@ -101,22 +103,33 @@ To build it yourself (`flutter build linux --release`), see the packages the wor
 | `→` `←` | expand / collapse subtasks |
 | `Esc` | close details, deselect, clear search |
 
-On touch screens, a long press picks up a task or list to drag it; holding still without moving opens
-its menu instead (completed tasks open the menu at once). Android's back button closes the details,
-then returns from a list to the sidebar.
+On touch screens, a long press picks up a task or list to drag it. Holding still without moving flags
+or unflags a task (completed tasks at once) and opens a list's menu; menus open as bottom sheets.
+Android's back button closes the details, then returns from a list to the sidebar.
+
+The settings are a page of their own (`pushAppPage`, `ShellPage`) with grouped rows as on iOS
+(`AppFormSection`): the Nextcloud account, language and display options chosen from menus, reminders,
+backups, the Google import and the app's version. Connecting Nextcloud and the Google import are pages
+too. Escape, the back button and, on touch, a swipe toward the end go back.
 
 On a phone (the narrow layout) the sidebar and the list are two pages (`AppPageTurn`): the list slides
 in over the sidebar, and a sideways swipe anywhere turns the page with the finger, toward the end back to
 the sidebar, toward the start forward to the last list; let go past halfway or flung, it turns, else it
-springs back. The floating details panel goes with a swipe toward the end as well (`AppSwipeDismiss`).
+springs back.
 
-Swiping a task toward the start uncovers **Details**, **Flag** and **Delete**, as in Apple Reminders
-(`AppSwipeActions`); a long swipe past about half the row deletes at once, with undo and a haptic tick at
-the threshold. Rows open only that way, so a swipe toward the end over a row turns the page instead: a
-drag recognizer that knows its direction (`AppDirectionalDrag`) lets a closed row pass it on. One row is
-open at a time; a tap, scrolling or opening another row closes it. Screen readers get the same actions as
-custom actions of the row. With touch, task rows are one finger target (44 px) tall: title and circle are
-centred in that first line, and the circle takes taps across the gutter and the gap to the title.
+Swiping a task toward the start pulls its **details page** in under the finger, the same page turn one
+level deeper (`AppPageTurn.maybeOf(context).startForward()`); a swipe toward the end, the back button or
+Android's back sends it away. The details page has Android's calendar and clock dial for date and time
+(`showAppDatePicker`, `showAppTimePicker`) and **Delete task** at its end. A swipe toward the end over a
+row turns the page instead: a drag recognizer that knows its direction (`AppDirectionalDrag`) passes it
+on. Rows show only the flag button, no info button. With touch, task rows are one finger target (44 px)
+tall: title and circle are centred in that first line, and the circle takes taps across the gutter and the
+gap to the title.
+
+The round **+** at the bottom end adds a task at the top of the list from a sheet in the style of Google
+Tasks (`showQuickAdd`): title, notes, date and time, flag, **Save**. Smart lists fill in what they show
+(Today and Scheduled a date, Flagged the flag). The task is added once the sheet has slid away. On the
+desktop the inline "New task" row stays and the details stay a docked or floating panel.
 
 Touch platforms get their own type scale and sizes (`AppTypography.forPlatform`, `AppMetrics.of(…,
 touch: true)`): iOS's 17 pt body and 34 pt large title in heavier weights, a 24 px circle, larger badges
@@ -158,14 +171,14 @@ lib/
     tasks/domain/       Task and TaskList, shaped after iCalendar VTODO
     tasks/data/         TaskStore (in-memory source of truth), Drift database, TaskPersistence
                         (writes changes with per-field dirty bits for the sync)
-    tasks/ui/           task list, rows, details panel, list editor, drag & drop
-    settings/           settings sheet, language choice, and their storage
+    tasks/ui/           task list, rows, details panel/page, quick add sheet, list editor, drag & drop
+    settings/           settings page, language choice, and their storage
     attachments/        files of tasks: Nextcloud WebDAV upload/download, drop targets, details section
     reminders/          time reminders, location reminders (geofences) and the place picker
     widget/             the snapshot the Android home-screen widget shows
-    sync/               Nextcloud account and sheet; ics/ (lossless iCalendar, VTODO mapping),
+    sync/               Nextcloud account and page; ics/ (lossless iCalendar, VTODO mapping),
                         dav_client, merge, sync_engine, sync_controller (when to sync), sync_button
-    shell/              sidebar, layout, navigation, shortcuts
+    shell/              sidebar, layout, navigation, shortcuts, ShellPage (frame of a page)
   platform/             window chrome (title bar, caption buttons) behind an interface; the
                         wallpaper source for Mica and the password cipher (DPAPI via dart:ffi,
                         Android Keystore via a method channel)

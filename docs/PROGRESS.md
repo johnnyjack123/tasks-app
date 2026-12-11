@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: 2026-12-11 · v0.6.0 released via CI: phone sizes, page turns, repeating tasks_
+_Last updated: 2026-12-11 · v0.7.0: settings as pages, phone details page, quick add, long-press flags_
 
 ## Where we are
 
@@ -14,12 +14,16 @@ subtasks, details, drag & drop, Mica/Glass and CalDAV sync it has:
 - background sync on Windows (Task Scheduler) and Android (WorkManager), none on Linux yet;
 - attachments uploaded to Nextcloud, location reminders on Android, an Android home-screen widget;
 - Linux: account password in the Secret Service keyring; no reminders yet;
-- on phones: iOS-sized type and controls, page turns by swiping, swipe actions toward the start.
+- settings, Nextcloud sign-in and Google import as pages with grouped rows (`AppFormSection`), version
+  shown; links in titles and notes clickable; an undo toast after ticking; flagged tasks first;
+- on phones: iOS-sized type and controls, page turns by swiping, a row swiped toward the start pulls in
+  its details page, a long press flags, a + button opens a Google-Tasks-style quick add sheet with
+  Android's date and clock pickers, menus are bottom sheets.
 
 ## Next step
 
-1. **User tests** on the phone: sizes and greys, page turns, row swipes, repeating tasks, re-importing
-   the Takeout file (removes 429 missed occurrences, adds 2 running series).
+1. **User tests** on the phone: details page by swipe, long-press flag, + button and pickers, menu
+   sheets, settings pages; on the laptop: scrolling through completed tasks (lag/jump fix).
 2. Fix what the user reports. Next release: bump the version, commit, then
    `tool\release.ps1 -NotesFile <notes>`; GitHub Actions builds and publishes.
 
@@ -28,6 +32,19 @@ subtasks, details, drag & drop, Mica/Glass and CalDAV sync it has:
 Nothing.
 
 ## Decisions made this session
+
+- **"Settings in their own window" = their own page in the same window** (`AppPageRoute`), as on
+  iOS/macOS System Settings; a second OS window would need multi-window support Flutter lacks here.
+- **Phone details are the page turn one level deeper**: `_DetailsPage` in `app_shell.dart` wraps the
+  list in a second `AppPageTurn` (`canTurnForward: false`); a row's drag calls
+  `AppPageTurn.maybeOf(context).startForward()` and feeds it the drag, so the page follows the finger.
+  Swipe actions (Details/Flag/Delete) are gone; delete lives on the details page.
+- **Sheets complete after their exit animation** (`showAppSheet` returns `route.completed`) and the quick
+  add and touch menus apply their change then: a row added or removed while a modal route was closing
+  tripped Flutter's debug semantics assertion `'node.built'`.
+- **Material pickers only on touch**; the desktop keeps the inline `AppCalendar` and `AppTimeField`.
+  `uses-material-design: true` for their icon font; the theme comes from the tokens (`_materialTheme`).
+- **The FAB and quick add are touch-only**; the desktop keeps the inline "New task" row.
 
 - **Background sync on Windows is a scheduled task, not a tray process**: zero memory between runs.
   Two named mutexes keep the app and a background run from writing at the same time.
@@ -62,8 +79,6 @@ Nothing.
 - **Touch rows have no padding of their own**: the first line is 44 px and the check circle takes taps
   over gutter and gap (`AppPressable.hitPadding`), instead of a centred 44 px square that made rows
   taller with the title stuck at the top. Desktop layout is pixel-identical (goldens unchanged).
-- **Swipes only with touch** (`AppSwipeActions`): with a mouse a drag moves the row. One row open at a
-  time via a static slot that only a finger claims (a closing row must not re-claim it).
 - **Builds run on GitHub, not locally** (the user's request: the machine ran out of memory). Each job
   on a runner of its own architecture (`windows-11-arm` for arm64 and for the tests, since goldens are
   made on ARM64). The tag's annotation is the release notes (`git tag --cleanup=verbatim`).
@@ -76,9 +91,8 @@ Nothing.
   24 px circle; dark canvas black, light sidebar `E9E9EE` with secondary/danger/accent text darkened
   (contrast test covers the phone palettes). Touch rows drop the hidden hover buttons' width.
 - **Page turns** (`AppPageTurn`): both pages stay in the tree (Offstage when hidden) so state survives;
-  swipe toward the end goes back, toward the start forward to the last list. Row swipe actions open
-  only toward the start now (the leading "done" swipe is gone, as in Apple Reminders), and
-  `AppDirectionalDrag` lets a closed row pass a swipe in the other direction to the page.
+  swipe toward the end goes back, toward the start forward to the last list (or, over a row, to its
+  details). `AppDirectionalDrag` lets a row pass a swipe toward the end on to the page.
 - **Repeats follow Apple**: ticking off makes a completed copy (new id) and moves the task to the first
   date after both its due date and today (no catching up on missed days); DTSTART = DUE, moved
   together; COUNT decremented. Own RRULE engine (`Recurrence`) for DAILY/WEEKLY/MONTHLY/YEARLY with
@@ -106,50 +120,41 @@ None blocking.
   a DirectComposition swapchain could let DWM blur behind the window, but not refract.
 - Per-monitor wallpapers, snap layouts, persisting collapsed subtasks; gallery entries for
   `AppDragFlight`, `AppPageTurn` and `AppSwipeDismiss` are missing.
+- `AppSwipeActions` is no longer used by the task list (kept in the design system and gallery).
+- The list editor and the location sheet still use `AppModalPanel`, not the new page/sheet look.
 - A re-imported Takeout whose series moved on to a newer open occurrence would add that occurrence as a
   second repeating task (ids follow Google's occurrences).
 - **Goldens** only compare on Windows ARM64.
 
 ## Verification state (2026-12-11)
 
-- `flutter analyze`: no issues. `flutter test --concurrency=4`: 339 passed, 2 skipped (shader tests).
-  New: 18 recurrence engine tests, 14 repeating-task tests (store, VTODO, merge, backup, v4→v5
-  migration, details picker + tick + undo), 4 Takeout series tests, 4 page-turn tests, contrast for
-  the phone palettes, goldens `app_sidebar_phone`, `app_list_phone_dark`, `app_page_turn_phone`
-  (looked at: half-turned page with parallax, dim and edge shadow), details goldens with the Repeat row.
-- GitHub Actions run 48604518007 (release.yml dispatched on main 929c31e): test on windows-11-arm
-  (goldens compare there), Windows arm64/x64, Linux x64/arm64 (keyring tests), Android all green; the
-  release job skipped as intended without a tag. CI run 48601409018 green.
-- The user's Takeout through the new import (probe test, deleted): 14 series, 2 running (weekly
-  WE+SA, weekly TU) come in as series tasks due 2026-12-12 and 12-15; only rules and counts printed.
-- v0.6.0 released by run 48755892833 (all jobs green); its APK replaced after the signing fix, the
-  published APK checked locally with apksigner: certificate `553f7e5c…`, same as v0.5.0. Run
-  48759776378 (main) passed the new certificate check.
-- **Not verified**: anything on a real phone (sizes, page turns, swipes, repeats), a tagged release run
-  (needs the secret), plus the older items: Android background run, Linux desktop, setup exe end to
-  end, real Nextcloud, toast click with the app closed.
+- `flutter analyze`: no issues. `flutter test --concurrency=4`: 361 passed, 2 skipped (shader tests).
+  Each of the three feature commits (06ba23a, 315312e, d719281) analyzed and tested on its own in a
+  worktree.
+- Goldens regenerated and looked at: settings (light top, dark scrolled with the bar title, a menu with
+  the check), account page with an error, Google import, reminders, desktop details (grouped cards),
+  phone list with flags and +, details page while turning and settled, quick add sheet, Android's
+  calendar and clock dial (Material icons load in tests now), a menu as a bottom sheet, the gallery.
+- **Not verified**: anything on a real phone (swipe feel, pickers, keyboard with the sheet), the scroll
+  fix on the user's laptop, plus the older items: Android background run, Linux desktop, setup exe end
+  to end, real Nextcloud, toast click with the app closed.
 
 ---
 
 ## Log
 
 ### 2026-12-11
+- v0.7.0: version in settings, clickable links, settings/account/import as pages, undo toast, flagged
+  first, scroll lag fix, phone details page by swipe, long-press flag, + button and quick add sheet,
+  Material pickers, menus as sheets on touch.
 - CI: release.yml builds and publishes everything on GitHub's runners; ci.yml tests main.
 - Phone tokens (larger, bolder, deeper greys), page turns by swiping, swipe-to-close details.
 - Repeating tasks (RRULE, schema v5), running Takeout series imported as repeating tasks.
 
-### 2026-12-10
-- Swipe actions on touch, touch row layout fix, Takeout missed repeats skipped and cleaned up; v0.6.0.
-- Android background sync (WorkManager), Windows setup exe, Linux keyring and packaging, GitHub
-  Actions for Windows x64 and Linux x64/arm64; v0.5.0.
-- Google Tasks import, JSON backups, release script; v0.2.0.
-- Reminders (Windows toasts, Android alarms), Windows background sync, single instance; v0.3.0
-  (Android build tools updated for it).
-- Attachments (Nextcloud WebDAV, drop in/out on Windows), location reminders and place picker
-  (Android), home-screen widget (Android); schema v4.
-
-
 ### Earlier
+- 2026-12-10: swipe actions, Takeout cleanup (v0.6.0); Android background sync, setup exe, Linux
+  keyring and packaging (v0.5.0); Google import, backups (v0.2.0); reminders, Windows background sync
+  (v0.3.0); attachments, location reminders, Android widget, schema v4.
 - 2026-12-09: CalDAV sync, app icon, rename to "Tasks", touch drag and menu, Android glass/Keystore/
   back button; strike-through and completed section, drag animations, language setting, Nextcloud
   account, install scripts, self-drawn Mica, native ARM64 toolchain, settings, custom title bar.

@@ -153,6 +153,28 @@ void main() {
     expect(lists.single.name, 'Privat');
   });
 
+  Future<void> tapSwitchOf(WidgetTester tester, String row) async {
+    final label = find.text(row);
+    await tester.ensureVisible(label);
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.widgetWithText(AppFormRow, row),
+        matching: find.byType(AppSwitch),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> choose(WidgetTester tester, String row, String option) async {
+    await tester.ensureVisible(find.text(row));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(row));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(option).last);
+    await tester.pumpAndSettle();
+  }
+
   testWidgets('Ctrl+, opens the settings, which change the theme', (
     tester,
   ) async {
@@ -164,33 +186,48 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.comma);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
     await tester.pumpAndSettle();
-    expect(find.text('Einstellungen'), findsOneWidget);
+    // The large title, and its copy in the bar for when it scrolls away.
+    expect(find.text('Einstellungen'), findsWidgets);
     // Mica is only offered where the window supports it.
     expect(find.text('Mica'), findsNothing);
+    expect(find.text('1.0.0 (1)'), findsOneWidget);
 
     await tester.tap(find.text('Dunkel'));
     await tester.pumpAndSettle();
     expect(controller.mode, AppThemeMode.dark);
 
-    await tester.tap(find.text('Kompakt'));
-    await tester.pumpAndSettle();
+    await choose(tester, 'Dichte', 'Kompakt');
     expect(controller.config.density, AppDensity.compact);
+    expect(find.text('Kompakt'), findsOneWidget);
 
-    // Keyboard: a focused segment is chosen with Space.
-    Focus.of(tester.element(find.text('Linien'))).requestFocus();
-    await tester.pump();
-    await tester.sendKeyEvent(LogicalKeyboardKey.space);
-    await tester.pumpAndSettle();
+    await choose(tester, 'Abgrenzung', 'Linien');
     expect(controller.config.separation, AppSeparation.hairline);
 
-    await tester.tap(find.bySemanticsLabel('Liquid Glass').last);
-    await tester.pumpAndSettle();
+    await tapSwitchOf(tester, 'Liquid Glass');
     expect(controller.config.material, AppMaterial.glass);
 
-    await tester.tap(find.text('Fertig'));
+    await tester.tap(find.bySemanticsLabel('Zurück'));
     await tester.pumpAndSettle();
     expect(find.text('Einstellungen'), findsNothing);
   });
+
+  testWidgets(
+    'Escape leaves the settings',
+    (tester) async {
+      await pumpTestApp(tester, size: const Size(1100, 900));
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.comma);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pumpAndSettle();
+      expect(find.text('Darstellung'), findsOneWidget);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(find.text('Darstellung'), findsNothing);
+      expect(find.text('Meine Listen'), findsOneWidget);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.windows),
+  );
 
   testWidgets('the gear in the sidebar opens the settings with Mica', (
     tester,
@@ -205,8 +242,7 @@ void main() {
 
     await tester.tap(find.bySemanticsLabel('Einstellungen'));
     await tester.pumpAndSettle();
-    await tester.tap(find.bySemanticsLabel('Mica').last);
-    await tester.pumpAndSettle();
+    await tapSwitchOf(tester, 'Mica');
     expect(controller.config.backdrop, AppWindowBackdrop.system);
   });
 
@@ -221,20 +257,18 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.comma);
     await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('English'));
-    await tester.pumpAndSettle();
+    await choose(tester, 'Sprache', 'English');
     expect(language.locale, const Locale('en'));
-    expect(find.text('Settings'), findsOneWidget);
+    expect(find.text('Settings'), findsWidgets);
     expect(find.text('Language'), findsOneWidget);
-    // Behind the sheet, the sidebar too.
-    expect(find.text('My Lists'), findsOneWidget);
 
-    // Back to the system language (German in tests); the language section
-    // comes first, so its "System" is the first.
-    await tester.tap(find.text('System').first);
-    await tester.pumpAndSettle();
+    // Back to the system language, German in tests.
+    await choose(tester, 'Language', 'System');
     expect(language.locale, isNull);
-    expect(find.text('Einstellungen'), findsOneWidget);
+    expect(find.text('Sprache'), findsOneWidget);
+
+    await tester.tap(find.bySemanticsLabel('Zurück'));
+    await tester.pumpAndSettle();
     expect(find.text('Meine Listen'), findsOneWidget);
   });
 }

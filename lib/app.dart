@@ -4,7 +4,7 @@ import 'package:flutter/services.dart';
 import 'design/design.dart';
 import 'features/google/google_client_controller.dart';
 import 'features/reminders/reminder_scheduler.dart';
-import 'features/reminders/reminder_settings_rows.dart';
+import 'features/reminders/reminder_settings_section.dart';
 import 'features/shell/task_links.dart';
 import 'features/settings/language_controller.dart';
 import 'features/shell/app_shell.dart';

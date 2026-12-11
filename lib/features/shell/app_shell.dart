@@ -8,7 +8,7 @@ import '../../design/gallery/design_gallery.dart';
 import '../../l10n/app_localizations.dart';
 import '../../platform/window_chrome.dart';
 import '../settings/language_controller.dart';
-import '../settings/settings_sheet.dart';
+import '../settings/settings_page.dart';
 import '../google/google_client_controller.dart';
 import '../reminders/reminder_scheduler.dart';
 import '../reminders/reminder_settings_rows.dart';

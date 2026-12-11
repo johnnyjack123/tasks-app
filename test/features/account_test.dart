@@ -4,8 +4,8 @@ import 'package:drift/native.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:todo_app/design/design.dart';
 import 'package:todo_app/features/settings/app_settings_store.dart';
+import 'package:todo_app/features/shell/shell_page.dart';
 import 'package:todo_app/features/sync/nextcloud_account.dart';
 import 'package:todo_app/features/tasks/data/task_database.dart';
 import 'package:todo_app/platform/secret_cipher.dart';
@@ -74,10 +74,10 @@ void main() {
     });
   });
 
-  group('account sheet', () {
+  group('account page', () {
     // The sidebar's search field is a text field too.
     Finder sheetFields() => find.descendant(
-      of: find.byType(AppModalPanel).last,
+      of: find.byType(ShellPage).last,
       matching: find.byType(CupertinoTextField),
     );
 
@@ -92,10 +92,9 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.comma);
       await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Verbinden …'));
-      await tester.tap(find.text('Verbinden …'));
+      await tester.tap(find.text('Mit Nextcloud verbinden'));
       await tester.pumpAndSettle();
-      expect(find.text('Mit Nextcloud verbinden'), findsOneWidget);
+      expect(find.text('Anmeldung'), findsOneWidget);
       return controller;
     }
 
@@ -114,10 +113,14 @@ void main() {
       final controller = await openSheet(tester, ConnectionResult.connected);
       await fillIn(tester);
 
+      // Back on the settings page, which shows the account.
       expect(controller.account, _account);
-      expect(find.text('Mit Nextcloud verbinden'), findsNothing);
+      expect(find.text('Anmeldung'), findsNothing);
       expect(find.text('anna auf cloud.example.com'), findsOneWidget);
 
+      await tester.tap(find.text('anna auf cloud.example.com'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Abmelden'));
       await tester.tap(find.text('Abmelden'));
       await tester.pumpAndSettle();
       expect(controller.account, isNull);
@@ -159,8 +162,7 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.comma);
       await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Ändern …'));
-      await tester.tap(find.text('Ändern …'));
+      await tester.tap(find.text('anna auf cloud.example.com'));
       await tester.pumpAndSettle();
 
       expect(find.text('Gespeichert'), findsOneWidget);

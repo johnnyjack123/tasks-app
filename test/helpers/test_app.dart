@@ -1,10 +1,11 @@
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:todo_app/app.dart';
 import 'package:todo_app/design/design.dart';
 import 'package:todo_app/features/reminders/reminder_scheduler.dart';
-import 'package:todo_app/features/reminders/reminder_settings_rows.dart';
+import 'package:todo_app/features/reminders/reminder_settings_section.dart';
 import 'package:todo_app/features/settings/language_controller.dart';
 import 'package:todo_app/features/shell/task_links.dart';
 import 'package:todo_app/features/sync/nextcloud_account.dart';
@@ -68,6 +69,14 @@ Future<TaskStore> pumpTestApp(
   addTearDown(tester.view.reset);
   addTearDown(tester.platformDispatcher.clearLocalesTestValue);
 
+  // A fixed version, so the settings look the same whatever the release.
+  PackageInfo.setMockInitialValues(
+    appName: 'Tasks',
+    packageName: 'todo_app',
+    version: '1.0.0',
+    buildNumber: '1',
+    buildSignature: '',
+  );
   store ??= testStore(clock: clock);
   final app = TodoApp(
     store: store,

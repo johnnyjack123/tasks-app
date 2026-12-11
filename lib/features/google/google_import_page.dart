@@ -8,13 +8,14 @@ import '../../l10n/app_localizations.dart';
 import '../../platform/file_dialogs.dart';
 import '../../platform/open_url.dart';
 import '../backup/backup.dart' show importMessage;
+import '../shell/shell_page.dart';
 import '../tasks/data/task_store.dart';
 import 'google_client_controller.dart';
 import 'google_sign_in.dart';
 import 'google_tasks.dart';
 
-/// Imports Google Tasks, through the user's Google account or from a
-/// Takeout file; only ever adds to [store].
+/// Opens a page that imports Google Tasks, through the user's Google
+/// account or from a Takeout file; only ever adds to [store].
 Future<void> showGoogleImport(
   BuildContext context, {
   required TaskStore store,
@@ -22,10 +23,9 @@ Future<void> showGoogleImport(
   Future<void> Function(Uri url) openBrowser = openUrl,
   GoogleTasksClient Function(String accessToken)? api,
 }) {
-  return showAppModal<void>(
-    context: context,
-    dismissLabel: AppLocalizations.of(context).cancel,
-    builder: (_) => _GoogleImportSheet(
+  return pushAppPage<void>(
+    context,
+    (_) => _GoogleImportPage(
       store: store,
       client: client,
       openBrowser: openBrowser,
@@ -36,8 +36,8 @@ Future<void> showGoogleImport(
 
 enum _Step { choose, waiting, loading, review }
 
-class _GoogleImportSheet extends StatefulWidget {
-  const _GoogleImportSheet({
+class _GoogleImportPage extends StatefulWidget {
+  const _GoogleImportPage({
     required this.store,
     required this.client,
     required this.openBrowser,
@@ -50,10 +50,10 @@ class _GoogleImportSheet extends StatefulWidget {
   final GoogleTasksClient Function(String accessToken) api;
 
   @override
-  State<_GoogleImportSheet> createState() => _GoogleImportSheetState();
+  State<_GoogleImportPage> createState() => _GoogleImportPageState();
 }
 
-class _GoogleImportSheetState extends State<_GoogleImportSheet> {
+class _GoogleImportPageState extends State<_GoogleImportPage> {
   late final _clientId = TextEditingController(text: widget.client.client.id)
     ..addListener(_onClientEdited);
   late final _clientSecret = TextEditingController(
@@ -170,172 +170,137 @@ class _GoogleImportSheetState extends State<_GoogleImportSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final tokens = context.tokens;
-    final colors = tokens.colors;
-    final spacing = tokens.spacing;
-    final typography = tokens.typography;
     final l10n = AppLocalizations.of(context);
-    final caption = typography.caption.copyWith(color: colors.textSecondary);
     final error = _error;
     final plan = _plan;
 
     final body = switch (_step) {
       _Step.choose => <Widget>[
-        AppSectionHeader(label: l10n.googleSignInSection),
-        AppTextField(
-          controller: _clientId,
-          label: l10n.googleClientId,
-          placeholder: '…apps.googleusercontent.com',
-          keyboardType: TextInputType.url,
+        AppFormSection(
+          header: l10n.googleSignInSection,
+          footer: l10n.googleClientHint,
+          children: [
+            AppFormFieldRow(
+              controller: _clientId,
+              label: l10n.googleClientId,
+              placeholder: '…apps.googleusercontent.com',
+              keyboardType: TextInputType.url,
+            ),
+            AppFormFieldRow(
+              controller: _clientSecret,
+              label: l10n.googleClientSecret,
+              obscureText: true,
+            ),
+            AppFormRow(
+              title: l10n.googleSignIn,
+              accent: true,
+              enabled: _client.isComplete,
+              onPressed: () => _signInWithGoogle(l10n),
+            ),
+          ],
         ),
-        SizedBox(height: spacing.sm),
-        AppTextField(
-          controller: _clientSecret,
-          label: l10n.googleClientSecret,
-          obscureText: true,
-        ),
-        SizedBox(height: spacing.xxs),
-        Text(l10n.googleClientHint, style: caption),
-        SizedBox(height: spacing.sm),
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: AppButton(
-            label: l10n.googleSignIn,
-            variant: AppButtonVariant.filled,
-            onPressed: _client.isComplete
-                ? () => _signInWithGoogle(l10n)
-                : null,
-          ),
-        ),
-        AppSectionHeader(label: l10n.googleTakeoutSection),
-        Text(l10n.googleTakeoutHint, style: caption),
-        SizedBox(height: spacing.sm),
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: AppButton(
-            label: l10n.googleTakeoutPick,
-            onPressed: () => _fromTakeout(l10n),
-          ),
+        AppFormSection(
+          header: l10n.googleTakeoutSection,
+          footer: l10n.googleTakeoutHint,
+          children: [
+            AppFormRow(
+              title: l10n.googleTakeoutPick,
+              accent: true,
+              onPressed: () => _fromTakeout(l10n),
+            ),
+          ],
         ),
       ],
       _Step.waiting || _Step.loading => <Widget>[
-        SizedBox(height: spacing.lg),
-        Text(
-          _step == _Step.waiting ? l10n.googleWaiting : l10n.googleLoading,
-          style: typography.body.copyWith(color: colors.textPrimary),
+        AppFormSection(
+          children: [
+            AppFormRow(
+              title: _step == _Step.waiting
+                  ? l10n.googleWaiting
+                  : l10n.googleLoading,
+            ),
+            if (_step == _Step.waiting)
+              AppFormRow(
+                title: l10n.cancel,
+                accent: true,
+                onPressed: () => _signIn?.cancel(),
+              ),
+          ],
         ),
       ],
       _Step.review => <Widget>[
-        SizedBox(height: spacing.lg),
-        Text(
-          l10n.googleFound(_listCount, plan!.tasks.length, plan.completedCount),
-          style: typography.body.copyWith(color: colors.textPrimary),
-        ),
-        if (plan.newLists.isNotEmpty) ...[
-          SizedBox(height: spacing.xs),
-          Text(
-            l10n.googleNewLists(plan.newLists.map((l) => l.name).join(', ')),
-            style: caption,
-          ),
-        ],
-        if (plan.newLists.length < _listCount) ...[
-          SizedBox(height: spacing.xs),
-          Text(l10n.googleExistingLists, style: caption),
-        ],
-        if (plan.hiddenCount > 0) ...[
-          SizedBox(height: spacing.xs),
-          Text(
-            [
-              l10n.googleHiddenSkipped(plan.hiddenCount),
-              if (plan.staleIds.isNotEmpty)
-                l10n.googleStaleRemoved(plan.staleIds.length),
-            ].join(' '),
-            style: caption,
-          ),
-        ],
-        SizedBox(height: spacing.md),
-        Row(
+        AppFormSection(
+          footer: _reviewNotes(l10n, plan!, _listCount),
           children: [
-            Expanded(
-              child: Text(
-                l10n.googleIncludeCompleted,
-                style: typography.body.copyWith(color: colors.textPrimary),
+            AppFormRow(
+              title: l10n.googleFound(
+                _listCount,
+                plan.tasks.length,
+                plan.completedCount,
               ),
             ),
-            AppSwitch(
-              value: _includeCompleted,
-              semanticLabel: l10n.googleIncludeCompleted,
-              onChanged: (value) => setState(() => _includeCompleted = value),
+            AppFormRow(
+              title: l10n.googleIncludeCompleted,
+              trailing: AppSwitch(
+                value: _includeCompleted,
+                semanticLabel: l10n.googleIncludeCompleted,
+                onChanged: (value) => setState(() => _includeCompleted = value),
+              ),
+            ),
+          ],
+        ),
+        AppFormSection(
+          children: [
+            AppFormRow(
+              title: l10n.googleImportNow,
+              accent: true,
+              onPressed: () => _import(l10n),
             ),
           ],
         ),
       ],
     };
 
-    return AppModalPanel(
-      width: tokens.metrics.inspectorWidth,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Semantics(
-            header: true,
-            child: Text(
-              l10n.googleImportTitle,
-              style: typography.headline.copyWith(color: colors.textPrimary),
-            ),
-          ),
-          SizedBox(height: spacing.xxs),
-          Text(l10n.googleImportIntro, style: caption),
-          Flexible(
-            child: SingleChildScrollView(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: body,
-              ),
-            ),
-          ),
-          SizedBox(height: spacing.md),
+    return ShellPage(
+      title: l10n.googleImportTitle,
+      backLabel: l10n.settings,
+      intro: l10n.googleImportIntro,
+      children: [
+        if (error != null)
+          // Announced when it appears, since the focus stays where it was.
           Semantics(
             liveRegion: true,
-            child: error == null
-                ? const SizedBox.shrink()
-                : Text(
-                    error,
-                    style: typography.caption.copyWith(
-                      color: colors.textDanger,
-                    ),
-                  ),
-          ),
-          SizedBox(height: spacing.lg),
-          Wrap(
-            alignment: WrapAlignment.end,
-            spacing: spacing.sm,
-            runSpacing: spacing.sm,
-            children: [
-              AppButton(
-                label: l10n.cancel,
-                onPressed: () {
-                  if (_step == _Step.waiting) {
-                    _signIn?.cancel();
-                  } else {
-                    Navigator.of(context).pop();
-                  }
-                },
+            child: Text(
+              error,
+              style: context.tokens.typography.body.copyWith(
+                color: context.tokens.colors.textDanger,
               ),
-              if (_step == _Step.review)
-                AppButton(
-                  label: l10n.googleImportNow,
-                  variant: AppButtonVariant.filled,
-                  onPressed: () => _import(l10n),
-                ),
-            ],
+            ),
           ),
-        ],
-      ),
+        ...body,
+      ],
     );
   }
+}
+
+/// What else the review should know about [plan], or null if nothing.
+String? _reviewNotes(
+  AppLocalizations l10n,
+  GoogleImportPlan plan,
+  int listCount,
+) {
+  final notes = [
+    if (plan.newLists.isNotEmpty)
+      l10n.googleNewLists(plan.newLists.map((l) => l.name).join(', ')),
+    if (plan.newLists.length < listCount) l10n.googleExistingLists,
+    if (plan.hiddenCount > 0)
+      [
+        l10n.googleHiddenSkipped(plan.hiddenCount),
+        if (plan.staleIds.isNotEmpty)
+          l10n.googleStaleRemoved(plan.staleIds.length),
+      ].join(' '),
+  ];
+  return notes.isEmpty ? null : notes.join('\n');
 }
 
 String _donePage(AppLocalizations l10n) {

@@ -5,7 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:todo_app/design/design.dart';
 import 'package:todo_app/features/reminders/reminder_plan.dart';
 import 'package:todo_app/features/reminders/reminder_scheduler.dart';
-import 'package:todo_app/features/reminders/reminder_settings_rows.dart';
+import 'package:todo_app/features/reminders/reminder_settings_section.dart';
 import 'package:todo_app/features/settings/app_settings_store.dart';
 import 'package:todo_app/features/shell/task_links.dart';
 import 'package:todo_app/features/tasks/data/task_database.dart';
@@ -82,9 +82,9 @@ void main() {
     );
     await _openSettings(tester);
 
-    expect(find.text('Erinnerungen'), findsOneWidget);
     final allow = find.text('Erlauben …');
     await tester.ensureVisible(allow);
+    expect(find.text('Erinnerungen'), findsOneWidget);
     expect(
       find.text(
         'Benachrichtigungen für Tasks sind in den Systemeinstellungen aus.',
@@ -100,7 +100,7 @@ void main() {
     final allDay = find.bySemanticsLabel('Aufgaben ohne Uhrzeit um');
     expect(allDay, findsWidgets);
     final allDaySwitch = find.descendant(
-      of: find.byType(ReminderSettingsRows),
+      of: find.byType(ReminderSettingsSection),
       matching: find.byType(AppSwitch),
     );
     await tester.tap(allDaySwitch.last);

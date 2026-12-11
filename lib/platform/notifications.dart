@@ -6,7 +6,7 @@ import 'package:timezone/timezone.dart' as tz;
 
 import '../features/reminders/reminder_plan.dart';
 import '../features/reminders/reminder_scheduler.dart';
-import '../features/reminders/reminder_settings_rows.dart';
+import '../features/reminders/reminder_settings_section.dart';
 
 /// The app's identity towards Windows' notification centre. Changing it
 /// orphans notifications scheduled under the old one.

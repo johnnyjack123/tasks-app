@@ -299,6 +299,21 @@ class AppLocalizationsEn extends AppLocalizations {
   String get settings => 'Settings';
 
   @override
+  String get settingsGeneral => 'General';
+
+  @override
+  String get settingsDisplay => 'Display';
+
+  @override
+  String get settingsAbout => 'About';
+
+  @override
+  String get settingsVersion => 'Version';
+
+  @override
+  String get accountSignInSection => 'Sign-in';
+
+  @override
   String get appearance => 'Appearance';
 
   @override

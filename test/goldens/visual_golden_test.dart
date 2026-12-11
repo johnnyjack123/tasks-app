@@ -10,10 +10,11 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:todo_app/features/attachments/attachment_service.dart';
 import 'package:todo_app/features/reminders/reminder_scheduler.dart';
-import 'package:todo_app/features/reminders/reminder_settings_rows.dart';
+import 'package:todo_app/features/reminders/reminder_settings_section.dart';
 import 'package:todo_app/design/design.dart';
 import 'package:todo_app/design/gallery/design_gallery.dart';
 import 'package:todo_app/features/settings/language_controller.dart';
+import 'package:todo_app/features/shell/shell_page.dart';
 import 'package:todo_app/features/shell/task_services.dart';
 import 'package:todo_app/features/sync/nextcloud_account.dart';
 import 'package:todo_app/features/tasks/domain/models.dart';
@@ -178,11 +179,46 @@ void main() {
       ),
     );
     await openSettings(tester);
-    await tester.drag(find.text('Language'), const Offset(0, -600));
-    await tester.pumpAndSettle();
     await expectLater(
       find.byType(CupertinoApp),
       matchesGoldenFile('settings_en_light.png'),
+    );
+  });
+
+  testGolden('settings scrolled down, the title in the bar, dark', (
+    tester,
+  ) async {
+    await pumpTestApp(tester, mode: AppThemeMode.dark);
+    await openSettings(tester);
+    await tester.ensureVisible(find.text('Daten'));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(CupertinoApp),
+      matchesGoldenFile('settings_data_dark.png'),
+    );
+  });
+
+  testGolden('a settings menu, light', (tester) async {
+    await pumpTestApp(tester);
+    await openSettings(tester);
+    await tester.tap(find.text('Dichte'));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(CupertinoApp),
+      matchesGoldenFile('settings_menu_light.png'),
+    );
+  });
+
+  testGolden('Google import page, light', (tester) async {
+    await pumpTestApp(tester);
+    await openSettings(tester);
+    await tester.ensureVisible(find.text('Aus Google Tasks importieren'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Aus Google Tasks importieren'));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(CupertinoApp),
+      matchesGoldenFile('google_import_light.png'),
     );
   });
 
@@ -194,7 +230,7 @@ void main() {
       notificationPermission: _DeniedPermission(),
     );
     await openSettings(tester);
-    await tester.drag(find.text('Sprache'), const Offset(0, -420));
+    await tester.ensureVisible(find.text('Erinnerungen'));
     await tester.pumpAndSettle();
     await expectLater(
       find.byType(CupertinoApp),
@@ -202,7 +238,7 @@ void main() {
     );
   });
 
-  testGolden('account sheet with an error, dark', (tester) async {
+  testGolden('account page with an error, dark', (tester) async {
     await pumpTestApp(
       tester,
       mode: AppThemeMode.dark,
@@ -211,11 +247,10 @@ void main() {
       ),
     );
     await openSettings(tester);
-    await tester.ensureVisible(find.text('Verbinden …'));
-    await tester.tap(find.text('Verbinden …'));
+    await tester.tap(find.text('Mit Nextcloud verbinden'));
     await tester.pumpAndSettle();
     final fields = find.descendant(
-      of: find.byType(AppModalPanel).last,
+      of: find.byType(ShellPage).last,
       matching: find.byType(CupertinoTextField),
     );
     await tester.enterText(fields.at(0), 'http://cloud.example.com');

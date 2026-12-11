@@ -299,6 +299,21 @@ class AppLocalizationsDe extends AppLocalizations {
   String get settings => 'Einstellungen';
 
   @override
+  String get settingsGeneral => 'Allgemein';
+
+  @override
+  String get settingsDisplay => 'Darstellung';
+
+  @override
+  String get settingsAbout => 'Info';
+
+  @override
+  String get settingsVersion => 'Version';
+
+  @override
+  String get accountSignInSection => 'Anmeldung';
+
+  @override
   String get appearance => 'Erscheinungsbild';
 
   @override

@@ -23,6 +23,7 @@ dependencies:
   crypto: ^3.0.8
   flutter_local_notifications: ^23.0.4
   timezone: ^0.11.2
+  package_info_plus: ^10.2.2
 
 dependency_overrides:
   # Builds without ATL, which Visual Studio lacks for ARM64 by default;

@@ -13,6 +13,7 @@ import 'features/sync/sync_controller.dart';
 import 'features/tasks/data/task_store.dart';
 import 'features/widget/home_widget.dart';
 import 'l10n/app_localizations.dart';
+import 'platform/open_url.dart';
 import 'platform/wallpaper_backdrop.dart';
 import 'platform/window_chrome.dart';
 
@@ -35,6 +36,7 @@ class TodoApp extends StatelessWidget {
     this.windowControls,
     this.systemBackdropAvailable = false,
     this.wallpaper,
+    this.openLink = openUrl,
   });
 
   final TaskStore store;
@@ -60,6 +62,9 @@ class TodoApp extends StatelessWidget {
   /// What Mica shows; without it Mica is a plain tint.
   final WallpaperBackdrop? wallpaper;
 
+  /// Opens links in task titles and notes.
+  final Future<void> Function(Uri url) openLink;
+
   @override
   Widget build(BuildContext context) {
     final controls = windowControls;
@@ -83,7 +88,10 @@ class TodoApp extends StatelessWidget {
       builder: (context, child) {
         // Above the navigator so toasts and caption buttons stay visible and
         // usable over modals.
-        Widget content = AppToastHost(child: child ?? const SizedBox.shrink());
+        Widget content = AppLinkOpener(
+          open: openLink,
+          child: AppToastHost(child: child ?? const SizedBox.shrink()),
+        );
         if (controls != null) {
           content = WindowChrome(
             controls: controls,

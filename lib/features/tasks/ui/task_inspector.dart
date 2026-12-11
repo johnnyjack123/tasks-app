@@ -33,8 +33,8 @@ class TaskInspector extends StatefulWidget {
 }
 
 class _TaskInspectorState extends State<TaskInspector> {
-  final TextEditingController _title = TextEditingController();
-  final TextEditingController _notes = TextEditingController();
+  final AppLinkTextController _title = AppLinkTextController();
+  final AppLinkTextController _notes = AppLinkTextController();
   final TextEditingController _newSubtask = TextEditingController();
   final FocusNode _titleFocus = FocusNode(debugLabel: 'details title');
   final FocusNode _notesFocus = FocusNode(debugLabel: 'details notes');
@@ -216,6 +216,7 @@ class _TaskInspectorState extends State<TaskInspector> {
           placeholder: l10n.titlePlaceholder,
           variant: AppInlineTextVariant.title,
           wrap: true,
+          links: true,
           onChanged: (text) {
             if (text.trim().isNotEmpty) store.updateTask(task.id, title: text);
           },
@@ -226,6 +227,7 @@ class _TaskInspectorState extends State<TaskInspector> {
           controller: _notes,
           focusNode: _notesFocus,
           placeholder: l10n.notesPlaceholder,
+          links: true,
           onChanged: (text) => store.updateTask(task.id, notes: text),
         ),
         AppSectionHeader(label: l10n.dueDate),

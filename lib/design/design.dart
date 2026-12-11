@@ -7,6 +7,7 @@ export 'components/app_check_circle.dart';
 export 'components/app_directional_drag.dart';
 export 'components/app_drag.dart';
 export 'components/app_icon_badge.dart';
+export 'components/app_link_text.dart';
 export 'components/app_menu.dart';
 export 'components/app_modal.dart';
 export 'components/app_page_turn.dart';

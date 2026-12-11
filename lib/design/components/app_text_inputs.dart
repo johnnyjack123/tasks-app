@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/services.dart';
 
 import '../theme/app_theme.dart';
+import 'app_link_text.dart';
 import 'app_pressable.dart';
 
 /// Type size of an [AppInlineTextField].
@@ -25,6 +26,7 @@ class AppInlineTextField extends StatelessWidget {
     this.color,
     this.onChanged,
     this.wrap = false,
+    this.links = false,
   });
 
   final TextEditingController controller;
@@ -35,6 +37,10 @@ class AppInlineTextField extends StatelessWidget {
   final TapRegionCallback? onTapOutside;
   final bool autofocus;
   final AppInlineTextVariant variant;
+
+  /// Lets web addresses in the text open on a tap while the field is not
+  /// being edited, see [AppLinkOverlay]; needs a [focusNode].
+  final bool links;
 
   /// Text colour; defaults to the primary text colour.
   final Color? color;
@@ -53,20 +59,32 @@ class AppInlineTextField extends StatelessWidget {
       AppInlineTextVariant.largeTitle => tokens.typography.largeTitle,
     };
 
-    return CupertinoTextField.borderless(
+    final style = base.copyWith(color: color ?? colors.textPrimary);
+    Widget field(bool hideText) => CupertinoTextField.borderless(
       controller: controller,
       focusNode: focusNode,
       autofocus: autofocus,
       placeholder: placeholder,
       padding: EdgeInsets.zero,
       maxLines: wrap ? null : 1,
-      style: base.copyWith(color: color ?? colors.textPrimary),
+      style: hideText ? style.copyWith(color: const Color(0x00000000)) : style,
       placeholderStyle: base.copyWith(color: colors.textPlaceholder),
       cursorColor: colors.accent.fill,
       textInputAction: TextInputAction.done,
       onSubmitted: onSubmitted,
       onChanged: onChanged,
       onTapOutside: onTapOutside,
+    );
+    final node = focusNode;
+    assert(!links || node != null, 'Links need a focus node.');
+    if (!links || node == null) return field(false);
+    return AppLinkOverlay(
+      controller: controller,
+      node: node,
+      style: style,
+      padding: EdgeInsets.zero,
+      maxLines: wrap ? null : 1,
+      field: field,
     );
   }
 }
@@ -138,6 +156,7 @@ class AppTextArea extends StatelessWidget {
     this.minLines = 3,
     this.maxLines,
     this.autofocus = false,
+    this.links = false,
   });
 
   final TextEditingController controller;
@@ -151,38 +170,56 @@ class AppTextArea extends StatelessWidget {
   final int? maxLines;
   final bool autofocus;
 
+  /// See [AppInlineTextField.links].
+  final bool links;
+
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
     final colors = tokens.colors;
     final radius = BorderRadius.circular(tokens.radii.md);
 
+    final style = tokens.typography.body.copyWith(color: colors.textPrimary);
+    final padding = EdgeInsets.all(tokens.spacing.sm);
     return _FieldFocusRing(
       focusNode: focusNode,
       borderRadius: radius,
-      builder: (context, node) => CupertinoTextField(
-        controller: controller,
-        focusNode: node,
-        placeholder: placeholder,
-        onChanged: onChanged,
-        onSubmitted: onSubmitted,
-        autofocus: autofocus,
-        minLines: minLines,
-        maxLines: maxLines,
-        keyboardType: maxLines == 1
-            ? TextInputType.text
-            : TextInputType.multiline,
-        padding: EdgeInsets.all(tokens.spacing.sm),
-        decoration: BoxDecoration(
-          color: colors.fillField,
-          borderRadius: radius,
-        ),
-        style: tokens.typography.body.copyWith(color: colors.textPrimary),
-        placeholderStyle: tokens.typography.body.copyWith(
-          color: colors.textPlaceholder,
-        ),
-        cursorColor: colors.accent.fill,
-      ),
+      builder: (context, node) {
+        Widget field(bool hideText) => CupertinoTextField(
+          controller: controller,
+          focusNode: node,
+          placeholder: placeholder,
+          onChanged: onChanged,
+          onSubmitted: onSubmitted,
+          autofocus: autofocus,
+          minLines: minLines,
+          maxLines: maxLines,
+          keyboardType: maxLines == 1
+              ? TextInputType.text
+              : TextInputType.multiline,
+          padding: padding,
+          decoration: BoxDecoration(
+            color: colors.fillField,
+            borderRadius: radius,
+          ),
+          style: hideText
+              ? style.copyWith(color: const Color(0x00000000))
+              : style,
+          placeholderStyle: tokens.typography.body.copyWith(
+            color: colors.textPlaceholder,
+          ),
+          cursorColor: colors.accent.fill,
+        );
+        if (!links) return field(false);
+        return AppLinkOverlay(
+          controller: controller,
+          node: node,
+          style: style,
+          padding: padding,
+          maxLines: maxLines,
+          field: field,
+        );
+      },
     );
   }
 }

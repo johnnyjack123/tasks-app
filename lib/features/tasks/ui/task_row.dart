@@ -204,6 +204,7 @@ class TaskRowState extends State<TaskRow> {
             focusRingRadius: BorderRadius.circular(tokens.radii.xs),
             builder: (context, _) => AppStrikethroughText(
               task.title,
+              links: true,
               struck: task.isCompleted,
               style: typography.body.copyWith(color: colors.textPrimary),
               struckColor: colors.textSecondary,
@@ -278,7 +279,7 @@ class TaskRowState extends State<TaskRow> {
                   title,
                   if (task.notes.isNotEmpty) ...[
                     SizedBox(height: spacing.xxs),
-                    Text(
+                    AppLinkText(
                       task.notes,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,

@@ -1,6 +1,8 @@
+import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 
 import '../theme/app_theme.dart';
+import 'app_link_text.dart';
 
 /// Text that is struck through with a line drawn from start to end, line by
 /// line, when [struck] turns true, and erased again when it turns false.
@@ -14,10 +16,15 @@ class AppStrikethroughText extends StatefulWidget {
     required this.struck,
     required this.style,
     required this.struckColor,
+    this.links = false,
   });
 
   final String text;
   final bool struck;
+
+  /// Shows web addresses in [text] as links that open on a tap, see
+  /// [AppLinkText].
+  final bool links;
 
   /// Style while not struck; its colour fades to [struckColor] as the line
   /// is drawn.
@@ -34,6 +41,14 @@ class _AppStrikethroughTextState extends State<AppStrikethroughText>
     vsync: this,
     value: widget.struck ? 1 : 0,
   );
+  final List<GestureRecognizer> _recognizers = [];
+
+  void _disposeRecognizers() {
+    for (final recognizer in _recognizers) {
+      recognizer.dispose();
+    }
+    _recognizers.clear();
+  }
 
   @override
   void didUpdateWidget(AppStrikethroughText oldWidget) {
@@ -53,6 +68,7 @@ class _AppStrikethroughTextState extends State<AppStrikethroughText>
 
   @override
   void dispose() {
+    _disposeRecognizers();
     _controller.dispose();
     super.dispose();
   }
@@ -66,7 +82,21 @@ class _AppStrikethroughTextState extends State<AppStrikethroughText>
         final t = tokens.motion.emphasizedCurve.transform(_controller.value);
         final color = Color.lerp(widget.style.color, widget.struckColor, t)!;
         final style = widget.style.copyWith(color: color);
-        final text = Text(widget.text, style: style);
+        _disposeRecognizers();
+        final link = appLinkStyle(tokens, style);
+        final text = widget.links
+            ? Text.rich(
+                linkSpan(
+                  widget.text,
+                  style: style,
+                  linkStyle: link.copyWith(
+                    color: Color.lerp(link.color, widget.struckColor, t),
+                  ),
+                  recognizers: _recognizers,
+                  open: AppLinkOpener.maybeOf(context),
+                ),
+              )
+            : Text(widget.text, style: style);
         if (t == 0) return text;
         return CustomPaint(
           foregroundPainter: _StrikePainter(

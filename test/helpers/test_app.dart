@@ -55,6 +55,9 @@ Future<TaskStore> pumpTestApp(
   WallpaperBackdrop? wallpaper,
   DateTime Function()? clock,
 
+  /// Receives the links the app opens; by default they open nowhere.
+  void Function(Uri url)? openLink,
+
   /// Puts widgets around the app, e.g. services it reads from the tree.
   Widget Function(Widget app)? wrap,
   TaskStore? store,
@@ -78,6 +81,7 @@ Future<TaskStore> pumpTestApp(
     windowControls: windowControls,
     systemBackdropAvailable: systemBackdropAvailable,
     wallpaper: wallpaper,
+    openLink: (url) async => openLink?.call(url),
   );
   await tester.pumpWidget(wrap == null ? app : wrap(app));
   await tester.pumpAndSettle();

@@ -44,6 +44,9 @@
         <!-- flutter_local_notifications: shows scheduled reminders, and
              schedules them again after a reboot or an app update. -->
         <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver" />
+        <!-- The "Mark as done" button of a reminder, handled in the
+             background (reminderButtonInBackground in lib/main.dart). -->
+        <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ActionBroadcastReceiver" />
         <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationBootReceiver">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED"/>

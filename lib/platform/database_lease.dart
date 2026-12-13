@@ -1,0 +1,114 @@
+import 'dart:async';
+import 'dart:isolate';
+import 'dart:ui';
+
+/// Keeps the Dart isolates of one process from having the database open
+/// at the same time.
+///
+/// On Android the app, a background sync and the button of a reminder each
+/// run in an engine of their own, all in the app's process and Dart VM. Each
+/// keeps the tasks in memory and writes them back, so two at once would
+/// overwrite each other. The holder registers a port under one name with
+/// [IsolateNameServer], which every isolate of the VM sees; the app's lease
+/// also takes reminder ticks from the others ([forwardCompletion]), since it
+/// is the only one with the tasks on screen.
+///
+/// Windows starts separate processes and guards the database with a named
+/// mutex instead (windows/runner/main.cpp).
+class DatabaseLease {
+  DatabaseLease._(this._port, this._isApp) {
+    _port.listen(_answer);
+  }
+
+  static const _name = 'dev.todoapp.tasks.database';
+
+  /// How long a holder has to answer before it counts as gone: an isolate
+  /// that ended without [release] (its engine was destroyed) leaves its name
+  /// registered.
+  static const _answerTimeout = Duration(milliseconds: 500);
+
+  final ReceivePort _port;
+  final bool _isApp;
+  void Function(String taskId)? _onComplete;
+  final _pending = <String>[];
+
+  /// Waits until no other isolate holds the database, then holds it.
+  ///
+  /// The [app]'s lease takes reminder ticks, see [onComplete]. Returns null
+  /// when [timeout] passes first.
+  static Future<DatabaseLease?> acquire({
+    bool app = false,
+    Duration timeout = const Duration(seconds: 30),
+  }) async {
+    final deadline = DateTime.now().add(timeout);
+    final port = ReceivePort('database lease');
+    while (DateTime.now().isBefore(deadline)) {
+      if (IsolateNameServer.registerPortWithName(port.sendPort, _name)) {
+        return DatabaseLease._(port, app);
+      }
+      final holder = IsolateNameServer.lookupPortByName(_name);
+      if (holder == null) continue;
+      if (await _ask(holder, const ['ping']) == null) {
+        IsolateNameServer.removePortNameMapping(_name);
+      } else {
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+      }
+    }
+    port.close();
+    return null;
+  }
+
+  /// Hands [taskId] to the app to tick off, if the app holds the database.
+  ///
+  /// False when nobody or another isolate holds it; the caller then takes
+  /// the lease and ticks the task off itself.
+  static Future<bool> forwardCompletion(String taskId) async {
+    final holder = IsolateNameServer.lookupPortByName(_name);
+    if (holder == null) return false;
+    return await _ask(holder, ['complete', taskId]) == true;
+  }
+
+  /// Ticks off the tasks other isolates forward, once the app's tasks are
+  /// loaded; ticks that came before wait until then.
+  set onComplete(void Function(String taskId) handler) {
+    _onComplete = handler;
+    for (final taskId in _pending) {
+      handler(taskId);
+    }
+    _pending.clear();
+  }
+
+  void release() {
+    IsolateNameServer.removePortNameMapping(_name);
+    _port.close();
+  }
+
+  void _answer(Object? message) {
+    if (message is! List || message.isEmpty || message.last is! SendPort) {
+      return;
+    }
+    final reply = message.last as SendPort;
+    switch (message.first) {
+      case 'ping':
+        reply.send(true);
+      case 'complete' when _isApp && message[1] is String:
+        final taskId = message[1] as String;
+        final handler = _onComplete;
+        handler == null ? _pending.add(taskId) : handler(taskId);
+        reply.send(true);
+      default:
+        reply.send(false);
+    }
+  }
+
+  /// Sends [message] with a reply port to [holder]; null without an answer.
+  static Future<Object?> _ask(SendPort holder, List<Object> message) async {
+    final reply = ReceivePort('database lease reply');
+    try {
+      holder.send([...message, reply.sendPort]);
+      return await reply.first.timeout(_answerTimeout, onTimeout: () => null);
+    } finally {
+      reply.close();
+    }
+  }
+}

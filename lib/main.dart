@@ -4,6 +4,8 @@ import 'dart:ui';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart'
+    show NotificationResponse;
 import 'package:path_provider/path_provider.dart';
 
 import 'app.dart';
@@ -12,6 +14,7 @@ import 'features/attachments/attachment_service.dart';
 import 'features/attachments/file_drop.dart';
 import 'features/google/google_client_controller.dart';
 import 'features/reminders/geofences.dart';
+import 'features/reminders/reminder_completion.dart';
 import 'features/reminders/reminder_plan.dart';
 import 'features/reminders/reminder_scheduler.dart';
 import 'features/settings/app_settings_store.dart';
@@ -29,6 +32,7 @@ import 'features/tasks/data/task_store.dart';
 import 'features/tasks/domain/models.dart';
 import 'l10n/app_localizations.dart';
 import 'platform/android_background_sync.dart';
+import 'platform/database_lease.dart';
 import 'platform/desktop_window.dart';
 import 'platform/notifications.dart';
 import 'platform/secret_cipher.dart';
@@ -56,8 +60,12 @@ Future<void> main() async {
   final reminderSettings = ReminderSettingsController();
   final links = TaskLinks();
 
+  DatabaseLease? lease;
   if (!_demo && AndroidBackgroundSync.supported) {
     await AndroidBackgroundSync.awaitIdle();
+    // A reminder's button may be ticking a task off in its own engine. A
+    // lease that does not come only means that one held on too long.
+    lease = await DatabaseLease.acquire(app: true);
   }
   final db = _demo ? null : TaskDatabase.open();
   final settings = db == null ? null : AppSettingsStore(db);
@@ -70,9 +78,15 @@ Future<void> main() async {
     await settings.bindGoogleClient(googleClient);
     await settings.bindReminders(reminderSettings);
   }
+  final ticks = ReminderTicks();
   final notifications = settings == null
       ? null
-      : await SystemNotifications.initialize(onOpen: links.open);
+      : await SystemNotifications.initialize(
+          onOpen: links.open,
+          onComplete: ticks.complete,
+          onBackground: reminderButtonInBackground,
+          completeLabel: _completeLabel(languageController),
+        );
 
   final window = await DesktopWindow.initialize(
     title: appName,
@@ -110,6 +124,8 @@ Future<void> main() async {
     store.addList(name: l10n.defaultListName, color: ListColor.blue);
   }
   DayTicker(store).start();
+  ticks.attach(store);
+  lease?.onComplete = ticks.complete;
 
   final attachments = AttachmentService(
     store: store,
@@ -147,8 +163,12 @@ Future<void> main() async {
       loadState: () async => (await settings.load())[reminderStateKey],
       saveState: (state) => settings.save({reminderStateKey: state}),
     ).start();
-    final launchedFor = await notifications.launchTaskId();
-    if (launchedFor != null) links.open(launchedFor);
+    final launched = await notifications.launchResponse();
+    if (launched != null) {
+      launched.complete
+          ? ticks.complete(launched.taskId)
+          : links.open(launched.taskId);
+    }
   }
 
   runApp(
@@ -182,14 +202,25 @@ Future<void> backgroundSync() async {
   WidgetsFlutterBinding.ensureInitialized();
   DartPluginRegistrant.ensureInitialized();
   final cipher = SecretCipher.forPlatform();
+  // Android: a reminder's button may have the database (Windows guards it
+  // with a mutex in the runner). Busy for long, the run waits for the next.
+  final lease = AndroidBackgroundSync.supported
+      ? await DatabaseLease.acquire(timeout: const Duration(seconds: 20))
+      : null;
+  if (AndroidBackgroundSync.supported && lease == null) {
+    await AndroidBackgroundSync.finish();
+    return;
+  }
   final db = TaskDatabase.open();
   var code = 0;
   try {
     if (cipher != null) {
+      final label = await _completeLabelFrom(db);
       final result = await runBackgroundSync(
         db: db,
         cipher: cipher,
-        notifications: SystemNotifications.initialize,
+        notifications: () =>
+            SystemNotifications.initialize(completeLabel: label),
         attachmentDirectory: await attachmentDirectory(),
         afterSync: GeofenceScheduler.supported
             ? (store) =>
@@ -202,6 +233,7 @@ Future<void> backgroundSync() async {
     code = 2;
   } finally {
     await db.close();
+    lease?.release();
   }
   // On Android the run shares the app's process, which must not end here;
   // BackgroundSync.kt shuts the engine down instead.
@@ -211,6 +243,55 @@ Future<void> backgroundSync() async {
     exit(code);
   }
 }
+
+/// Entry of a reminder's "Mark as done" button on Android, which runs in an
+/// engine of its own, also while the app is closed. The app, when it runs,
+/// ticks the task off itself, so the list on screen follows; otherwise this
+/// opens the database, ticks it off and brings the reminders up to date.
+@pragma('vm:entry-point')
+Future<void> reminderButtonInBackground(NotificationResponse response) async {
+  final read = readReminderResponse(response);
+  if (read == null || !read.complete) return;
+  WidgetsFlutterBinding.ensureInitialized();
+  DartPluginRegistrant.ensureInitialized();
+  // A background sync may hold the database for a while, and the app may
+  // start meanwhile; ask again until one of them takes the tick.
+  final deadline = DateTime.now().add(const Duration(seconds: 60));
+  while (DateTime.now().isBefore(deadline)) {
+    if (await DatabaseLease.forwardCompletion(read.taskId)) return;
+    final lease = await DatabaseLease.acquire(
+      timeout: const Duration(seconds: 2),
+    );
+    if (lease == null) continue;
+    final db = TaskDatabase.open();
+    try {
+      final label = await _completeLabelFrom(db);
+      await completeFromReminderInBackground(
+        db: db,
+        taskId: read.taskId,
+        notifications: () =>
+            SystemNotifications.initialize(completeLabel: label),
+      );
+    } finally {
+      await db.close();
+      lease.release();
+    }
+    return;
+  }
+}
+
+/// The label of a reminder's button, in the language the app is set to.
+String Function() _completeLabel(LanguageController language) =>
+    () => lookupAppLocalizations(
+      language.resolve(PlatformDispatcher.instance.locales),
+    ).reminderComplete;
+
+/// [_completeLabel] where only the database knows the chosen language.
+Future<String Function()> _completeLabelFrom(TaskDatabase db) async =>
+    _completeLabel(
+      LanguageController()
+        ..locale = languageFromSettings(await AppSettingsStore(db).load()),
+    );
 
 /// Makes sure pending writes reach the disk before the window closes or the
 /// app goes to the background.

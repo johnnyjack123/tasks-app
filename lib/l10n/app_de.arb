@@ -188,6 +188,7 @@
   "remindersAllDay": "Aufgaben ohne Uhrzeit um",
   "remindersBlocked": "Benachrichtigungen für Tasks sind in den Systemeinstellungen aus.",
   "remindersAllow": "Erlauben …",
+  "reminderComplete": "Abhaken",
   "attachments": "Anhänge",
   "attachmentsDropHint": "Zieh Dateien auf eine Aufgabe, um sie anzuhängen. Sie werden in deine Nextcloud hochgeladen.",
   "attachmentAdd": "Datei hinzufügen",

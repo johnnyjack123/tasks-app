@@ -722,6 +722,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get remindersAllow => 'Allow …';
 
   @override
+  String get reminderComplete => 'Mark as done';
+
+  @override
   String get attachments => 'Attachments';
 
   @override

@@ -17,25 +17,48 @@ const _windowsAppId = 'dev.todoapp.Tasks';
 /// the executable for it (windows/runner/main.cpp); keep both in step.
 const _windowsActivatorGuid = '6f0f4c4b-3d5e-4a8f-9b0e-2c1d7a5e8b91';
 
-const _androidChannel = AndroidNotificationDetails(
-  'reminders',
-  'Reminders',
-  channelDescription: 'Due tasks',
-  importance: Importance.high,
-  priority: Priority.high,
-  category: AndroidNotificationCategory.reminder,
-);
+/// The button on a reminder that ticks its task off. Android reports it
+/// as the action id; Windows hands back the button's arguments, which carry
+/// the task as `complete:<task id>`.
+const reminderCompleteAction = 'complete';
+
+/// What a tap on a reminder asks for: open its task, or tick it off.
+typedef ReminderResponse = ({String taskId, bool complete});
+
+/// Reads what a tap on a reminder asks for; null for anything else.
+ReminderResponse? readReminderResponse(NotificationResponse response) {
+  final payload = response.payload;
+  if (payload == null || payload.isEmpty) return null;
+  const prefix = '$reminderCompleteAction:';
+  if (payload.startsWith(prefix)) {
+    return (taskId: payload.substring(prefix.length), complete: true);
+  }
+  return (
+    taskId: payload,
+    complete: response.actionId == reminderCompleteAction,
+  );
+}
 
 /// Reminders through the system's notifications: scheduled toasts on
 /// Windows, exact alarms on Android. Both fire while the app is closed.
 class SystemNotifications implements NotificationBackend {
-  SystemNotifications._(this._plugin);
+  SystemNotifications._(this._plugin, this._completeLabel);
 
   final FlutterLocalNotificationsPlugin _plugin;
+  final String Function() _completeLabel;
 
   /// Null where reminders are not supported.
+  ///
+  /// A tap on a reminder calls [onOpen]; its button calls [onComplete] where
+  /// the app runs (always on Windows), and [onBackground] on Android, which
+  /// handles the button in an engine of its own without opening the app.
+  /// [onBackground] must be a top-level function marked
+  /// `@pragma('vm:entry-point')`.
   static Future<SystemNotifications?> initialize({
     void Function(String taskId)? onOpen,
+    void Function(String taskId)? onComplete,
+    void Function(NotificationResponse response)? onBackground,
+    required String Function() completeLabel,
   }) async {
     if (kIsWeb) return null;
     if (defaultTargetPlatform != TargetPlatform.windows &&
@@ -54,11 +77,15 @@ class SystemNotifications implements NotificationBackend {
         ),
       ),
       onDidReceiveNotificationResponse: (response) {
-        final taskId = response.payload;
-        if (taskId != null && taskId.isNotEmpty) onOpen?.call(taskId);
+        final read = readReminderResponse(response);
+        if (read == null) return;
+        read.complete
+            ? onComplete?.call(read.taskId)
+            : onOpen?.call(read.taskId);
       },
+      onDidReceiveBackgroundNotificationResponse: onBackground,
     );
-    return ready == true ? SystemNotifications._(plugin) : null;
+    return ready == true ? SystemNotifications._(plugin, completeLabel) : null;
   }
 
   @override
@@ -75,23 +102,52 @@ class SystemNotifications implements NotificationBackend {
       // An instant, not a wall-clock time: the reminder is recomputed in
       // local time on every run, so UTC spares loading the time zone data.
       scheduledDate: tz.TZDateTime.from(reminder.at.toUtc(), tz.UTC),
-      notificationDetails: const NotificationDetails(
-        android: _androidChannel,
-        windows: WindowsNotificationDetails(),
-      ),
+      notificationDetails: _details(reminder),
       androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
       payload: reminder.taskId,
+    );
+  }
+
+  NotificationDetails _details(Reminder reminder) {
+    final label = _completeLabel();
+    return NotificationDetails(
+      android: AndroidNotificationDetails(
+        'reminders',
+        'Reminders',
+        channelDescription: 'Due tasks',
+        importance: Importance.high,
+        priority: Priority.high,
+        category: AndroidNotificationCategory.reminder,
+        actions: [
+          // Ticks off in the background; the plugin withdraws the
+          // notification at once.
+          AndroidNotificationAction(reminderCompleteAction, label),
+        ],
+      ),
+      windows: WindowsNotificationDetails(
+        actions: [
+          WindowsAction(
+            content: label,
+            // Windows starts a closed app for it (the runner registers the
+            // activator); a running one gets it without coming forward.
+            arguments: '$reminderCompleteAction:${reminder.taskId}',
+          ),
+        ],
+      ),
     );
   }
 
   @override
   Future<void> cancel(int id) => _plugin.cancel(id: id);
 
-  /// The task a notification opened the app with, if it did.
-  Future<String?> launchTaskId() async {
+  /// What a reminder that started the app asked for, if one did.
+  Future<ReminderResponse?> launchResponse() async {
     final launch = await _plugin.getNotificationAppLaunchDetails();
-    if (launch?.didNotificationLaunchApp != true) return null;
-    return launch?.notificationResponse?.payload;
+    final response = launch?.notificationResponse;
+    if (launch?.didNotificationLaunchApp != true || response == null) {
+      return null;
+    }
+    return readReminderResponse(response);
   }
 
   /// Android 13 and later ask before an app may notify.

@@ -728,6 +728,9 @@ class AppLocalizationsDe extends AppLocalizations {
   String get remindersAllow => 'Erlauben …';
 
   @override
+  String get reminderComplete => 'Abhaken';
+
+  @override
   String get attachments => 'Anhänge';
 
   @override

@@ -1226,6 +1226,12 @@ abstract class AppLocalizations {
   /// **'Allow …'**
   String get remindersAllow;
 
+  /// The button on a reminder notification that ticks its task off.
+  ///
+  /// In en, this message translates to:
+  /// **'Mark as done'**
+  String get reminderComplete;
+
   /// No description provided for @attachments.
   ///
   /// In en, this message translates to:

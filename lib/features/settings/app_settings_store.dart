@@ -105,7 +105,11 @@ class AppSettingsStore {
 }
 
 /// What the reminder scheduler handed to the platform, as JSON.
-const reminderStateKey = 'reminders.scheduled';
+///
+/// v2: reminders carry a "Mark as done" button. Under a new key the state
+/// starts empty, so every reminder is scheduled afresh once and the ones
+/// handed over before gain the button.
+const reminderStateKey = 'reminders.scheduled.v2';
 const _remindersEnabled = 'reminders.enabled';
 const _remindersAllDay = 'reminders.allDayAt';
 const _never = 'never';

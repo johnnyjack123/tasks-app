@@ -385,6 +385,10 @@
   "remindersAllDay": "Tasks without a time at",
   "remindersBlocked": "Notifications for Tasks are turned off in the system settings.",
   "remindersAllow": "Allow …",
+  "reminderComplete": "Mark as done",
+  "@reminderComplete": {
+    "description": "The button on a reminder notification that ticks its task off."
+  },
   "attachments": "Attachments",
   "attachmentsDropHint": "Drop files on a task to attach them. They are uploaded to your Nextcloud.",
   "attachmentAdd": "Add File",

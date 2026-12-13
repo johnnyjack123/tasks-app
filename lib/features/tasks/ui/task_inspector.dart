@@ -217,7 +217,7 @@ class _TaskInspectorState extends State<TaskInspector> {
         context,
         initial: due ?? today,
         first: DateTime(today.year - 5),
-      today: today,
+        today: today,
         last: DateTime(today.year + 10, 12, 31),
         accent: accent,
       );

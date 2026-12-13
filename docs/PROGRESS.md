@@ -130,6 +130,8 @@ None blocking.
   migration, the pane closing the row and details, undo), reminder responses, ticks from reminders
   (guards, queue, background run with a new reminder for the next date), `DatabaseLease` (exclusion,
   forwarding, dead holder), the stuck highlight on phones.
+- v0.8.0 released by run 49127578478 (all jobs green, 7 assets); the Android build includes the
+  new action receiver.
 - **Not verified on devices**: the button on a real Android notification (background engine, plugin
   receiver), on a Windows toast, and the day turn at midnight in the running app.
 - v0.7.0 released by run 48842294840, v0.7.1 by run 48843590750 (all jobs green, 7 assets each).

@@ -1271,7 +1271,12 @@ class _TaskListBodyState extends State<_TaskListBody>
       listLabel: entry.showListLabel ? list?.name : null,
       listAccent: accent,
       subtaskCount: entry.showSubtaskCount ? _store.subtaskCount(task.id) : 0,
-      selected: _view.selectedId == task.id,
+      // A phone has no keyboard to act on a selection and nothing that
+      // would take the highlight away again, so there a row is highlighted
+      // only while its details page is open, as on iOS.
+      selected: tokens.isTouchPlatform
+          ? _view.detailsId == task.id
+          : _view.selectedId == task.id,
       focused: _listFocused,
       expanded: entry.expanded,
       onExpandedChanged: (expanded) => _view.setCollapsed(task.id, !expanded),

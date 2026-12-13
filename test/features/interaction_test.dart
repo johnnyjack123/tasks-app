@@ -472,6 +472,42 @@ void main() {
         await tester.pumpAndSettle();
         expect(inspector, findsNothing);
       }, variant: touch);
+
+      testWidgets('a row is highlighted only while its details are open, not '
+          'after a drag or a tap', (tester) async {
+        await pumpTestApp(tester, size: phone);
+        await tapSidebar(tester, 'Einkaufen');
+        // The list is offstage behind an open details page.
+        bool highlighted(String title) => tester
+            .widget<TaskRow>(
+              find.ancestor(
+                of: find.text(title, skipOffstage: false),
+                matching: find.byType(TaskRow, skipOffstage: false),
+              ),
+            )
+            .selected;
+
+        // Dragged to the top: it used to stay selected, greyed out.
+        final target = tester.getRect(row('Hafermilch'));
+        final finger = await hold(
+          tester,
+          tester.getCenter(find.text('Basilikum')),
+        );
+        await tester.pump();
+        await finger.moveTo(target.topCenter + const Offset(0, 3));
+        await tester.pump();
+        await finger.moveBy(const Offset(0, 1));
+        await tester.pumpAndSettle();
+        await finger.up();
+        await tester.pumpAndSettle();
+        expect(highlighted('Basilikum'), isFalse);
+
+        await fling(tester, tester.getCenter(find.text('Tomaten')), -250);
+        expect(highlighted('Tomaten'), isTrue);
+        await tester.tap(find.bySemanticsLabel('Zurück, Einkaufen'));
+        await tester.pumpAndSettle();
+        expect(highlighted('Tomaten'), isFalse);
+      }, variant: touch);
     });
 
     testWidgets('a quick swipe does not drag', (tester) async {

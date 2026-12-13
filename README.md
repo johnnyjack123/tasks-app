@@ -230,6 +230,11 @@ Other windows never show through; nothing in Flutter can see behind its own wind
   (also "2nd Tuesday"), `BYMONTHDAY`, `BYMONTH`, `COUNT` and `UNTIL` (`Recurrence`,
   `lib/features/tasks/domain/recurrence.dart`). Other rules from other apps (`BYSETPOS`, hourly …) are
   kept as they are and shown as "Custom", but ticking such a task off completes it.
+  A task moved on by a tick stays **out of sight until its next date** (as in Google Tasks): it leaves
+  every list, count and search, so it cannot be changed meanwhile, and comes back on its day
+  (`DayTicker` tells the store at midnight and when the app returns). It still reminds on that day. The
+  mark goes with the due date as `X-TASKS-HIDDEN-UNTIL-DUE:TRUE`, so other devices with this app hide it
+  too; other apps ignore it. A future date picked by hand stays in sight.
 
 `SyncController` decides when: at start, 2 s after the last local edit, every 5 minutes, when the app
 returns to the foreground, and from the button in the sidebar footer, which also shows the state.
@@ -257,7 +262,12 @@ Open tasks with a due time notify at that time; tasks with only a date at a sett
 default; Settings → Reminders). The system delivers them, also while the app is closed: scheduled toasts
 on Windows, exact alarms on Android (rescheduled after a reboot). `ReminderScheduler` hands the platform
 only the difference to what it holds, which is remembered in the settings, and schedules at most the
-60 soonest. Clicking a reminder opens its task.
+60 soonest. Clicking a reminder opens its task; its **Mark as done** button ticks it off (a repeating
+task moves on, out of sight). On Android the button runs without opening the app, in an engine the
+plugin starts (`reminderButtonInBackground` in `lib/main.dart`): it hands the tick to the app if the
+app runs, otherwise it opens the database itself and updates the reminders. The app, a background
+sync and the button never have the database open together (`DatabaseLease`, a port registered with
+`IsolateNameServer`). On Windows a running app takes the button directly; a closed one is started.
 
 Windows specifics: `flutter_local_notifications_windows` is vendored in `packages/` because upstream
 needs ATL, which Visual Studio lacks for ARM64 (`PATCHED.md`). Windows silently drops scheduled toasts

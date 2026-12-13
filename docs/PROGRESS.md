@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: 2026-12-11 · v0.7.1: settings as pages, phone details page, quick add, long-press flags_
+_Last updated: 2026-12-13 · v0.8.0: repeating tasks hide until due, Mark as done in reminders, grey-row fix_
 
 ## Where we are
 
@@ -16,14 +16,17 @@ subtasks, details, drag & drop, Mica/Glass and CalDAV sync it has:
 - Linux: account password in the Secret Service keyring; no reminders yet;
 - settings, Nextcloud sign-in and Google import as pages with grouped rows (`AppFormSection`), version
   shown; links in titles and notes clickable; an undo toast after ticking; flagged tasks first;
+- ticked repeating tasks out of sight until their next date (synced); reminders with a Mark as done
+  button (Android in the background, Windows in the app);
 - on phones: iOS-sized type and controls, page turns by swiping, a row swiped toward the start pulls in
   its details page, a long press flags, a + button opens a Google-Tasks-style quick add sheet with
   Android's date and clock pickers, menus are bottom sheets.
 
 ## Next step
 
-1. **User tests** on the phone: details page by swipe, long-press flag, + button and pickers, menu
-   sheets, settings pages; on the laptop: scrolling through completed tasks (lag/jump fix).
+1. **User tests** on the phone: Mark as done in a reminder with the app closed and open, a ticked
+   repeating task gone until its day (also on the other device after a sync), no grey rows after a
+   drag; plus the 0.7 items (details page by swipe, + button, pickers, scrolling on the laptop).
 2. Fix what the user reports. Next release: bump the version, commit, then
    `tool\release.ps1 -NotesFile <notes>`; GitHub Actions builds and publishes.
 
@@ -32,6 +35,20 @@ subtasks, details, drag & drop, Mica/Glass and CalDAV sync it has:
 Nothing.
 
 ## Decisions made this session
+
+- **No real Liquid Glass on Windows** (user, 2026-12-13): rustyfiles shows it is possible by capturing
+  the screen without the own window (WGC exclusion list, 24H2) and drawing the glass with a D3D shader
+  behind the UI, but the user does not want it. Do not bring it up again.
+- **Hidden repeating tasks are marked, not derived**: `Task.hiddenUntilDue`, set only by a tick and
+  cleared by a hand-picked date or repeat, so a new repeating task with a future date stays visible. It
+  shares `SyncField.dueDate` (both change together) and syncs as `X-TASKS-HIDDEN-UNTIL-DUE`. Reminders
+  still plan waiting tasks (`smartTasks(includeWaiting: true)`); geofences skip them.
+- **Reminder buttons on Android run in the plugin's own engine**, which always handles a button without
+  UI, also while the app runs. It forwards the tick to the app's `DatabaseLease` port when there is one
+  (ping with a 500 ms answer timeout tells a live holder from a destroyed engine's leftover name).
+  Kotlin's `BackgroundSync` flags only see the app and WorkManager runs, hence the Dart-level lease.
+- **On touch a row is highlighted only while its details page is open**; the desktop keeps the
+  selection for the keyboard.
 
 - **"Settings in their own window" = their own page in the same window** (`AppPageRoute`), as on
   iOS/macOS System Settings; a second OS window would need multi-window support Flutter lacks here.
@@ -48,36 +65,14 @@ Nothing.
 - **On touch every dialog is a bottom sheet**: `showAppModal` delegates to `showAppSheet` there and
   `AppModalPanel` drops its own surface inside it, so list info and the place picker match the menus.
 
-- **Background sync on Windows is a scheduled task, not a tray process**: zero memory between runs.
-  Two named mutexes keep the app and a background run from writing at the same time.
-- **Scheduled toasts need a registered sender**: `install_windows.ps1` shows one silent toast, because
-  Windows drops scheduled toasts from an AUMID that never showed one.
-- **Attachments are copied in at once and uploaded before the next sync** (`AttachmentService`), so a
-  drop works offline. Uploads never overwrite (`If-None-Match: *`, numbered names). Removing an
-  attachment never deletes the file in Nextcloud. A file the server refuses stays pending and does not
-  block the sync.
-- **Locations use Apple's VALARM** (`X-APPLE-STRUCTURED-LOCATION`), not RFC 9074, because that is what
-  iOS reads and writes.
-- **Held location reminders** re-check with an exact *non-waking* RTC alarm every 3 s, which only runs
-  while the screen is on: Android 12+ stretches inexact windows to 10 minutes.
-- **Widget data is pushed** by the app as a JSON snapshot of every source; the widget never runs Dart
-  and has no update period.
-- **Android background sync is WorkManager**, not an alarm or a foreground service: Android batches
-  the job with others and defers it in Doze. A run starts a headless engine on `backgroundSync`; the
-  app and a run never hold the database together (`BackgroundSync.kt`: a run skips while the app's
-  engine lives, the app's `main` awaits `awaitIdle` before opening the database).
-- **The Windows setup is IExpress** (part of Windows, `asInvoker`, native stub per architecture)
-  around the same zip; no installer toolchain to install. IExpress fails silently on a quoted SED path.
-- **CI builds on native runners** (x64 and arm64 Ubuntu, x64 Windows) from a Flutter git checkout,
-  because Flutter's Linux archives are x64 only.
-- **Linux keeps the password in the Secret Service** via libsecret over FFI (variadic calls), on a
-  helper isolate since a locked keyring blocks until the user unlocks it.
-- **Android build tools**: compileSdk 37, AGP 9.1.1, Gradle 9.3.1, required by
-  flutter_local_notifications 23 (androidx.core 1.19).
-- **No Windows widgets**: the user declined (they need MSIX/package identity and a COM provider).
-- **Takeout's `visibility: PAST_HIDDEN` open tasks are skipped** (missed occurrences of repeating
-  tasks Google no longer shows); a re-import deletes the ones an earlier import added if still open.
-  Done hidden occurrences stay, as history.
+- **Older, in short** (details in the README): Windows background sync is a Task Scheduler run
+  guarded by named mutexes; scheduled toasts need one shown toast first (`install_windows.ps1`);
+  attachments are copied in and uploaded before the next sync, never overwrite, never deleted remotely;
+  places use Apple's `X-APPLE-STRUCTURED-LOCATION`; held place reminders re-check with a non-waking
+  alarm every 3 s; the widget gets pushed JSON snapshots; Android background sync is WorkManager; the
+  Windows setup is IExpress; CI builds on native runners; Linux keeps the password in the Secret
+  Service; compileSdk 37 / AGP 9.1.1 / Gradle 9.3.1; no Windows widgets (user declined); Takeout's
+  `PAST_HIDDEN` open tasks are skipped and cleaned up on re-import.
 - **Touch rows have no padding of their own**: the first line is 44 px and the check circle takes taps
   over gutter and gap (`AppPressable.hitPadding`), instead of a centred 44 px square that made rows
   taller with the title stuck at the top. Desktop layout is pixel-identical (goldens unchanged).
@@ -103,8 +98,6 @@ Nothing.
   date drops the repeat (an RRULE needs DTSTART).
 - **The pane shows a ticked repeating task for `completionLinger` before moving it on** (`_ticking`), so
   it does not vanish from Today mid-tick; leaving the view commits pending ticks.
-- **Real Liquid Glass over the desktop is not possible natively either**: `HostBackdropBrush` only
-  takes composition effects, and `DisplacementMapEffect`/`PixelShaderEffect` are NoComposition.
 
 ## Open questions for the user
 
@@ -118,25 +111,27 @@ None blocking.
 - **Linux has no reminders and no background sync** (flutter_local_notifications cannot schedule on
   Linux; a systemd user timer plus a headless runner mode would do the sync).
 - **Login Flow v2** would be friendlier than an app password.
-- **Glass on Windows/Linux** stays an imitation until Flutter uses Impeller there; a patched engine with
-  a DirectComposition swapchain could let DWM blur behind the window, but not refract.
+- **Glass on Windows/Linux** stays an imitation, by the user's choice (see the decision above).
 - Per-monitor wallpapers, snap layouts, persisting collapsed subtasks; gallery entries for
   `AppDragFlight`, `AppPageTurn` and `AppSwipeDismiss` are missing.
 - `AppSwipeActions` is no longer used by the task list (kept in the design system and gallery).
+- A task ticked from a reminder in the background (Android): the home-screen widget and a geofence of
+  that task are updated only when the app or a background sync next runs (their channels exist only
+  in those engines).
+- On Windows, Mark as done on a toast while the app is closed starts the app with its window.
 - A re-imported Takeout whose series moved on to a newer open occurrence would add that occurrence as a
   second repeating task (ids follow Google's occurrences).
 - **Goldens** only compare on Windows ARM64.
 
-## Verification state (2026-12-11)
+## Verification state (2026-12-13)
 
-- `flutter analyze`: no issues. `flutter test --concurrency=4`: 362 passed, 2 skipped (shader tests).
-  Each of the three feature commits (06ba23a, 315312e, d719281) analyzed and tested on its own in a
-  worktree.
-- Goldens regenerated and looked at: settings (light top, dark scrolled with the bar title, a menu with
-  the check), account page with an error, Google import, reminders, desktop details (grouped cards),
-  phone list with flags and +, details page while turning and settled, quick add sheet, Android's
-  calendar and clock dial (Material icons load in tests now), a menu and list info as bottom sheets,
-  the gallery.
+- `flutter analyze`: no issues. `flutter test --concurrency=4`: 379 passed, 2 skipped. New: hidden
+  repeating tasks (store, subtasks, hand-picked dates, reminders/geofences, VTODO, merge, backup, v5→v6
+  migration, the pane closing the row and details, undo), reminder responses, ticks from reminders
+  (guards, queue, background run with a new reminder for the next date), `DatabaseLease` (exclusion,
+  forwarding, dead holder), the stuck highlight on phones.
+- **Not verified on devices**: the button on a real Android notification (background engine, plugin
+  receiver), on a Windows toast, and the day turn at midnight in the running app.
 - v0.7.0 released by run 48842294840, v0.7.1 by run 48843590750 (all jobs green, 7 assets each).
 - Repo made public on 2026-12-11 after auditing all history (noreply identity only, no keys or
   personal data); Actions minutes are free for public repos.
@@ -147,6 +142,10 @@ None blocking.
 ---
 
 ## Log
+
+### 2026-12-13
+- v0.8.0: ticked repeating tasks hidden until due (schema v6, synced), Mark as done in reminders,
+  database lease between engines on Android, day ticker, no stuck grey rows on phones.
 
 ### 2026-12-11
 - v0.7.0: version in settings, clickable links, settings/account/import as pages, undo toast, flagged

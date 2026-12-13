@@ -65,8 +65,14 @@ Task? taskFromVtodo(IcsComponent todo, {required String listId}) {
     attachments: attachmentsOf(todo),
     location: locationOf(todo),
     recurrence: Recurrence.tryParse(todo.property('RRULE')?.value),
+    hiddenUntilDue:
+        todo.property(_hiddenUntilDue)?.value.trim().toUpperCase() == 'TRUE',
   );
 }
+
+/// This app's own property for [Task.hiddenUntilDue]; other apps keep it
+/// untouched and show the task as usual.
+const _hiddenUntilDue = 'X-TASKS-HIDDEN-UNTIL-DUE';
 
 /// Writes [task] as a calendar resource.
 ///
@@ -129,6 +135,11 @@ String writeTaskIcs(Task task, {String? base, required DateTime now}) {
   // on the due date, as Apple Reminders does, and moves on with it.
   if (task.recurrence != null && (dueChanged || recurrenceChanged)) {
     _writeDate(todo, 'DTSTART', task);
+  }
+  if ((before?.hiddenUntilDue ?? false) != task.hiddenUntilDue) {
+    task.hiddenUntilDue
+        ? todo.set(_hiddenUntilDue, 'TRUE')
+        : todo.remove(_hiddenUntilDue);
   }
   if (before?.priority != task.priority) {
     task.priority == 0

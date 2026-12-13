@@ -33,7 +33,9 @@ class TaskStore extends ChangeNotifier {
     this.sink,
   }) : _lists = {for (final list in lists) list.id: list},
        _tasks = {for (final task in tasks) task.id: task},
-       _clock = clock ?? DateTime.now;
+       _clock = clock ?? DateTime.now {
+    _shownDay = today;
+  }
 
   final Map<String, TaskList> _lists;
   final Map<String, Task> _tasks;
@@ -42,6 +44,41 @@ class TaskStore extends ChangeNotifier {
 
   DateTime get today => dateOnly(_clock());
   DateTime now() => _clock();
+
+  late DateTime _shownDay;
+
+  /// Tells listeners when the day has turned since they last heard: the
+  /// Today list, overdue dates and repeating tasks that waited for this day
+  /// all depend on it. Call it at midnight and when the app comes back.
+  void dayMayHaveChanged() {
+    final day = today;
+    if (day == _shownDay) return;
+    _shownDay = day;
+    notifyListeners();
+  }
+
+  /// Whether [task] is out of sight today: a repeating task that waits for
+  /// its next date ([Task.hiddenUntilDue]), or a subtask of one. Such tasks
+  /// are left out of every list, count and search until their day comes,
+  /// so they cannot be changed meanwhile either.
+  bool isWaiting(Task task) => _waits(task, today);
+
+  bool _waits(Task task, DateTime today) {
+    Task? current = task;
+    final seen = <String>{};
+    while (current != null && seen.add(current.id)) {
+      if (current.waitsOn(today)) return true;
+      final parentId = _shownParentOf(current);
+      current = parentId == null ? null : _tasks[parentId];
+    }
+    return false;
+  }
+
+  /// [taskById], or null while the task waits out of sight ([isWaiting]).
+  Task? visibleTaskById(String id) {
+    final task = _tasks[id];
+    return task == null || isWaiting(task) ? null : task;
+  }
 
   List<TaskList> get lists =>
       _lists.values.toList()
@@ -58,12 +95,14 @@ class TaskStore extends ChangeNotifier {
     String? parentId,
     required bool includeCompleted,
   }) {
+    final today = this.today;
     return _tasks.values
         .where(
           (t) =>
               t.listId == listId &&
               _shownParentOf(t) == parentId &&
-              (includeCompleted || !t.isCompleted),
+              (includeCompleted || !t.isCompleted) &&
+              !_waits(t, today),
         )
         .toList()
       ..sort(_byOrder);
@@ -73,9 +112,10 @@ class TaskStore extends ChangeNotifier {
   /// null), completed tasks included: one pass instead of one per parent,
   /// which a list with thousands of tasks needs to stay fast.
   Map<String?, List<Task>> childrenByParent(String listId) {
+    final today = this.today;
     final result = <String?, List<Task>>{};
     for (final task in _tasks.values) {
-      if (task.listId != listId) continue;
+      if (task.listId != listId || _waits(task, today)) continue;
       result.putIfAbsent(_shownParentOf(task), () => []).add(task);
     }
     for (final children in result.values) {
@@ -98,8 +138,12 @@ class TaskStore extends ChangeNotifier {
     return task == null ? const [] : [task, ..._descendantsOf(taskId)];
   }
 
-  int subtaskCount(String taskId) =>
-      _tasks.values.where((t) => t.parentId == taskId).length;
+  int subtaskCount(String taskId) {
+    final today = this.today;
+    return _tasks.values
+        .where((t) => t.parentId == taskId && !_waits(t, today))
+        .length;
+  }
 
   bool hasChildren(String taskId) =>
       _tasks.values.any((t) => t.parentId == taskId);
@@ -108,8 +152,12 @@ class TaskStore extends ChangeNotifier {
   List<Task> tasksOf(String listId) =>
       _tasks.values.where((t) => t.listId == listId).toList();
 
-  int openCount(String listId) =>
-      _tasks.values.where((t) => t.listId == listId && !t.isCompleted).length;
+  int openCount(String listId) {
+    final today = this.today;
+    return _tasks.values
+        .where((t) => t.listId == listId && !t.isCompleted && !_waits(t, today))
+        .length;
+  }
 
   /// Whether [taskId] is [ancestorId] or nested anywhere below it.
   bool isSelfOrDescendant(String taskId, String ancestorId) {
@@ -126,14 +174,18 @@ class TaskStore extends ChangeNotifier {
   ///
   /// Completed tasks are left out unless [includeCompleted] is set or their id
   /// is in [keep]; the UI keeps just-completed tasks visible for a moment.
+  /// Tasks out of sight ([isWaiting]) are left out unless [includeWaiting]
+  /// is set, as the reminders need it for the day those tasks come back.
   List<Task> smartTasks(
     SmartList kind, {
     bool includeCompleted = false,
+    bool includeWaiting = false,
     Set<String> keep = const {},
   }) {
     final today = this.today;
     final matches = _tasks.values.where((t) {
       if (!_lists.containsKey(t.listId)) return false;
+      if (!includeWaiting && _waits(t, today)) return false;
       if (t.isCompleted && !includeCompleted && !keep.contains(t.id)) {
         return false;
       }
@@ -163,10 +215,12 @@ class TaskStore extends ChangeNotifier {
   List<Task> search(String query) {
     final needle = query.trim().toLowerCase();
     if (needle.isEmpty) return const [];
+    final today = this.today;
     return _tasks.values
         .where(
           (t) =>
               _lists.containsKey(t.listId) &&
+              !_waits(t, today) &&
               (t.title.toLowerCase().contains(needle) ||
                   t.notes.toLowerCase().contains(needle)),
         )
@@ -224,7 +278,8 @@ class TaskStore extends ChangeNotifier {
 
   /// Ticks off the current occurrence of a repeating task, as Apple
   /// Reminders does: a completed copy with a new id keeps the occurrence
-  /// in the completed tasks, and the task itself moves on to its next date.
+  /// in the completed tasks, and the task itself moves on to its next date,
+  /// out of sight until then ([Task.hiddenUntilDue]).
   ///
   /// Returns null, changing nothing, when [id] does not repeat or its
   /// series ends here; [setCompleted] then completes it like any task.
@@ -245,7 +300,14 @@ class TaskStore extends ChangeNotifier {
       completedAt: _clock(),
       sortOrder: task.sortOrder,
     );
-    _putTasks([done, task.copyWith(dueDate: next.due, recurrence: next.rule)]);
+    _putTasks([
+      done,
+      task.copyWith(
+        dueDate: next.due,
+        recurrence: next.rule,
+        hiddenUntilDue: true,
+      ),
+    ]);
     return (before: task, done: done);
   }
 
@@ -349,6 +411,12 @@ class TaskStore extends ChangeNotifier {
     );
     if (updated.dueDate == null && updated.recurrence != null) {
       updated = updated.copyWith(recurrence: null);
+    }
+    // A date or repeat chosen by hand is shown as chosen, also when it lies
+    // ahead; hiding is only for the next date a tick moved the task to.
+    if (updated.dueDate != task.dueDate ||
+        updated.recurrence != task.recurrence) {
+      updated = updated.copyWith(hiddenUntilDue: false);
     }
     if (flagged != null) updated = updated.withFlag(flagged);
     if (updated == task) return;

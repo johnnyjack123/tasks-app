@@ -80,7 +80,11 @@ List<Reminder> wantedReminders(
   if (!settings.enabled) return const [];
   final allDayAt = settings.allDayAt;
   final wanted = <Reminder>[];
-  for (final task in store.smartTasks(SmartList.scheduled)) {
+  // Waiting repeating tasks too: they come back on the day they remind.
+  for (final task in store.smartTasks(
+    SmartList.scheduled,
+    includeWaiting: true,
+  )) {
     final at = task.dueTime == null ? allDayAt?.on(task.dueDate!) : task.dueAt;
     if (at == null) continue;
     wanted.add(

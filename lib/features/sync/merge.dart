@@ -34,6 +34,9 @@ Task mergeTask({
     recurrence: mine(SyncField.recurrence)
         ? local.recurrence
         : remote.recurrence,
+    hiddenUntilDue: mine(SyncField.dueDate)
+        ? local.hiddenUntilDue
+        : remote.hiddenUntilDue,
   );
 }
 

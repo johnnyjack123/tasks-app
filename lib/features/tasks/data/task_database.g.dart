@@ -798,6 +798,21 @@ class $TaskRecordsTable extends TaskRecords
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _hiddenUntilDueMeta = const VerificationMeta(
+    'hiddenUntilDue',
+  );
+  @override
+  late final GeneratedColumn<bool> hiddenUntilDue = GeneratedColumn<bool>(
+    'hidden_until_due',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("hidden_until_due" IN (0, 1))',
+    ),
+    defaultValue: const Constant(false),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -820,6 +835,7 @@ class $TaskRecordsTable extends TaskRecords
     attachments,
     location,
     recurrence,
+    hiddenUntilDue,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -971,6 +987,15 @@ class $TaskRecordsTable extends TaskRecords
         recurrence.isAcceptableOrUnknown(data['recurrence']!, _recurrenceMeta),
       );
     }
+    if (data.containsKey('hidden_until_due')) {
+      context.handle(
+        _hiddenUntilDueMeta,
+        hiddenUntilDue.isAcceptableOrUnknown(
+          data['hidden_until_due']!,
+          _hiddenUntilDueMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -1060,6 +1085,10 @@ class $TaskRecordsTable extends TaskRecords
         DriftSqlType.string,
         data['${effectivePrefix}recurrence'],
       ),
+      hiddenUntilDue: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}hidden_until_due'],
+      )!,
     );
   }
 
@@ -1118,6 +1147,9 @@ class TaskRecord extends DataClass implements Insertable<TaskRecord> {
 
   /// RRULE value of a repeating task.
   final String? recurrence;
+
+  /// A repeating task that a tick moved on, out of sight until it is due.
+  final bool hiddenUntilDue;
   const TaskRecord({
     required this.id,
     required this.listId,
@@ -1139,6 +1171,7 @@ class TaskRecord extends DataClass implements Insertable<TaskRecord> {
     this.attachments,
     this.location,
     this.recurrence,
+    required this.hiddenUntilDue,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -1183,6 +1216,7 @@ class TaskRecord extends DataClass implements Insertable<TaskRecord> {
     if (!nullToAbsent || recurrence != null) {
       map['recurrence'] = Variable<String>(recurrence);
     }
+    map['hidden_until_due'] = Variable<bool>(hiddenUntilDue);
     return map;
   }
 
@@ -1224,6 +1258,7 @@ class TaskRecord extends DataClass implements Insertable<TaskRecord> {
       recurrence: recurrence == null && nullToAbsent
           ? const Value.absent()
           : Value(recurrence),
+      hiddenUntilDue: Value(hiddenUntilDue),
     );
   }
 
@@ -1253,6 +1288,7 @@ class TaskRecord extends DataClass implements Insertable<TaskRecord> {
       attachments: serializer.fromJson<String?>(json['attachments']),
       location: serializer.fromJson<String?>(json['location']),
       recurrence: serializer.fromJson<String?>(json['recurrence']),
+      hiddenUntilDue: serializer.fromJson<bool>(json['hiddenUntilDue']),
     );
   }
   @override
@@ -1279,6 +1315,7 @@ class TaskRecord extends DataClass implements Insertable<TaskRecord> {
       'attachments': serializer.toJson<String?>(attachments),
       'location': serializer.toJson<String?>(location),
       'recurrence': serializer.toJson<String?>(recurrence),
+      'hiddenUntilDue': serializer.toJson<bool>(hiddenUntilDue),
     };
   }
 
@@ -1303,6 +1340,7 @@ class TaskRecord extends DataClass implements Insertable<TaskRecord> {
     Value<String?> attachments = const Value.absent(),
     Value<String?> location = const Value.absent(),
     Value<String?> recurrence = const Value.absent(),
+    bool? hiddenUntilDue,
   }) => TaskRecord(
     id: id ?? this.id,
     listId: listId ?? this.listId,
@@ -1324,6 +1362,7 @@ class TaskRecord extends DataClass implements Insertable<TaskRecord> {
     attachments: attachments.present ? attachments.value : this.attachments,
     location: location.present ? location.value : this.location,
     recurrence: recurrence.present ? recurrence.value : this.recurrence,
+    hiddenUntilDue: hiddenUntilDue ?? this.hiddenUntilDue,
   );
   TaskRecord copyWithCompanion(TaskRecordsCompanion data) {
     return TaskRecord(
@@ -1357,6 +1396,9 @@ class TaskRecord extends DataClass implements Insertable<TaskRecord> {
       recurrence: data.recurrence.present
           ? data.recurrence.value
           : this.recurrence,
+      hiddenUntilDue: data.hiddenUntilDue.present
+          ? data.hiddenUntilDue.value
+          : this.hiddenUntilDue,
     );
   }
 
@@ -1382,13 +1424,14 @@ class TaskRecord extends DataClass implements Insertable<TaskRecord> {
           ..write('deleted: $deleted, ')
           ..write('attachments: $attachments, ')
           ..write('location: $location, ')
-          ..write('recurrence: $recurrence')
+          ..write('recurrence: $recurrence, ')
+          ..write('hiddenUntilDue: $hiddenUntilDue')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(
+  int get hashCode => Object.hashAll([
     id,
     listId,
     parentId,
@@ -1409,7 +1452,8 @@ class TaskRecord extends DataClass implements Insertable<TaskRecord> {
     attachments,
     location,
     recurrence,
-  );
+    hiddenUntilDue,
+  ]);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -1433,7 +1477,8 @@ class TaskRecord extends DataClass implements Insertable<TaskRecord> {
           other.deleted == this.deleted &&
           other.attachments == this.attachments &&
           other.location == this.location &&
-          other.recurrence == this.recurrence);
+          other.recurrence == this.recurrence &&
+          other.hiddenUntilDue == this.hiddenUntilDue);
 }
 
 class TaskRecordsCompanion extends UpdateCompanion<TaskRecord> {
@@ -1457,6 +1502,7 @@ class TaskRecordsCompanion extends UpdateCompanion<TaskRecord> {
   final Value<String?> attachments;
   final Value<String?> location;
   final Value<String?> recurrence;
+  final Value<bool> hiddenUntilDue;
   final Value<int> rowid;
   const TaskRecordsCompanion({
     this.id = const Value.absent(),
@@ -1479,6 +1525,7 @@ class TaskRecordsCompanion extends UpdateCompanion<TaskRecord> {
     this.attachments = const Value.absent(),
     this.location = const Value.absent(),
     this.recurrence = const Value.absent(),
+    this.hiddenUntilDue = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   TaskRecordsCompanion.insert({
@@ -1502,6 +1549,7 @@ class TaskRecordsCompanion extends UpdateCompanion<TaskRecord> {
     this.attachments = const Value.absent(),
     this.location = const Value.absent(),
     this.recurrence = const Value.absent(),
+    this.hiddenUntilDue = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        listId = Value(listId),
@@ -1530,6 +1578,7 @@ class TaskRecordsCompanion extends UpdateCompanion<TaskRecord> {
     Expression<String>? attachments,
     Expression<String>? location,
     Expression<String>? recurrence,
+    Expression<bool>? hiddenUntilDue,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -1553,6 +1602,7 @@ class TaskRecordsCompanion extends UpdateCompanion<TaskRecord> {
       if (attachments != null) 'attachments': attachments,
       if (location != null) 'location': location,
       if (recurrence != null) 'recurrence': recurrence,
+      if (hiddenUntilDue != null) 'hidden_until_due': hiddenUntilDue,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -1578,6 +1628,7 @@ class TaskRecordsCompanion extends UpdateCompanion<TaskRecord> {
     Value<String?>? attachments,
     Value<String?>? location,
     Value<String?>? recurrence,
+    Value<bool>? hiddenUntilDue,
     Value<int>? rowid,
   }) {
     return TaskRecordsCompanion(
@@ -1601,6 +1652,7 @@ class TaskRecordsCompanion extends UpdateCompanion<TaskRecord> {
       attachments: attachments ?? this.attachments,
       location: location ?? this.location,
       recurrence: recurrence ?? this.recurrence,
+      hiddenUntilDue: hiddenUntilDue ?? this.hiddenUntilDue,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -1668,6 +1720,9 @@ class TaskRecordsCompanion extends UpdateCompanion<TaskRecord> {
     if (recurrence.present) {
       map['recurrence'] = Variable<String>(recurrence.value);
     }
+    if (hiddenUntilDue.present) {
+      map['hidden_until_due'] = Variable<bool>(hiddenUntilDue.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -1697,6 +1752,7 @@ class TaskRecordsCompanion extends UpdateCompanion<TaskRecord> {
           ..write('attachments: $attachments, ')
           ..write('location: $location, ')
           ..write('recurrence: $recurrence, ')
+          ..write('hiddenUntilDue: $hiddenUntilDue, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -2239,6 +2295,7 @@ typedef $$TaskRecordsTableCreateCompanionBuilder =
       Value<String?> attachments,
       Value<String?> location,
       Value<String?> recurrence,
+      Value<bool> hiddenUntilDue,
       Value<int> rowid,
     });
 typedef $$TaskRecordsTableUpdateCompanionBuilder =
@@ -2263,6 +2320,7 @@ typedef $$TaskRecordsTableUpdateCompanionBuilder =
       Value<String?> attachments,
       Value<String?> location,
       Value<String?> recurrence,
+      Value<bool> hiddenUntilDue,
       Value<int> rowid,
     });
 
@@ -2372,6 +2430,11 @@ class $$TaskRecordsTableFilterComposer
 
   ColumnFilters<String> get recurrence => $composableBuilder(
     column: $table.recurrence,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get hiddenUntilDue => $composableBuilder(
+    column: $table.hiddenUntilDue,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -2484,6 +2547,11 @@ class $$TaskRecordsTableOrderingComposer
     column: $table.recurrence,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<bool> get hiddenUntilDue => $composableBuilder(
+    column: $table.hiddenUntilDue,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$TaskRecordsTableAnnotationComposer
@@ -2564,6 +2632,11 @@ class $$TaskRecordsTableAnnotationComposer
     column: $table.recurrence,
     builder: (column) => column,
   );
+
+  GeneratedColumn<bool> get hiddenUntilDue => $composableBuilder(
+    column: $table.hiddenUntilDue,
+    builder: (column) => column,
+  );
 }
 
 class $$TaskRecordsTableTableManager
@@ -2617,6 +2690,7 @@ class $$TaskRecordsTableTableManager
                 Value<String?> attachments = const Value.absent(),
                 Value<String?> location = const Value.absent(),
                 Value<String?> recurrence = const Value.absent(),
+                Value<bool> hiddenUntilDue = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => TaskRecordsCompanion(
                 id: id,
@@ -2639,6 +2713,7 @@ class $$TaskRecordsTableTableManager
                 attachments: attachments,
                 location: location,
                 recurrence: recurrence,
+                hiddenUntilDue: hiddenUntilDue,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -2663,6 +2738,7 @@ class $$TaskRecordsTableTableManager
                 Value<String?> attachments = const Value.absent(),
                 Value<String?> location = const Value.absent(),
                 Value<String?> recurrence = const Value.absent(),
+                Value<bool> hiddenUntilDue = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => TaskRecordsCompanion.insert(
                 id: id,
@@ -2685,6 +2761,7 @@ class $$TaskRecordsTableTableManager
                 attachments: attachments,
                 location: location,
                 recurrence: recurrence,
+                hiddenUntilDue: hiddenUntilDue,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0

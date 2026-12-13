@@ -45,7 +45,9 @@ List<Geofence> wantedGeofences(
 }) => [
   for (final list in store.lists)
     for (final task in store.tasksOf(list.id))
-      if (!task.isCompleted && task.location != null)
+      // A repeating task waiting for its next date is out of sight and
+      // must not remind of itself there either.
+      if (!task.isCompleted && task.location != null && !store.isWaiting(task))
         Geofence(
           taskId: task.id,
           title: task.title,

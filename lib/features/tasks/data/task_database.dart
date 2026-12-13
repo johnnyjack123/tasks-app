@@ -124,6 +124,10 @@ class TaskRecords extends Table {
   /// RRULE value of a repeating task.
   TextColumn get recurrence => text().nullable()();
 
+  /// A repeating task that a tick moved on, out of sight until it is due.
+  BoolColumn get hiddenUntilDue =>
+      boolean().withDefault(const Constant(false))();
+
   @override
   Set<Column<Object>> get primaryKey => {id};
 }
@@ -157,20 +161,22 @@ class TaskDatabase extends _$TaskDatabase {
   );
 
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => 6;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
     onCreate: (m) => m.createAll(),
     onUpgrade: (m, from, to) async {
       // v2 adds the settings table, v3 due times, v4 attachments and
-      // location reminders, v5 repeats.
+      // location reminders, v5 repeats, v6 repeating tasks hidden until
+      // their next date.
       if (from < 2) await m.createTable(settingRecords);
       if (from < 3) await _addMissing(m, [taskRecords.dueTime]);
       if (from < 4) {
         await _addMissing(m, [taskRecords.attachments, taskRecords.location]);
       }
       if (from < 5) await _addMissing(m, [taskRecords.recurrence]);
+      if (from < 6) await _addMissing(m, [taskRecords.hiddenUntilDue]);
     },
     beforeOpen: (details) async {
       // Write-ahead logging keeps the frequent small writes (every

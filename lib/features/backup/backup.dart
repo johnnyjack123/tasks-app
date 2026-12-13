@@ -68,6 +68,7 @@ String exportBackup(TaskStore store, {required DateTime now}) {
             'attachments': [for (final a in files) a.toJson()],
           if (task.location case final place?) 'location': place.toJson(),
           if (task.recurrence case final repeat?) 'recurrence': repeat.rule,
+          if (task.hiddenUntilDue) 'hiddenUntilDue': true,
         },
     ],
   });
@@ -158,6 +159,7 @@ Task? _taskFrom(Map<String, Object?> json) {
       _ => null,
     },
     recurrence: Recurrence.tryParse(json['recurrence'] as String?),
+    hiddenUntilDue: json['hiddenUntilDue'] == true,
   );
 }
 

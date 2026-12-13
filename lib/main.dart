@@ -21,6 +21,7 @@ import 'features/shell/task_services.dart';
 import 'features/sync/background_sync.dart';
 import 'features/sync/nextcloud_account.dart';
 import 'features/sync/sync_controller.dart';
+import 'features/tasks/data/day_ticker.dart';
 import 'features/tasks/data/sample_data.dart';
 import 'features/tasks/data/task_database.dart';
 import 'features/tasks/data/task_persistence.dart';
@@ -108,6 +109,7 @@ Future<void> main() async {
     );
     store.addList(name: l10n.defaultListName, color: ListColor.blue);
   }
+  DayTicker(store).start();
 
   final attachments = AttachmentService(
     store: store,

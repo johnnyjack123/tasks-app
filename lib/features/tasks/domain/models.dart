@@ -156,6 +156,7 @@ class Task {
     this.attachments = const [],
     this.location,
     this.recurrence,
+    this.hiddenUntilDue = false,
   }) : assert(dueTime == null || dueDate != null);
 
   /// Becomes the iCalendar UID, so it is generated on the client and never
@@ -201,6 +202,18 @@ class Task {
   /// Whether ticking the task off moves it on to a next date.
   bool get repeats => recurrence != null && dueDate != null;
 
+  /// Set when ticking off a repeating task moved it on: it then stays out
+  /// of sight until its next [dueDate], as Google Tasks does, instead of
+  /// waiting in the list with a date far ahead. Stored with the due date
+  /// (`X-TASKS-HIDDEN-UNTIL-DUE`), so every device hides it alike.
+  final bool hiddenUntilDue;
+
+  /// Whether the task is out of sight on [today], see [hiddenUntilDue].
+  bool waitsOn(DateTime today) {
+    final due = dueDate;
+    return hiddenUntilDue && due != null && due.isAfter(today);
+  }
+
   bool get isCompleted => completedAt != null;
 
   /// Flagged means high priority (1–4), which is what Nextcloud Tasks shows
@@ -221,6 +234,7 @@ class Task {
     List<Attachment>? attachments,
     Object? location = _unset,
     Object? recurrence = _unset,
+    bool? hiddenUntilDue,
   }) {
     final date = identical(dueDate, _unset)
         ? this.dueDate
@@ -252,6 +266,7 @@ class Task {
       recurrence: identical(recurrence, _unset)
           ? this.recurrence
           : recurrence as Recurrence?,
+      hiddenUntilDue: hiddenUntilDue ?? this.hiddenUntilDue,
     );
   }
 
@@ -277,7 +292,8 @@ class Task {
       other.sortOrder == sortOrder &&
       listEquals(other.attachments, attachments) &&
       other.location == location &&
-      other.recurrence == recurrence;
+      other.recurrence == recurrence &&
+      other.hiddenUntilDue == hiddenUntilDue;
 
   @override
   int get hashCode => Object.hash(
@@ -294,6 +310,7 @@ class Task {
     Object.hashAll(attachments),
     location,
     recurrence,
+    hiddenUntilDue,
   );
 }
 

@@ -580,6 +580,7 @@ TaskRecordsCompanion _taskCompanion(
     task.location == null ? null : jsonEncode(task.location!.toJson()),
   ),
   recurrence: Value(task.recurrence?.rule),
+  hiddenUntilDue: Value(task.hiddenUntilDue),
 );
 
 class _Pending<T> {
@@ -619,7 +620,11 @@ int _changedListFields(TaskList a, TaskList b) => SyncField.maskOf([
 int _changedTaskFields(Task a, Task b) => SyncField.maskOf([
   if (a.title != b.title) SyncField.title,
   if (a.notes != b.notes) SyncField.notes,
-  if (a.dueDate != b.dueDate || a.dueTime != b.dueTime) SyncField.dueDate,
+  // Hiding until the due date belongs to the date: both change together.
+  if (a.dueDate != b.dueDate ||
+      a.dueTime != b.dueTime ||
+      a.hiddenUntilDue != b.hiddenUntilDue)
+    SyncField.dueDate,
   if (a.priority != b.priority) SyncField.priority,
   if (a.completedAt != b.completedAt) SyncField.completed,
   if (a.parentId != b.parentId) SyncField.parent,
@@ -659,6 +664,7 @@ Task _taskFromRecord(TaskRecord row) => Task(
   attachments: decodeAttachments(row.attachments),
   location: _decodeLocation(row.location),
   recurrence: Recurrence.tryParse(row.recurrence),
+  hiddenUntilDue: row.hiddenUntilDue,
 );
 
 TaskLocation? _decodeLocation(String? text) {

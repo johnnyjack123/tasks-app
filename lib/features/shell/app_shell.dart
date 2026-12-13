@@ -91,7 +91,7 @@ class _AppShellState extends State<AppShell> {
   void _openLinkedTask() {
     final taskId = widget.taskLinks?.take();
     if (taskId == null || !mounted) return;
-    final task = _store.taskById(taskId);
+    final task = _store.visibleTaskById(taskId);
     if (task == null) return;
     _select(ListDestination(task.listId));
     _view.openDetails(taskId);
@@ -333,7 +333,9 @@ class _DetailsPageState extends State<_DetailsPage> {
       listenable: Listenable.merge([view, store]),
       builder: (context, _) {
         final id = view.detailsId;
-        final open = id != null && store.taskById(id) != null;
+        // A repeating task ticked off in its details goes out of sight
+        // until its next date, and its details close with it.
+        final open = id != null && store.visibleTaskById(id) != null;
         if (open) _shownId = id;
         final shownId = _shownId;
         return AppPageTurn(
@@ -399,7 +401,9 @@ class _DetailsLayoutState extends State<_DetailsLayout> {
       listenable: Listenable.merge([view, store]),
       builder: (context, _) {
         final id = view.detailsId;
-        final open = id != null && store.taskById(id) != null;
+        // A repeating task ticked off in its details goes out of sight
+        // until its next date, and its details close with it.
+        final open = id != null && store.visibleTaskById(id) != null;
         if (open) _shownId = id;
         if (open && !_wasOpen) _openings++;
         _wasOpen = open;

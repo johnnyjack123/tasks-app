@@ -4,6 +4,8 @@ import 'package:drift/native.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:todo_app/features/backup/backup.dart';
+import 'package:todo_app/features/reminders/geofences.dart';
+import 'package:todo_app/features/reminders/reminder_plan.dart';
 import 'package:todo_app/features/sync/ics/ics.dart';
 import 'package:todo_app/features/sync/ics/vtodo.dart';
 import 'package:todo_app/features/sync/merge.dart';
@@ -108,6 +110,150 @@ void main() {
       expect(s.movesOn('t'), isFalse);
       expect(s.setCompleted('t', true), ['t']);
       expect(s.taskById('t')!.isCompleted, isTrue);
+    });
+  });
+
+  group('out of sight until the next date', () {
+    test('a ticked-off task leaves every list, count and search until its '
+        'day, then comes back', () {
+      var clock = now;
+      final s = TaskStore(
+        lists: const [
+          TaskList(
+            id: 'a',
+            name: 'A',
+            color: ListColor.blue,
+            icon: ListIcon.list,
+            sortOrder: 0,
+          ),
+        ],
+        tasks: [task('t', due: today, repeat: weekly).withFlag(true)],
+        clock: () => clock,
+      );
+      s.setCompleted('t', true);
+
+      final moved = s.taskById('t')!;
+      expect(moved.hiddenUntilDue, isTrue);
+      expect(s.isWaiting(moved), isTrue);
+      expect(s.visibleTaskById('t'), isNull);
+      expect(s.childrenOf('a', includeCompleted: true).map((t) => t.id), [
+        isNot('t'),
+      ]);
+      expect(s.childrenByParent('a')[null]!.map((t) => t.id), [isNot('t')]);
+      for (final kind in SmartList.values) {
+        expect(s.smartTasks(kind).map((t) => t.id), isNot(contains('t')));
+      }
+      expect(
+        s
+            .smartTasks(SmartList.scheduled, includeWaiting: true)
+            .map((t) => t.id),
+        contains('t'),
+      );
+      expect(s.search('Müll').map((t) => t.id), isNot(contains('t')));
+      expect(s.openCount('a'), 0);
+
+      // The day before it is still away; on its day it is back.
+      var told = 0;
+      s.addListener(() => told++);
+      clock = DateTime(2026, 12, 15, 23, 59);
+      s.dayMayHaveChanged();
+      expect(s.visibleTaskById('t'), isNull);
+      clock = DateTime(2026, 12, 16, 0, 0, 1);
+      s.dayMayHaveChanged();
+      s.dayMayHaveChanged();
+      expect(told, 2);
+      expect(s.visibleTaskById('t'), isNotNull);
+      expect(s.smartTasks(SmartList.today).map((t) => t.id), ['t']);
+      expect(s.openCount('a'), 1);
+    });
+
+    test('its subtasks wait with it', () {
+      final s = store([
+        task('t', due: today, repeat: weekly),
+        task('c', parent: 't'),
+      ]);
+      s.setCompleted('t', true);
+      expect(s.isWaiting(s.taskById('c')!), isTrue);
+      expect(s.smartTasks(SmartList.all), isEmpty);
+    });
+
+    test('a date ahead chosen by hand stays in sight', () {
+      final s = store([task('t', due: DateTime(2026, 12, 20), repeat: weekly)]);
+      expect(s.visibleTaskById('t'), isNotNull);
+
+      s.setCompleted('t', true);
+      expect(s.visibleTaskById('t'), isNull);
+      s.updateTask('t', dueDate: DateTime(2026, 12, 30));
+      expect(s.taskById('t')!.hiddenUntilDue, isFalse);
+      expect(s.visibleTaskById('t'), isNotNull);
+    });
+
+    test('it still reminds on its day, but not at a place before', () {
+      final s = store([
+        task(
+          't',
+          due: today,
+          time: const DayTime(7, 0),
+          repeat: weekly,
+        ).copyWith(
+          location: const TaskLocation(
+            title: 'Post',
+            latitude: 52.52,
+            longitude: 13.405,
+          ),
+        ),
+      ]);
+      s.setCompleted('t', true);
+      final reminders = wantedReminders(
+        s,
+        const ReminderSettings(),
+        body: (list, task) => list.name,
+      );
+      expect(reminders.single.at, DateTime(2026, 12, 16, 7));
+      expect(wantedGeofences(s, body: (list, task) => ''), isEmpty);
+    });
+
+    test('is written for other devices and read back', () {
+      final s = store([task('t', due: today, repeat: weekly)]);
+      final before = writeTaskIcs(s.taskById('t')!, now: now);
+      expect(before, isNot(contains('X-TASKS-HIDDEN-UNTIL-DUE')));
+      s.setCompleted('t', true);
+      final ics = writeTaskIcs(s.taskById('t')!, base: before, now: now);
+      expect(ics, contains('X-TASKS-HIDDEN-UNTIL-DUE:TRUE'));
+      expect(taskFromIcs(ics, listId: 'a')!.hiddenUntilDue, isTrue);
+
+      s.updateTask('t', dueDate: DateTime(2026, 12, 30));
+      final shown = writeTaskIcs(s.taskById('t')!, base: ics, now: now);
+      expect(shown, isNot(contains('X-TASKS-HIDDEN-UNTIL-DUE')));
+    });
+
+    test('goes with the due date in a merge and into backups', () {
+      final remote = task('t', due: today, repeat: weekly);
+      final local = remote.copyWith(
+        dueDate: DateTime(2026, 12, 16),
+        hiddenUntilDue: true,
+      );
+      expect(
+        mergeTask(
+          remote: remote,
+          local: local,
+          dirty: SyncField.dueDate.bit,
+        ).hiddenUntilDue,
+        isTrue,
+      );
+      expect(
+        mergeTask(remote: remote, local: local, dirty: 0).hiddenUntilDue,
+        isFalse,
+      );
+
+      final source = store([local]);
+      final restored = TaskStore(
+        lists: const [],
+        tasks: const [],
+        clock: () => now,
+      );
+      importBackup(restored, parseBackup(exportBackup(source, now: now)));
+      expect(restored.taskById('t')!.hiddenUntilDue, isTrue);
     });
   });
 
@@ -255,8 +401,43 @@ void main() {
     expect(reopened.taskById(added.id)?.recurrence, weekly);
   });
 
+  test('a version 5 database learns to hide repeating tasks', () async {
+    final folder = Directory.systemTemp.createTempSync('tasks_db_');
+    addTearDown(() => folder.deleteSync(recursive: true));
+    final file = File('${folder.path}/tasks.sqlite');
+    var db = TaskDatabase(NativeDatabase(file));
+    var persistence = await TaskPersistence.open(db);
+    var s = persistence.createStore();
+    final list = s.addList(name: 'Privat');
+    final added = s.addTask(listId: list.id, title: 'Müll', dueDate: today);
+    s.updateTask(added.id, recurrence: weekly);
+    await persistence.flush();
+    await db.close();
+
+    db = TaskDatabase(
+      NativeDatabase(
+        file,
+        setup: (raw) => raw
+          ..execute('ALTER TABLE tasks DROP COLUMN hidden_until_due')
+          ..execute('PRAGMA user_version = 5'),
+      ),
+    );
+    await db.close();
+
+    db = TaskDatabase(NativeDatabase(file));
+    addTearDown(db.close);
+    persistence = await TaskPersistence.open(db);
+    s = persistence.createStore();
+    expect(s.taskById(added.id)?.recurrence, weekly);
+
+    s.setCompleted(added.id, true);
+    await persistence.flush();
+    final reopened = (await TaskPersistence.open(db)).createStore();
+    expect(reopened.taskById(added.id)?.hiddenUntilDue, isTrue);
+  });
+
   testWidgets('a repeat picked in the details shows in the row; ticked '
-      'off, the task moves on, with undo', (tester) async {
+      'off, the task moves on out of sight, with undo', (tester) async {
     final store = await pumpTestApp(tester);
     final task = store.smartTasks(SmartList.today).first;
     await tester.tapAt(tester.getCenter(find.text(task.title)));
@@ -296,10 +477,26 @@ void main() {
     expect(moved.isCompleted, isFalse);
     expect(moved.dueDate, DateTime(due.year, due.month, due.day + 7));
     expect(find.textContaining('Wieder fällig'), findsOneWidget);
+    // Gone from the list with its details, until the next date.
+    expect(
+      find.descendant(
+        of: find.byType(TaskRow),
+        matching: find.text(task.title),
+      ),
+      findsNothing,
+    );
+    expect(inspector, findsNothing);
 
     await tester.tap(find.text('Rückgängig'));
     await tester.pumpAndSettle();
     expect(store.taskById(task.id)!.dueDate, due);
+    expect(
+      find.descendant(
+        of: find.byType(TaskRow),
+        matching: find.text(task.title),
+      ),
+      findsOneWidget,
+    );
     expect(
       store
           .smartTasks(SmartList.all, includeCompleted: true)

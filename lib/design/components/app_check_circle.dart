@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 
+import '../theme/app_haptics.dart';
 import '../theme/app_theme.dart';
 import '../tokens/app_colors.dart';
 import 'app_pressable.dart';
@@ -38,7 +39,12 @@ class AppCheckCircle extends StatelessWidget {
     final onChanged = this.onChanged;
 
     return AppPressable(
-      onPressed: onChanged == null ? null : () => onChanged(!checked),
+      onPressed: onChanged == null
+          ? null
+          : () {
+              AppHaptics.press();
+              onChanged(!checked);
+            },
       semanticLabel: semanticLabel,
       checked: checked,
       hitPadding: hitPadding,

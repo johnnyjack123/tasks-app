@@ -31,6 +31,7 @@ export 'components/app_text_inputs.dart';
 export 'components/app_wallpaper_backdrop.dart';
 export 'components/app_toast.dart';
 export 'components/app_window_caption.dart';
+export 'theme/app_haptics.dart';
 export 'theme/app_theme.dart';
 export 'theme/app_scroll_behavior.dart';
 export 'tokens/app_backdrop.dart';

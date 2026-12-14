@@ -15,9 +15,11 @@ import 'package:flutter/material.dart'
         Theme,
         ThemeData,
         showDialog;
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../theme/app_haptics.dart';
 import '../theme/app_theme.dart';
 import '../tokens/app_colors.dart';
 import '../tokens/app_icons.dart';
@@ -189,8 +191,14 @@ class _CompactTimeDialogState extends State<_CompactTimeDialog> {
                 widget.initial.inHours % 24,
                 widget.initial.inMinutes % 60,
               ),
-              onDateTimeChanged: (time) =>
-                  _picked = Duration(hours: time.hour, minutes: time.minute),
+              onDateTimeChanged: (time) {
+                _picked = Duration(hours: time.hour, minutes: time.minute);
+                // A step for every value passing the middle, as the wheel
+                // already gives on iOS by itself.
+                if (defaultTargetPlatform != TargetPlatform.iOS) {
+                  AppHaptics.tick();
+                }
+              },
             ),
           ),
         ),

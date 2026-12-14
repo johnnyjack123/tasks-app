@@ -2,9 +2,9 @@ import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/semantics.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../theme/app_haptics.dart';
 import '../theme/app_theme.dart';
 import '../tokens/app_colors.dart';
 import 'app_directional_drag.dart';
@@ -176,7 +176,7 @@ class _AppSwipeActionsState extends State<AppSwipeActions>
     final motion = context.tokens.motion;
     final committing = _offset.value.abs() > _width * metrics.fullSwipeFraction;
     if (committing == _committing) return;
-    HapticFeedback.mediumImpact();
+    AppHaptics.snap();
     if (committing) {
       _commit.animateTo(1, duration: motion.quick, curve: motion.standardCurve);
     } else {

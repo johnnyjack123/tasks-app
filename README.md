@@ -113,10 +113,23 @@ task or list: let go without moving and its menu opens; move on and it lifts to 
 (`AppDraggable`). Menus and dialogs open as bottom sheets.
 Android's back button closes the details, then returns from a list to the sidebar.
 
+A flag pops on with a tilt, or dips as it goes off (`AppIconButton.pops`), and the task stays in its
+place for half a second (`AppMotion.flagLinger`) before it glides to its new one, lifted and landed as in
+a drag; flagged back within that time, it stays. Phones tap back (`AppHaptics`): firmly for a flag and
+for ticking a task off, heavily as a long press holds, lightly as a held row lifts, with a click as a
+drag's gap opens, the swipe actions snap open or a button is pressed, and a tick per step of the time
+wheel. Desktops have no haptics.
+
 The settings are a page of their own (`pushAppPage`, `ShellPage`) with grouped rows as on iOS
 (`AppFormSection`): the Nextcloud account, language and display options chosen from menus, reminders,
 backups, the Google import and the app's version. Connecting Nextcloud and the Google import are pages
 too. Escape, the back button and, on touch, a swipe toward the end go back.
+
+Pages run past their ends and spring back, as on iOS. On desktops the band is stiffer
+(`DesktopBouncingScrollPhysics`) and built for a touchpad, which Windows reports in steps of 30 to 60
+pixels: each step is braked as a finger's many small ones would be, a fling lands at an end with a small
+bump, and a swipe let go past an end snaps back before the next one. A short page such as the settings,
+which meets its end on nearly every swipe, so neither jumps out nor rocks further with each swipe.
 
 On a phone (the narrow layout) the sidebar and the list are two pages (`AppPageTurn`): the list slides
 in over the sidebar, and a sideways swipe anywhere turns the page with the finger, toward the end back to
@@ -238,10 +251,15 @@ Other windows never show through; nothing in Flutter can see behind its own wind
   `lib/features/tasks/domain/recurrence.dart`). Other rules from other apps (`BYSETPOS`, hourly …) are
   kept as they are and shown as "Custom", but ticking such a task off completes it.
   A task moved on by a tick stays **out of sight until its next date** (as in Google Tasks): it leaves
-  every list, count and search, so it cannot be changed meanwhile, and comes back on its day
-  (`DayTicker` tells the store at midnight and when the app returns). It still reminds on that day. The
-  mark goes with the due date as `X-TASKS-HIDDEN-UNTIL-DUE:TRUE`, so other devices with this app hide it
-  too; other apps ignore it. A future date picked by hand stays in sight.
+  every list, count and search except **Scheduled**, which shows it at that date and opens its details,
+  and comes back on its day (`DayTicker` tells the store at midnight and when the app returns). It still
+  reminds on that day. The mark goes with the due date as `X-TASKS-HIDDEN-UNTIL-DUE:TRUE`, so other
+  devices with this app hide it too; other apps ignore it. A future date picked by hand stays in sight.
+  A repeating task **left undone** moves on as its dates come (`TaskStore.catchUpRepeats`, at start, at
+  midnight and when the app returns): it shows the latest date that has come rather than the first it
+  missed, and nothing is added for the dates passed. Its reminder goes along: the notification of the
+  missed date stays up until the next date's replaces it under the same id (`Reminder.follows`), also
+  while the app is closed, so the task never shows two.
 
 `SyncController` decides when: at start, 2 s after the last local edit, every 5 minutes, when the app
 returns to the foreground, and from the button in the sidebar footer, which also shows the state.

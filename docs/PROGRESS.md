@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: 2026-12-14 · v0.9.0: tasks added at the top, double tap to flag, compact pickers, desktop time list_
+_Last updated: 2026-12-14 · v0.10.0: flag glide, haptics, touchpad rubber band, repeats in Scheduled and caught up_
 
 ## Where we are
 
@@ -10,23 +10,27 @@ and the arm64 APK in parallel, then the release. `ci.yml` tests every push to ma
 subtasks, details, drag & drop, Mica/Glass and CalDAV sync it has:
 - Google Tasks import (running Takeout series become repeating tasks) and JSON backups;
 - repeating tasks (RRULE, Apple-style completion with a done copy), schema v6; ticked ones hidden
-  until their next date (synced);
+  until their next date (synced) except in Scheduled; undone ones move on to the latest date that
+  came, their reminder replaced in place;
 - time reminders on Windows and Android (also with the app closed) with a Mark as done button;
 - background sync on Windows (Task Scheduler) and Android (WorkManager), none on Linux yet;
 - attachments uploaded to Nextcloud, location reminders on Android, an Android home-screen widget;
 - settings, Nextcloud sign-in and Google import as pages with grouped rows; links clickable; an undo
   toast after ticking; flagged tasks first;
 - new tasks at the top (inline field above the list, + button on every platform); rows cut after two
-  lines with a fade; a tapped title is edited in full;
+  lines with a fade; a tapped title is edited in full; a flag pops on and the task glides up after
+  0.5 s; haptics on phones (`AppHaptics`);
 - on phones: page turns by swiping, details page by a swipe toward the start, double tap flags, a long
   press opens the menu or (moved on) drags, compact date grid and time wheels, menus as sheets;
-- on desktops: a time list below the time field, pickers in popovers, a stiffer rubber band.
+- on desktops: a time list below the time field, pickers in popovers, a rubber band built for
+  touchpads.
 
 ## Next step
 
-1. **User tests** of 0.9.0: double tap / tap to edit / long press on the phone, the two-line rows, the
-   compact pickers, the notification icon in the status bar; on the laptop the settings scrolling
-   (if it still rocks, ask whether it is the touchpad), the + button dialog and the time list.
+1. **User tests** of 0.10.0: the flag glide and pop, haptic strength on the phone (double tap, hold,
+   lift, drop gap, + button, check circle, time wheel), the notification icon in the status bar,
+   touchpad scrolling in the settings on the laptop, ticked repeats in Scheduled, an undone repeat's
+   notification moving to the next date.
 2. Fix what the user reports, then release as before (`tool\release.ps1 -NotesFile <notes>`).
 
 ## In flight / half-finished
@@ -39,31 +43,39 @@ Nothing.
   `TaskRow.doubleTapWindow` (250 ms; Android counts 300) for a second one, then opens the title for
   editing. A long press lifts nothing until the finger moves (`_HoldThenDrag`, own recognizer in
   `app_drag.dart`); let go in place, it opens the task's or list's menu as on iOS.
-- **The title field asks for focus** (`_editFocus.requestFocus()`): autofocus did nothing, because
-  selecting the row had just focused the list, so a tapped title showed a dead one-line field on every
-  platform. It now wraps (`wrap: true`) to show the whole title.
-- **Two lines per title and notes, the end fading** (`AppTextEndFade`): a `ShaderMaskLayer` drawn over
-  only the end of the last line, so the lines above stay whole.
-- **New tasks at the top**: the inline field moved above the open tasks; the + button exists on
-  desktops too (a dialog there). The new-task row as a drop target means "first"; `_EndEntry` below the
-  open tasks takes "end of list".
-- **Desktop scrolling** (`AppScrollBehavior`): stiffer rubber band and no outward fling when let go past
-  an end. The rocking the user saw in the settings could not be reproduced in tests; this is the likely
-  cause, not a proven one.
-- **Pickers**: touch → Material month grid without header and a Cupertino wheel, each in a small dialog;
-  desktop → `AppCalendar`/`AppTimeList` in `showAppPopover` below the pressed button, and `AppTimeField`
-  as a combobox (typing works, arrows walk the list, Enter/click take, Escape reverts).
-- **Notification small icon** is `res/drawable/ic_notification.xml` (white check circle filling the
-  frame), kept from resource shrinking by `res/raw/keep.xml`; the launcher icon shrank to a dot there.
+- **The title field asks for focus** (`_editFocus.requestFocus()`; autofocus lost to the list) and
+  wraps. **Two-line rows** fade only the last line's end (`AppTextEndFade`). **New tasks at the top**:
+  the new-task row as a drop target means "first"; `_EndEntry` takes "end of list".
+- **Touchpad rubber band** (`DesktopBouncingScrollPhysics`, user: lists fine, settings rock): lists
+  and settings share physics and events; the settings are just short, so every swipe meets the end.
+  Found in tests: Flutter's `BouncingScrollPhysics` brakes a drag step only by the overscroll already
+  there, so Windows' 30–60 px touchpad steps went past the end almost whole (a 38–55 px jump in one
+  frame). Now steps are integrated per pixel, a fling hands at most 400 px/s to the spring at an end,
+  and a flick let go past an end returns on a stiffer spring (no pile-up). A slow pull is unchanged.
+  Not yet felt on the real touchpad.
+- **Flag glide**: a flag change is pinned for `AppMotion.flagLinger` (500 ms, kept under reduced
+  motion) in `TaskPane._flagPins`, then the row flies as a plain row (`_fly`, zero padding) from its
+  old to its new rect while the old place shrinks and the new grows on complementary curves.
+- **Haptics** (`AppHaptics`, Android constants checked in the engine's `PlatformPlugin.java`):
+  `vibrate` is the strongest click there, `heavyImpact` is weaker than `mediumImpact`; desktops skip.
+- **Ticked repeats show in Scheduled** (user): `smartTasks(SmartList.scheduled)` includes waiting
+  tasks, and details stay open for them there (`_hasDetails` in `app_shell.dart`).
+- **Undone repeats catch up** (user): `TaskStore.catchUpRepeats` (store creation, `dayMayHaveChanged`)
+  moves them to `Recurrence.catchUp`, the latest series date on or before today, COUNT reduced. A
+  reminder that went off for an open repeating task is planned at the next date with `follows`, which
+  keeps the shown notification until the new one replaces it under the same id (Windows: no cancel
+  first, which would remove the shown toast).
+- **Pickers**: touch → Material month grid and a Cupertino wheel in small dialogs; desktop →
+  `AppCalendar`/`AppTimeList` in popovers, `AppTimeField` as a combobox.
+- **Notification small icon**: `res/drawable/ic_notification.xml`, kept by `res/raw/keep.xml`.
 - **No real Liquid Glass on Windows** (user, 2026-12-13); do not bring it up again.
 - **Hidden repeating tasks are marked, not derived** (`Task.hiddenUntilDue`, set only by a tick, synced
   as `X-TASKS-HIDDEN-UNTIL-DUE`); reminders still plan them, geofences skip them.
 - **Reminder buttons on Android run in the plugin's own engine**, which forwards to the app's
   `DatabaseLease` port when the app runs.
-- **On touch a row is highlighted only while its details page is open.**
 - **Sheets complete after their exit animation** (`showAppSheet` returns `route.completed`): a row
   added or removed while a modal route was closing tripped the debug semantics assertion `'node.built'`.
-- **On touch every dialog is a bottom sheet** (`showAppModal` delegates to `showAppSheet`).
+  On touch every dialog is such a sheet.
 
 - **Older, in short** (details in the README): Windows background sync is a Task Scheduler run
   guarded by named mutexes; scheduled toasts need one shown toast first (`install_windows.ps1`);
@@ -88,7 +100,7 @@ Nothing.
   swipe toward the end goes back, toward the start forward to the last list (or, over a row, to its
   details). `AppDirectionalDrag` lets a row pass a swipe toward the end on to the page.
 - **Repeats follow Apple**: ticking off makes a completed copy (new id) and moves the task to the first
-  date after both its due date and today (no catching up on missed days); DTSTART = DUE, moved
+  date after both its due date and today (no copies for missed days); DTSTART = DUE, moved
   together; COUNT decremented. Own RRULE engine (`Recurrence`) for DAILY/WEEKLY/MONTHLY/YEARLY with
   INTERVAL, BYDAY (ordinals), BYMONTHDAY, BYMONTH, COUNT, UNTIL; other rules are kept verbatim, shown as
   custom, and complete normally. Subtasks of a repeating task are left as they are. Clearing the due
@@ -120,15 +132,16 @@ None blocking.
 
 ## Verification state (2026-12-14)
 
-- `flutter analyze`: no issues. `flutter test --concurrency=4`: all passed (see the release run). New:
-  double tap, tap to edit with focus and wrap, long press menu and drag, desktop title click, add at the
-  top and the end strip, desktop + dialog with popovers, time list keys and clicks, desktop scroll
-  spring-back; goldens for the time list, the desktop quick add, long titles on a phone, pickers.
+- `flutter analyze`: no issues. `flutter test`: 399 passed, 2 skipped. New: flag linger and glide
+  frame by frame, haptics per gesture (mocked channel), touchpad step braking, fling landing and swipe
+  pile-up on a short page (all three fail on the old physics), Scheduled showing ticked repeats with
+  details, catch-up (daily, weekly at midnight, COUNT, on opening the database), follow-up reminders;
+  gallery goldens updated for the popping flag.
 - v0.9.0 released by run 49336878970 (all jobs green, 7 assets), CI on main green too. Earlier:
   v0.8.0 run 49127578478, v0.7.0 run 48842294840.
 - Repo public since 2026-12-11 (history audited: noreply identity only, no keys or personal data).
-- **Not verified on devices**: everything touch on a real phone (double tap timing, the hold, the
-  pickers), the notification icon (built by CI only), the scroll fix on the user's laptop; older: the
+- **Not verified on devices**: haptic strength, the flag glide, the touchpad band on the laptop, a
+  follow-up notification replacing a shown one (Windows and Android); the notification icon; older: the
   Android background run, Linux desktop, setup exe end to end, real Nextcloud, toast click with the app
   closed.
 
@@ -137,23 +150,16 @@ None blocking.
 ## Log
 
 ### 2026-12-14
+- v0.10.0: flag pops and glides after 0.5 s, stronger and more haptics, touchpad rubber band without
+  jumps, ticked repeats in Scheduled, undone repeats move on with their reminder replaced in place.
 - v0.9.0: tasks added at the top, + button on desktops, double tap flags, tap edits the whole title,
   long press opens the menu or drags, two-line rows with a fade, compact Android pickers, desktop time
   list and popovers, calmer desktop rubber band, full-size notification icon.
 
-### 2026-12-13
-- v0.8.0: ticked repeating tasks hidden until due (schema v6, synced), Mark as done in reminders,
-  database lease between engines on Android, day ticker, no stuck grey rows on phones.
-
-### 2026-12-11
-- v0.7.0: version in settings, clickable links, settings/account/import as pages, undo toast, flagged
-  first, scroll lag fix, phone details page by swipe, long-press flag, + button and quick add sheet,
-  Material pickers, menus as sheets on touch. v0.7.1: dialogs (list info, place) as sheets on touch.
-- CI: release.yml builds and publishes everything on GitHub's runners; ci.yml tests main.
-- Phone tokens (larger, bolder, deeper greys), page turns by swiping, swipe-to-close details.
-- Repeating tasks (RRULE, schema v5), running Takeout series imported as repeating tasks.
-
 ### Earlier
+- 2026-12-13: v0.8.0, ticked repeats hidden until due (schema v6), Mark as done, database lease.
+- 2026-12-11: v0.7.x, settings as pages, undo toast, phone details page, quick add, sheets on touch;
+  CI builds and releases on GitHub; repeating tasks (schema v5), Takeout series imported.
 - 2026-12-10: swipe actions, Takeout cleanup (v0.6.0); Android background sync, setup exe, Linux
   keyring and packaging (v0.5.0); Google import, backups (v0.2.0); reminders, Windows background sync
   (v0.3.0); attachments, location reminders, Android widget, schema v4.

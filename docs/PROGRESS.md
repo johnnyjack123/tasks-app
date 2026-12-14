@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: 2026-12-13 · v0.8.0: repeating tasks hide until due, Mark as done in reminders, grey-row fix_
+_Last updated: 2026-12-14 · v0.9.0: tasks added at the top, double tap to flag, compact pickers, desktop time list_
 
 ## Where we are
 
@@ -9,26 +9,25 @@ pushed `v*` tag from `tool/release.ps1`): tests on Windows on ARM, Windows arm64
 and the arm64 APK in parallel, then the release. `ci.yml` tests every push to main. On top of lists,
 subtasks, details, drag & drop, Mica/Glass and CalDAV sync it has:
 - Google Tasks import (running Takeout series become repeating tasks) and JSON backups;
-- repeating tasks (RRULE, Apple-style completion with a done copy), schema v5;
-- time reminders on Windows and Android, also while the app is closed;
+- repeating tasks (RRULE, Apple-style completion with a done copy), schema v6; ticked ones hidden
+  until their next date (synced);
+- time reminders on Windows and Android (also with the app closed) with a Mark as done button;
 - background sync on Windows (Task Scheduler) and Android (WorkManager), none on Linux yet;
 - attachments uploaded to Nextcloud, location reminders on Android, an Android home-screen widget;
-- Linux: account password in the Secret Service keyring; no reminders yet;
-- settings, Nextcloud sign-in and Google import as pages with grouped rows (`AppFormSection`), version
-  shown; links in titles and notes clickable; an undo toast after ticking; flagged tasks first;
-- ticked repeating tasks out of sight until their next date (synced); reminders with a Mark as done
-  button (Android in the background, Windows in the app);
-- on phones: iOS-sized type and controls, page turns by swiping, a row swiped toward the start pulls in
-  its details page, a long press flags, a + button opens a Google-Tasks-style quick add sheet with
-  Android's date and clock pickers, menus are bottom sheets.
+- settings, Nextcloud sign-in and Google import as pages with grouped rows; links clickable; an undo
+  toast after ticking; flagged tasks first;
+- new tasks at the top (inline field above the list, + button on every platform); rows cut after two
+  lines with a fade; a tapped title is edited in full;
+- on phones: page turns by swiping, details page by a swipe toward the start, double tap flags, a long
+  press opens the menu or (moved on) drags, compact date grid and time wheels, menus as sheets;
+- on desktops: a time list below the time field, pickers in popovers, a stiffer rubber band.
 
 ## Next step
 
-1. **User tests** on the phone: Mark as done in a reminder with the app closed and open, a ticked
-   repeating task gone until its day (also on the other device after a sync), no grey rows after a
-   drag; plus the 0.7 items (details page by swipe, + button, pickers, scrolling on the laptop).
-2. Fix what the user reports. Next release: bump the version, commit, then
-   `tool\release.ps1 -NotesFile <notes>`; GitHub Actions builds and publishes.
+1. **User tests** of 0.9.0: double tap / tap to edit / long press on the phone, the two-line rows, the
+   compact pickers, the notification icon in the status bar; on the laptop the settings scrolling
+   (if it still rocks, ask whether it is the touchpad), the + button dialog and the time list.
+2. Fix what the user reports, then release as before (`tool\release.ps1 -NotesFile <notes>`).
 
 ## In flight / half-finished
 
@@ -36,34 +35,35 @@ Nothing.
 
 ## Decisions made this session
 
-- **No real Liquid Glass on Windows** (user, 2026-12-13): rustyfiles shows it is possible by capturing
-  the screen without the own window (WGC exclusion list, 24H2) and drawing the glass with a D3D shader
-  behind the UI, but the user does not want it. Do not bring it up again.
-- **Hidden repeating tasks are marked, not derived**: `Task.hiddenUntilDue`, set only by a tick and
-  cleared by a hand-picked date or repeat, so a new repeating task with a future date stays visible. It
-  shares `SyncField.dueDate` (both change together) and syncs as `X-TASKS-HIDDEN-UNTIL-DUE`. Reminders
-  still plan waiting tasks (`smartTasks(includeWaiting: true)`); geofences skip them.
-- **Reminder buttons on Android run in the plugin's own engine**, which always handles a button without
-  UI, also while the app runs. It forwards the tick to the app's `DatabaseLease` port when there is one
-  (ping with a 500 ms answer timeout tells a live holder from a destroyed engine's leftover name).
-  Kotlin's `BackgroundSync` flags only see the app and WorkManager runs, hence the Dart-level lease.
-- **On touch a row is highlighted only while its details page is open**; the desktop keeps the
-  selection for the keyboard.
-
-- **"Settings in their own window" = their own page in the same window** (`AppPageRoute`), as on
-  iOS/macOS System Settings; a second OS window would need multi-window support Flutter lacks here.
-- **Phone details are the page turn one level deeper**: `_DetailsPage` in `app_shell.dart` wraps the
-  list in a second `AppPageTurn` (`canTurnForward: false`); a row's drag calls
-  `AppPageTurn.maybeOf(context).startForward()` and feeds it the drag, so the page follows the finger.
-  Swipe actions (Details/Flag/Delete) are gone; delete lives on the details page.
-- **Sheets complete after their exit animation** (`showAppSheet` returns `route.completed`) and the quick
-  add and touch menus apply their change then: a row added or removed while a modal route was closing
-  tripped Flutter's debug semantics assertion `'node.built'`.
-- **Material pickers only on touch**; the desktop keeps the inline `AppCalendar` and `AppTimeField`.
-  `uses-material-design: true` for their icon font; the theme comes from the tokens (`_materialTheme`).
-- **The FAB and quick add are touch-only**; the desktop keeps the inline "New task" row.
-- **On touch every dialog is a bottom sheet**: `showAppModal` delegates to `showAppSheet` there and
-  `AppModalPanel` drops its own surface inside it, so list info and the place picker match the menus.
+- **Double tap flags, a long press holds** (user, 2026-12-14): a single tap waits
+  `TaskRow.doubleTapWindow` (250 ms; Android counts 300) for a second one, then opens the title for
+  editing. A long press lifts nothing until the finger moves (`_HoldThenDrag`, own recognizer in
+  `app_drag.dart`); let go in place, it opens the task's or list's menu as on iOS.
+- **The title field asks for focus** (`_editFocus.requestFocus()`): autofocus did nothing, because
+  selecting the row had just focused the list, so a tapped title showed a dead one-line field on every
+  platform. It now wraps (`wrap: true`) to show the whole title.
+- **Two lines per title and notes, the end fading** (`AppTextEndFade`): a `ShaderMaskLayer` drawn over
+  only the end of the last line, so the lines above stay whole.
+- **New tasks at the top**: the inline field moved above the open tasks; the + button exists on
+  desktops too (a dialog there). The new-task row as a drop target means "first"; `_EndEntry` below the
+  open tasks takes "end of list".
+- **Desktop scrolling** (`AppScrollBehavior`): stiffer rubber band and no outward fling when let go past
+  an end. The rocking the user saw in the settings could not be reproduced in tests; this is the likely
+  cause, not a proven one.
+- **Pickers**: touch → Material month grid without header and a Cupertino wheel, each in a small dialog;
+  desktop → `AppCalendar`/`AppTimeList` in `showAppPopover` below the pressed button, and `AppTimeField`
+  as a combobox (typing works, arrows walk the list, Enter/click take, Escape reverts).
+- **Notification small icon** is `res/drawable/ic_notification.xml` (white check circle filling the
+  frame), kept from resource shrinking by `res/raw/keep.xml`; the launcher icon shrank to a dot there.
+- **No real Liquid Glass on Windows** (user, 2026-12-13); do not bring it up again.
+- **Hidden repeating tasks are marked, not derived** (`Task.hiddenUntilDue`, set only by a tick, synced
+  as `X-TASKS-HIDDEN-UNTIL-DUE`); reminders still plan them, geofences skip them.
+- **Reminder buttons on Android run in the plugin's own engine**, which forwards to the app's
+  `DatabaseLease` port when the app runs.
+- **On touch a row is highlighted only while its details page is open.**
+- **Sheets complete after their exit animation** (`showAppSheet` returns `route.completed`): a row
+  added or removed while a modal route was closing tripped the debug semantics assertion `'node.built'`.
+- **On touch every dialog is a bottom sheet** (`showAppModal` delegates to `showAppSheet`).
 
 - **Older, in short** (details in the README): Windows background sync is a Task Scheduler run
   guarded by named mutexes; scheduled toasts need one shown toast first (`install_windows.ps1`);
@@ -84,9 +84,6 @@ Nothing.
   runner AGP looked elsewhere for its default key and made a new one, which shipped in the first v0.6.0
   APK (replaced by a correctly signed one within the hour). The workflow now checks the certificate.
   I may not read the keystore (deny rule); the user set the secret.
-- **Phones get their own tokens** (`AppThemeData.isTouch`): 17 pt body in w500, 34 pt large title,
-  24 px circle; dark canvas black, light sidebar `E9E9EE` with secondary/danger/accent text darkened
-  (contrast test covers the phone palettes). Touch rows drop the hidden hover buttons' width.
 - **Page turns** (`AppPageTurn`): both pages stay in the tree (Offstage when hidden) so state survives;
   swipe toward the end goes back, toward the start forward to the last list (or, over a row, to its
   details). `AppDirectionalDrag` lets a row pass a swipe toward the end on to the page.
@@ -96,8 +93,6 @@ Nothing.
   INTERVAL, BYDAY (ordinals), BYMONTHDAY, BYMONTH, COUNT, UNTIL; other rules are kept verbatim, shown as
   custom, and complete normally. Subtasks of a repeating task are left as they are. Clearing the due
   date drops the repeat (an RRULE needs DTSTART).
-- **The pane shows a ticked repeating task for `completionLinger` before moving it on** (`_ticking`), so
-  it does not vanish from Today mid-tick; leaving the view commits pending ticks.
 
 ## Open questions for the user
 
@@ -123,27 +118,27 @@ None blocking.
   second repeating task (ids follow Google's occurrences).
 - **Goldens** only compare on Windows ARM64.
 
-## Verification state (2026-12-13)
+## Verification state (2026-12-14)
 
-- `flutter analyze`: no issues. `flutter test --concurrency=4`: 379 passed, 2 skipped. New: hidden
-  repeating tasks (store, subtasks, hand-picked dates, reminders/geofences, VTODO, merge, backup, v5→v6
-  migration, the pane closing the row and details, undo), reminder responses, ticks from reminders
-  (guards, queue, background run with a new reminder for the next date), `DatabaseLease` (exclusion,
-  forwarding, dead holder), the stuck highlight on phones.
-- v0.8.0 released by run 49127578478 (all jobs green, 7 assets); the Android build includes the
-  new action receiver.
-- **Not verified on devices**: the button on a real Android notification (background engine, plugin
-  receiver), on a Windows toast, and the day turn at midnight in the running app.
-- v0.7.0 released by run 48842294840, v0.7.1 by run 48843590750 (all jobs green, 7 assets each).
-- Repo made public on 2026-12-11 after auditing all history (noreply identity only, no keys or
-  personal data); Actions minutes are free for public repos.
-- **Not verified**: anything on a real phone (swipe feel, pickers, keyboard with the sheet), the scroll
-  fix on the user's laptop, plus the older items: Android background run, Linux desktop, setup exe end
-  to end, real Nextcloud, toast click with the app closed.
+- `flutter analyze`: no issues. `flutter test --concurrency=4`: all passed (see the release run). New:
+  double tap, tap to edit with focus and wrap, long press menu and drag, desktop title click, add at the
+  top and the end strip, desktop + dialog with popovers, time list keys and clicks, desktop scroll
+  spring-back; goldens for the time list, the desktop quick add, long titles on a phone, pickers.
+- Earlier releases: v0.8.0 run 49127578478, v0.7.0 run 48842294840 (all jobs green).
+- Repo public since 2026-12-11 (history audited: noreply identity only, no keys or personal data).
+- **Not verified on devices**: everything touch on a real phone (double tap timing, the hold, the
+  pickers), the notification icon (built by CI only), the scroll fix on the user's laptop; older: the
+  Android background run, Linux desktop, setup exe end to end, real Nextcloud, toast click with the app
+  closed.
 
 ---
 
 ## Log
+
+### 2026-12-14
+- v0.9.0: tasks added at the top, + button on desktops, double tap flags, tap edits the whole title,
+  long press opens the menu or drags, two-line rows with a fade, compact Android pickers, desktop time
+  list and popovers, calmer desktop rubber band, full-size notification icon.
 
 ### 2026-12-13
 - v0.8.0: ticked repeating tasks hidden until due (schema v6, synced), Mark as done in reminders,

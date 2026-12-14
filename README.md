@@ -7,7 +7,11 @@ Status: lists, subtasks, due dates with optional times, details panel, drag & dr
 and keyboard control work and are stored in SQLite. Backups go to a JSON file, and Google Tasks can be
 imported (Settings → Data). Completed tasks move into a collapsible "Completed" section at the end of each list,
 flagged tasks lead their list, and a ticked task shows a toast with **Undo**. Links in titles and notes
-open in the browser.
+open in the browser. New tasks go to the top, right under the "New task" field above the list. A row
+shows at most two lines of title and of notes, the end of the second fading out (`AppTextEndFade`);
+the title opened for editing shows all of it. On desktops a time is picked from a list of quarter hours
+below the time field (`AppTimeField`, `AppTimeList`), which also takes a typed time, and the + button's
+calendar and times open below their buttons (`showAppPopover`).
 Tasks and lists sync with a Nextcloud account over CalDAV (see [Sync](#sync)). Custom title bar, Mica
 (drawn by the app, see below) and an optional Liquid Glass material are in. The UI is in German and
 English (Settings → Language); the app is called "Tasks" in every language. Files dropped on a task
@@ -103,9 +107,10 @@ To build it yourself (`flutter build linux --release`), see the packages the wor
 | `→` `←` | expand / collapse subtasks |
 | `Esc` | close details, deselect, clear search |
 
-On touch screens, a long press picks up a task or list to drag it. Holding still without moving flags
-or unflags a task (completed tasks at once) and opens a list's menu; menus and dialogs open as bottom
-sheets.
+On touch screens, a tap on a task opens its title for editing, with the keyboard; a double tap flags
+or unflags it (`TaskRow.doubleTapWindow`, 250 ms, which a single tap waits out). A long press holds a
+task or list: let go without moving and its menu opens; move on and it lifts to be dragged
+(`AppDraggable`). Menus and dialogs open as bottom sheets.
 Android's back button closes the details, then returns from a list to the sidebar.
 
 The settings are a page of their own (`pushAppPage`, `ShellPage`) with grouped rows as on iOS
@@ -120,8 +125,9 @@ springs back.
 
 Swiping a task toward the start pulls its **details page** in under the finger, the same page turn one
 level deeper (`AppPageTurn.maybeOf(context).startForward()`); a swipe toward the end, the back button or
-Android's back sends it away. The details page has Android's calendar and clock dial for date and time
-(`showAppDatePicker`, `showAppTimePicker`) and **Delete task** at its end. A swipe toward the end over a
+Android's back sends it away. The details page has compact pickers for date and time, Android's month
+grid without its header and a pair of wheels (`showAppDatePicker`, `showAppTimePicker`), and
+**Delete task** at its end. A swipe toward the end over a
 row turns the page instead: a drag recognizer that knows its direction (`AppDirectionalDrag`) passes it
 on. Rows show only the flag button, no info button. With touch, task rows are one finger target (44 px)
 tall: title and circle are centred in that first line, and the circle takes taps across the gutter and the
@@ -129,8 +135,9 @@ gap to the title.
 
 The round **+** at the bottom end adds a task at the top of the list from a sheet in the style of Google
 Tasks (`showQuickAdd`): title, notes, date and time, flag, **Save**. Smart lists fill in what they show
-(Today and Scheduled a date, Flagged the flag). The task is added once the sheet has slid away. On the
-desktop the inline "New task" row stays and the details stay a docked or floating panel.
+(Today and Scheduled a date, Flagged the flag). The task is added once the sheet has slid away. Desktops
+have the + button too, opening the same form as a dialog, next to the inline "New task" field; their
+details stay a docked or floating panel.
 
 Touch platforms get their own type scale and sizes (`AppTypography.forPlatform`, `AppMetrics.of(…,
 touch: true)`): iOS's 17 pt body and 34 pt large title in heavier weights, a 24 px circle, larger badges

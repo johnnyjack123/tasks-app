@@ -408,6 +408,34 @@ void main() {
     variant: TargetPlatformVariant.only(TargetPlatform.android),
   );
 
+  testGolden('the times below the time field in the details, light', (
+    tester,
+  ) async {
+    final store = await pumpTestApp(tester);
+    store.updateTask('t1', dueDate: testNow, dueTime: const DayTime(14, 30));
+    await tapSidebar(tester, 'Privat');
+    final row = find.ancestor(
+      of: find.text(store.taskById('t1')!.title),
+      matching: find.byType(TaskRow),
+    );
+    await tester.tapAt(tester.getRect(row).center);
+    await tester.pumpAndSettle();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyI);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byType(AppTimeField));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(AppTimeField));
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(CupertinoApp),
+      matchesGoldenFile('time_list_light.png'),
+    );
+  });
+
   testGolden(
     "Android's date picker in the quick add, light",
     (tester) async {
@@ -426,7 +454,7 @@ void main() {
   );
 
   testGolden(
-    "Android's clock dial in the quick add, dark",
+    "Android's time wheels in the quick add, dark",
     (tester) async {
       await pumpTestApp(
         tester,

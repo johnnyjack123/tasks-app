@@ -76,12 +76,31 @@ void main() {
     expect(store.taskById(task.id)!.dueTime, const DayTime(14, 30));
     expect(find.text('Heute, 14:30'), findsOneWidget);
 
-    // Arrow keys step by a quarter hour.
+    // A click opens the times below the field; the arrow keys walk them,
+    // Enter takes one.
     await tester.tap(find.byType(AppTimeField));
     await tester.pumpAndSettle();
-    await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+    expect(find.byType(AppTimeList), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pumpAndSettle();
+    expect(store.taskById(task.id)!.dueTime, const DayTime(14, 30));
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
     await tester.pumpAndSettle();
     expect(store.taskById(task.id)!.dueTime, const DayTime(14, 45));
+    expect(find.byType(AppTimeList), findsNothing);
+
+    // Or a click on a time.
+    await tester.tap(find.byType(AppTimeField));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(AppTimeList),
+        matching: find.bySemanticsLabel('15:30'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(store.taskById(task.id)!.dueTime, const DayTime(15, 30));
+    expect(find.byType(AppTimeList), findsNothing);
 
     await tester.tap(timeSwitch.last);
     await tester.pumpAndSettle();

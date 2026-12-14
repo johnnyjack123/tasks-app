@@ -13,6 +13,7 @@ export 'components/app_menu.dart';
 export 'components/app_modal.dart';
 export 'components/app_page_route.dart';
 export 'components/app_pickers.dart';
+export 'components/app_popover.dart';
 export 'components/app_page_turn.dart';
 export 'components/app_pressable.dart'
     show AppFocusRing, AppInteraction, AppInteractionOverride, AppPressable;

@@ -1,5 +1,5 @@
 import 'package:flutter/cupertino.dart';
-import 'package:flutter/material.dart' show DatePickerDialog, TimePickerDialog;
+import 'package:flutter/material.dart' show CalendarDatePicker;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -337,15 +337,16 @@ void main() {
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(EditableText).last, 'Zwiebeln');
 
+      // Compact: the month grid only, and wheels for the time.
       await tester.tap(find.bySemanticsLabel('Datum festlegen'));
       await tester.pumpAndSettle();
-      expect(find.byType(DatePickerDialog), findsOneWidget);
+      expect(find.byType(CalendarDatePicker), findsOneWidget);
       await tester.tap(find.text('OK'));
       await tester.pumpAndSettle();
 
       await tester.tap(find.text('Uhrzeit'));
       await tester.pumpAndSettle();
-      expect(find.byType(TimePickerDialog), findsOneWidget);
+      expect(find.byType(CupertinoDatePicker), findsOneWidget);
       await tester.tap(find.text('OK'));
       await tester.pumpAndSettle();
       expect(find.text('09:00'), findsOneWidget);

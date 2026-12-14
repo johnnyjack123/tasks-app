@@ -80,6 +80,7 @@ class TodoApp extends StatelessWidget {
       // Null follows the system.
       locale: languageController.locale,
       title: appName,
+      scrollBehavior: const AppScrollBehavior(),
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
       // The theme is applied in builder rather than via `theme:` because it

@@ -5,9 +5,9 @@ import 'dart:ui' show lerpDouble;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
+import '../theme/app_haptics.dart';
 import '../theme/app_theme.dart';
 import '../tokens/app_colors.dart';
 import 'app_surface.dart';
@@ -372,6 +372,7 @@ class AppDragFlight extends StatelessWidget {
     required this.from,
     required this.to,
     required this.child,
+    this.padding,
   });
 
   final Animation<double> animation;
@@ -381,6 +382,10 @@ class AppDragFlight extends StatelessWidget {
   /// dropped, e.g. before the item has been laid out.
   final ValueGetter<Rect?> to;
   final Widget child;
+
+  /// Around [child] inside the card; that of [AppDragFeedback]'s card by
+  /// default. None when [child] is the item itself, lifted off its place.
+  final EdgeInsetsGeometry? padding;
 
   @override
   Widget build(BuildContext context) {
@@ -405,10 +410,12 @@ class AppDragFlight extends StatelessWidget {
               child: AppSurface(
                 level: AppSurfaceLevel.overlay,
                 borderRadius: BorderRadius.circular(tokens.radii.md),
-                padding: EdgeInsets.symmetric(
-                  horizontal: spacing.md,
-                  vertical: spacing.sm,
-                ),
+                padding:
+                    padding ??
+                    EdgeInsets.symmetric(
+                      horizontal: spacing.md,
+                      vertical: spacing.sm,
+                    ),
                 child: content!,
               ),
             ),
@@ -461,7 +468,7 @@ class AppDraggable<T extends Object> extends StatefulWidget {
 class _AppDraggableState<T extends Object> extends State<AppDraggable<T>>
     implements _HoldListener {
   @override
-  void held(Offset position) => HapticFeedback.selectionClick();
+  void held(Offset position) => AppHaptics.hold();
 
   @override
   void released(Offset position) => widget.onHeld?.call(position);
@@ -525,7 +532,8 @@ class _HoldThenDrag<T extends Object> extends Draggable<T> {
     return _HoldThenDragRecognizer(hold: hold)
       ..onStart = (position) {
         final drag = onStart(position);
-        if (drag != null) HapticFeedback.selectionClick();
+        // Lighter than the hold before it: the card lifting is seen.
+        if (drag != null) AppHaptics.tick();
         return drag;
       };
   }

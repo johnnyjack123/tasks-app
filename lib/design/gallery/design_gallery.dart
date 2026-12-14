@@ -423,6 +423,7 @@ class _DesignGalleryPaneState extends State<DesignGalleryPane> {
             onPressed: () {},
           ),
         ),
+        const _State('pops (press it)', _PoppingFlag()),
         _State(
           'busy (turning stopped here)',
           // The turn loops; stopped so the gallery can settle for goldens.
@@ -1176,6 +1177,29 @@ class _Section extends StatelessWidget {
       ),
     );
   }
+}
+
+/// A flag that turns on and off as it is pressed, to show
+/// [AppIconButton.pops], which a still picture cannot.
+class _PoppingFlag extends StatefulWidget {
+  const _PoppingFlag();
+
+  @override
+  State<_PoppingFlag> createState() => _PoppingFlagState();
+}
+
+class _PoppingFlagState extends State<_PoppingFlag> {
+  bool _on = false;
+
+  @override
+  Widget build(BuildContext context) => AppIconButton(
+    icon: _on ? AppIcons.flagFilled : AppIcons.flagOutline,
+    semanticLabel: 'Flag',
+    active: _on,
+    activeAccent: context.tokens.colors.hue(AppHue.orange),
+    pops: true,
+    onPressed: () => setState(() => _on = !_on),
+  );
 }
 
 class _State extends StatelessWidget {

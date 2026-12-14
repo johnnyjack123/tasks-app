@@ -70,6 +70,82 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  /// Records the haptic feedback asked for, by Flutter's type names
+  /// (`HapticFeedbackType.mediumImpact`; null for a plain vibration).
+  List<String?> recordHaptics(WidgetTester tester) {
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final calls = <String?>[];
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'HapticFeedback.vibrate') {
+        calls.add(call.arguments as String?);
+      }
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+    return calls;
+  }
+
+  testWidgets('a flagged task stays in place a moment, then glides to the '
+      'top; flagged back within that moment it does not move', (tester) async {
+    final store = await pumpTestApp(tester);
+    await tapSidebar(tester, 'Einkaufen');
+    double top(String title) => tester.getRect(row(title)).top;
+    final before = top('Tomaten');
+
+    store.toggleFlag('t12');
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    // Flagged, and still where it was.
+    expect(store.taskById('t12')!.flagged, isTrue);
+    expect(top('Tomaten'), before);
+
+    final milk = top('Hafermilch');
+    final below = top('Basilikum');
+    final step = top('Kaffeebohnen') - milk;
+    await tester.pump(const Duration(milliseconds: 250));
+    // The card takes off once the list has laid out the new place.
+    await tester.pump();
+    // On its way, carried by a card, frame by frame: the rows it passes
+    // move down by one row and never back, the card only rises, and the
+    // rows below its old place stay where they are.
+    expect(find.byType(AppDragFlight), findsOneWidget);
+    double card() => tester
+        .getRect(
+          find.descendant(
+            of: find.byType(AppDragFlight),
+            matching: find.byType(AppSurface),
+          ),
+        )
+        .top;
+    var lastMilk = top('Hafermilch');
+    var lastCard = card();
+    while (find.byType(AppDragFlight).evaluate().isNotEmpty) {
+      expect(top('Hafermilch'), greaterThanOrEqualTo(lastMilk));
+      expect(top('Basilikum'), moreOrLessEquals(below, epsilon: 0.5));
+      expect(card(), lessThanOrEqualTo(lastCard + 0.01));
+      lastMilk = top('Hafermilch');
+      lastCard = card();
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await tester.pumpAndSettle();
+    expect(top('Tomaten'), lessThan(top('Hafermilch')));
+    expect(top('Hafermilch'), moreOrLessEquals(milk + step, epsilon: 0.5));
+    expect(top('Basilikum'), below);
+
+    // Unflagged and flagged again before it moves: it stays at the top.
+    final first = top('Tomaten');
+    store.toggleFlag('t12');
+    await tester.pump(const Duration(milliseconds: 200));
+    store.toggleFlag('t12');
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
+    expect(find.byType(AppDragFlight), findsNothing);
+    expect(top('Tomaten'), first);
+  }, variant: desktop);
+
   group('keyboard', () {
     testWidgets('arrows select, Space completes, Delete removes with undo', (
       tester,
@@ -265,10 +341,13 @@ void main() {
         await tester.pumpAndSettle();
       }
 
+      final haptics = recordHaptics(tester);
       await doubleTap();
       expect(store.taskById('t12')!.flagged, isTrue);
-      // Neither tap opened the title.
+      // Neither tap opened the title, and the flag was felt: a full click,
+      // Android's strongest (a long press's).
       expect(titleEditor, findsNothing);
+      expect(haptics, [null]);
 
       await doubleTap();
       expect(store.taskById('t12')!.flagged, isFalse);
@@ -346,16 +425,20 @@ void main() {
       await tapSidebar(tester, 'Einkaufen');
       final target = tester.getRect(row('Hafermilch'));
       final source = tester.getRect(row('Basilikum'));
+      final haptics = recordHaptics(tester);
       final finger = await hold(
         tester,
         tester.getCenter(find.text('Basilikum')),
       );
       await tester.pump();
-      // Held, nothing lifts yet.
+      // Held, felt as a long press is, and nothing lifts yet.
       expect(find.byType(AppDragFeedback), findsNothing);
+      expect(haptics, [null]);
 
       await finger.moveBy(const Offset(0, -20));
       await tester.pump();
+      // A lighter tick as the card lifts.
+      expect(haptics.last, 'HapticFeedbackType.heavyImpact');
       Rect surface() => tester.getRect(
         find
             .descendant(
@@ -371,10 +454,13 @@ void main() {
         surface().bottom,
         moreOrLessEquals(source.bottom - 20, epsilon: 1),
       );
+      haptics.clear();
       await finger.moveTo(target.topCenter + const Offset(0, 3));
       await tester.pump();
       await finger.moveBy(const Offset(0, 1));
       await tester.pumpAndSettle();
+      // The gap opening is felt as a click, once.
+      expect(haptics, ['HapticFeedbackType.mediumImpact']);
 
       final card = surface();
       final fingerAt = target.topCenter + const Offset(0, 4);

@@ -223,10 +223,13 @@ class _TaskEntry extends _Entry {
   /// dropped on.
   final bool done;
 
+  @override
+  Key get key => keyOf(task.id, done: done);
+
   // The section is part of the key, so a task moving between sections
   // leaves one place and appears in the other instead of jumping.
-  @override
-  Key get key => ValueKey('${done ? 'done' : 'task'}:${task.id}');
+  static Key keyOf(String taskId, {bool done = false}) =>
+      ValueKey('${done ? 'done' : 'task'}:$taskId');
 }
 
 class _AddEntry extends _Entry {
@@ -266,11 +269,24 @@ class _DoneHeaderEntry extends _Entry {
 
 /// A row that has just left the view and shrinks away where it was.
 class _GhostEntry extends _Entry {
-  const _GhostEntry(this.entry, {this.dimmed = false});
+  const _GhostEntry(
+    this.entry, {
+    this.dimmed = false,
+    this.hidden = false,
+    this.glides = false,
+  });
   final _TaskEntry entry;
 
   /// Starts at the dimmed look of a drag source: the row was dragged away.
   final bool dimmed;
+
+  /// Shows nothing but its shrinking space: a card has lifted the row off
+  /// and carries it to its new place.
+  final bool hidden;
+
+  /// The row glides to a new place, where it grows in as this shrinks, see
+  /// [_ViewModel.gliding].
+  final bool glides;
 
   @override
   Key get key => ValueKey(('ghost', entry.key));
@@ -299,6 +315,11 @@ class _ViewModel {
 
   /// Entries that were not shown in the previous build; they animate in.
   Set<Key> fresh = const {};
+
+  /// Fresh entries that glided here from another place, whose old rows
+  /// shrink as these grow, with the same timing, so the rows in between
+  /// move by exactly one row and the rest of the list stays put.
+  Set<Key> gliding = const {};
 
   late final List<String> taskIds = [
     for (final entry in entries)
@@ -387,7 +408,11 @@ class _TaskListBodyState extends State<_TaskListBody>
   /// Rows that left the view and are still shrinking, with the key of the
   /// entry they were below (null at the top). Moved rows shrink away at their
   /// old place although they are still shown, at the new one.
-  final Map<Key, ({_TaskEntry entry, Key? anchor, bool moved})> _departing = {};
+  final Map<
+    Key,
+    ({_TaskEntry entry, Key? anchor, bool moved, _GhostEntry ghost})
+  >
+  _departing = {};
 
   /// The drag feedback's card, to find where it was let go.
   final GlobalKey _feedbackKey = GlobalKey(debugLabel: 'drag feedback');
@@ -395,9 +420,19 @@ class _TaskListBodyState extends State<_TaskListBody>
   /// Last seen place of the feedback; it is gone when a cancelled drag ends.
   Rect? _feedbackRect;
 
-  /// The task the last drop moved, and its subtasks, until the next build
-  /// has shrunk their old rows away.
-  ({String root, Set<String> ids})? _moved;
+  /// The task the last drop moved, or whose new flag moved it ([glides]),
+  /// and its subtasks, until the next build has shrunk their old rows away.
+  ({String root, Set<String> ids, bool glides})? _moved;
+
+  /// Tasks whose flag changed a moment ago, and the flag they are still
+  /// placed by: they stay where they were for [AppMotion.flagLinger], so
+  /// the flag is seen turning on where the user looked, then glide to
+  /// their new place among the flagged or the other tasks.
+  final Map<String, ({bool flagged, Timer timer})> _flagPins = {};
+
+  /// Where a gliding task's row lifts off as a card: its place before the
+  /// move, global.
+  Rect? _glideFrom;
 
   /// True for the build of a drop: the row takes the place of the gap it
   /// lands in, so the gap must vanish at once.
@@ -428,6 +463,9 @@ class _TaskListBodyState extends State<_TaskListBody>
   void dispose() {
     for (final timer in _pinTimers) {
       timer.cancel();
+    }
+    for (final pin in _flagPins.values) {
+      pin.timer.cancel();
     }
     // Leaving the view does not take back a tick.
     for (final id in _ticking.keys.toList()) {
@@ -460,6 +498,62 @@ class _TaskListBodyState extends State<_TaskListBody>
 
   DateTime? _doneSince(Task task) =>
       _pins[task.id]?.completedAt ?? task.completedAt;
+
+  /// The flag [task] is placed by right now, see [_flagPins].
+  bool _placedFlagged(Task task) => _flagPins[task.id]?.flagged ?? task.flagged;
+
+  /// Pins every open task shown in the last build whose flag has changed
+  /// since to its place there ([_flagPins]), wherever the change came from:
+  /// a double tap, the menu, the keyboard, the details or a sync. A change
+  /// taken back within the linger leaves the task where it is.
+  void _noticeFlagChanges() {
+    final previous = _lastEntries;
+    if (previous == null) return;
+    final moved = _moved;
+    for (final entry in previous) {
+      if (entry is! _TaskEntry || entry.done) continue;
+      final id = entry.task.id;
+      final task = _store.taskById(id);
+      if (task == null) continue;
+      final pin = _flagPins[id];
+      if (pin != null) {
+        if (task.flagged == pin.flagged) {
+          pin.timer.cancel();
+          _flagPins.remove(id);
+        }
+        continue;
+      }
+      // A drop flags the task like its new neighbours: it is in place.
+      if (task.flagged == entry.task.flagged ||
+          (moved?.ids.contains(id) ?? false)) {
+        continue;
+      }
+      _flagPins[id] = (
+        flagged: entry.task.flagged,
+        timer: Timer(context.tokens.motion.flagLinger, () => _glide(id)),
+      );
+    }
+  }
+
+  /// Ends [taskId]'s linger: the next build places it by its flag, and if
+  /// that moves it, it glides there (see [_trackDepartures]).
+  void _glide(String taskId) {
+    if (_flagPins.remove(taskId) == null || !mounted) return;
+    setState(() {
+      _glideFrom = _rectOf(_rowKeys[taskId]?.currentContext);
+      _moved = (
+        root: taskId,
+        ids: {
+          for (final entry in _lastEntries ?? const <_Entry>[])
+            if (entry is _TaskEntry &&
+                !entry.done &&
+                _store.isSelfOrDescendant(entry.task.id, taskId))
+              entry.task.id,
+        },
+        glides: true,
+      );
+    });
+  }
 
   void _setCompleted(Task task, bool completed) {
     if (_ticking.containsKey(task.id)) {
@@ -671,6 +765,9 @@ class _TaskListBodyState extends State<_TaskListBody>
 
   void _setSlot(_DropSlot? slot, Key owner) {
     if (slot == _slot && owner == _slotOwner) return;
+    // Felt as the gap opens, so the task seems to click into each place it
+    // passes.
+    if (slot != null && slot != _slot) AppHaptics.snap();
     setState(() {
       _slot = slot;
       _slotOwner = owner;
@@ -753,6 +850,8 @@ class _TaskListBodyState extends State<_TaskListBody>
   void _drop(String draggedId) {
     final slot = _slot;
     final dragged = _store.taskById(draggedId);
+    // Where it is dropped is its place, whatever its flag was a moment ago.
+    _flagPins.remove(draggedId)?.timer.cancel();
     setState(() {
       _slot = null;
       _slotOwner = null;
@@ -762,6 +861,7 @@ class _TaskListBodyState extends State<_TaskListBody>
     // While the feedback is still there to start from.
     if (dragged != null) _land(dragged, _accentOf(dragged));
     if (slot == null) return;
+    AppHaptics.snap();
     _moved = (
       root: draggedId,
       ids: {
@@ -770,6 +870,7 @@ class _TaskListBodyState extends State<_TaskListBody>
               _store.isSelfOrDescendant(entry.task.id, draggedId))
             entry.task.id,
       },
+      glides: false,
     );
     final destination = widget.destination;
     if (slot.targetId == _endSlot) {
@@ -872,6 +973,23 @@ class _TaskListBodyState extends State<_TaskListBody>
   void _land(Task task, AppAccent accent) {
     final from = _rectOf(_feedbackKey.currentContext) ?? _feedbackRect;
     _feedbackRect = null;
+    _fly(
+      task,
+      from,
+      card: TaskDragPreview(task: task, accent: accent),
+      to: () => _cardRectOf(task.id),
+    );
+  }
+
+  /// Flies [card] from [from] (global) to [to], into [task]'s row, which
+  /// fades in as the card arrives; [padding] as [AppDragFlight.padding].
+  void _fly(
+    Task task,
+    Rect? from, {
+    required Widget card,
+    required ValueGetter<Rect?> to,
+    EdgeInsetsGeometry? padding,
+  }) {
     final previous = _flightEntry;
     _flightEntry = null;
     previous
@@ -887,8 +1005,9 @@ class _TaskListBodyState extends State<_TaskListBody>
       builder: (_) => AppDragFlight(
         animation: _flight,
         from: from,
-        to: () => _cardRectOf(task.id),
-        child: TaskDragPreview(task: task, accent: accent),
+        to: to,
+        padding: padding,
+        child: card,
       ),
     );
     _flightEntry = entry;
@@ -914,6 +1033,7 @@ class _TaskListBodyState extends State<_TaskListBody>
     return ListenableBuilder(
       listenable: Listenable.merge([_store, _view]),
       builder: (context, _) {
+        _noticeFlagChanges();
         final model = _buildModel(context);
         _trackDepartures(
           model,
@@ -924,9 +1044,11 @@ class _TaskListBodyState extends State<_TaskListBody>
         // from no height there would shift every row below and make the
         // list jump while scrolling.
         if (model.fresh.isNotEmpty) {
-          WidgetsBinding.instance.addPostFrameCallback(
-            (_) => model.fresh = const {},
-          );
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            model
+              ..fresh = const {}
+              ..gliding = const {};
+          });
         }
         final shown = model.taskIds.toSet();
         _rowKeys.removeWhere((id, _) => !shown.contains(id));
@@ -1000,8 +1122,10 @@ class _TaskListBodyState extends State<_TaskListBody>
     final previous = _lastEntries;
     final continuous =
         previous != null && widget.searchQuery == _lastQuery && animate;
-    final moved = _moved;
+    var moved = _moved;
     _moved = null;
+    final glideFrom = _glideFrom;
+    _glideFrom = null;
     _lastEntries = entries;
     _lastQuery = widget.searchQuery;
 
@@ -1009,18 +1133,59 @@ class _TaskListBodyState extends State<_TaskListBody>
       _departing.clear();
       return;
     }
+    // A new flag that leaves the task between the same rows moves nothing;
+    // one that takes it out of the view lets it leave like any other row.
+    if (moved != null &&
+        moved.glides &&
+        !_reordered(previous, entries, moved.root)) {
+      moved = null;
+    }
+    final glides = moved?.glides ?? false;
     bool wasMoved(_Entry entry) =>
         moved != null &&
         entry is _TaskEntry &&
+        !entry.done &&
         moved.ids.contains(entry.task.id);
+    final movedHere = {
+      for (final entry in entries)
+        if (wasMoved(entry)) entry.key,
+    };
+    final rootKey = moved == null ? null : _TaskEntry.keyOf(moved.root);
     model.fresh = {
       ...keys.difference({for (final entry in previous) entry.key}),
-      // The moved task itself lands with the drag feedback (see _land); its
-      // subtasks grow in below it.
-      for (final entry in entries)
-        if (wasMoved(entry) && (entry as _TaskEntry).task.id != moved!.root)
-          entry.key,
+      // A dropped task lands with the drag feedback (see _land); its subtasks,
+      // and every row of a glide, grow in at the new place.
+      for (final key in movedHere)
+        if (glides || key != rootKey) key,
     };
+    if (glides) model.gliding = movedHere;
+
+    // The card a gliding task rides in, carried off the old row once the
+    // list has laid out the new one; that row shows when the card arrives.
+    final flying =
+        glides &&
+        glideFrom != null &&
+        context.tokens.motion.emphasized > Duration.zero;
+    if (flying) {
+      // The row itself rides along, flag and all, so nothing changes as it
+      // lifts off or lands.
+      final arrival = entries.whereType<_TaskEntry>().firstWhere(
+        (entry) => entry.key == rootKey,
+      );
+      final id = arrival.task.id;
+      _landingId = id;
+      _reveal = kAlwaysDismissedAnimation;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _fly(
+          arrival.task,
+          glideFrom,
+          card: _plainRow(context, arrival),
+          to: () => _rectOf(_rowKeys[id]?.currentContext),
+          padding: EdgeInsets.zero,
+        );
+      });
+    }
 
     Key? anchor;
     for (final entry in previous) {
@@ -1030,7 +1195,17 @@ class _TaskListBodyState extends State<_TaskListBody>
       } else if (entry is _TaskEntry) {
         _departing.putIfAbsent(
           entry.key,
-          () => (entry: entry, anchor: anchor, moved: movedAway),
+          () => (
+            entry: entry,
+            anchor: anchor,
+            moved: movedAway,
+            ghost: _GhostEntry(
+              entry,
+              dimmed: movedAway && !glides,
+              hidden: movedAway && flying && entry.key == rootKey,
+              glides: movedAway && glides,
+            ),
+          ),
         );
       }
     }
@@ -1043,14 +1218,24 @@ class _TaskListBodyState extends State<_TaskListBody>
 
     final byAnchor = <Key?, List<_Entry>>{};
     for (final departure in _departing.values) {
-      byAnchor
-          .putIfAbsent(departure.anchor, () => [])
-          .add(_GhostEntry(departure.entry, dimmed: departure.moved));
+      byAnchor.putIfAbsent(departure.anchor, () => []).add(departure.ghost);
     }
     model.entries = [
       ...?byAnchor[null],
       for (final entry in entries) ...[entry, ...?byAnchor[entry.key]],
     ];
+  }
+
+  /// Whether the open row of [taskId] follows another entry in [after] than
+  /// in [before]; false if it is missing from either.
+  bool _reordered(List<_Entry> before, List<_Entry> after, String taskId) {
+    final key = _TaskEntry.keyOf(taskId);
+    final was = before.indexWhere((entry) => entry.key == key);
+    final now = after.indexWhere((entry) => entry.key == key);
+    if (was < 0 || now < 0) return false;
+    Key? above(List<_Entry> entries, int index) =>
+        index == 0 ? null : entries[index - 1].key;
+    return above(before, was) != above(after, now);
   }
 
   Widget _header(BuildContext context, _ViewModel model) {
@@ -1137,14 +1322,28 @@ class _TaskListBodyState extends State<_TaskListBody>
       case _TaskEntry():
         return _AppearTransition(
           animate: model.fresh.contains(entry.key),
+          // A glide's old row shrinks with the same curve, see _ViewModel.
+          curve: model.gliding.contains(entry.key)
+              ? tokens.motion.standardCurve
+              : null,
           child: _taskRow(context, entry),
         );
-      case _GhostEntry(entry: final departed, :final dimmed):
+      case _GhostEntry(
+        entry: final departed,
+        :final dimmed,
+        :final hidden,
+        :final glides,
+      ):
         Widget ghost = _plainRow(context, departed);
-        if (dimmed) {
-          ghost = Opacity(opacity: colors.dragSourceOpacity, child: ghost);
+        if (dimmed || hidden) {
+          ghost = Opacity(
+            opacity: hidden ? 0 : colors.dragSourceOpacity,
+            child: ghost,
+          );
         }
         return _DepartTransition(
+          // Reversed, this shrinks by exactly what the glide's new row grows.
+          curve: glides ? tokens.motion.standardCurve.flipped : null,
           onDone: () => setState(() {
             _departing.remove(departed.key);
           }),
@@ -1602,7 +1801,7 @@ class _TaskListBodyState extends State<_TaskListBody>
         List<Task> openChildren(String? parentId) => flaggedFirst([
           for (final t in children[parentId] ?? const <Task>[])
             if (!_placedDone(t)) t,
-        ]);
+        ], flagged: _placedFlagged);
         void addOpenTree(String? parentId, int depth) {
           for (final task in openChildren(parentId)) {
             final subtasks = openChildren(task.id);
@@ -1646,7 +1845,16 @@ class _TaskListBodyState extends State<_TaskListBody>
 
       case SmartDestination(:final kind):
         final style = SmartListStyle.of(kind, l10n);
-        final tasks = _store.smartTasks(kind, includeCompleted: true);
+        // A task unflagged a moment ago stays in "Flagged" while it lingers.
+        final tasks = kind == SmartList.flagged
+            ? [
+                for (final t in _store.smartTasks(
+                  SmartList.all,
+                  includeCompleted: true,
+                ))
+                  if (_placedFlagged(t)) t,
+              ]
+            : _store.smartTasks(kind, includeCompleted: true);
         final open = [
           for (final t in tasks)
             if (!_placedDone(t)) t,
@@ -1743,7 +1951,7 @@ class _TaskListBodyState extends State<_TaskListBody>
   List<_Entry> _groupByList(List<Task> tasks, AppColors colors) {
     final entries = <_Entry>[];
     String? currentList;
-    for (final task in flaggedFirstPerList(tasks)) {
+    for (final task in flaggedFirstPerList(tasks, flagged: _placedFlagged)) {
       if (task.listId != currentList) {
         currentList = task.listId;
         final list = _store.listById(task.listId);
@@ -1794,10 +2002,17 @@ class _TaskListBodyState extends State<_TaskListBody>
 /// Shrinks and fades out a row that has left the view, then reports
 /// [onDone] so the list can drop it.
 class _DepartTransition extends StatefulWidget {
-  const _DepartTransition({required this.onDone, required this.child});
+  const _DepartTransition({
+    required this.onDone,
+    required this.child,
+    this.curve,
+  });
 
   final VoidCallback onDone;
   final Widget child;
+
+  /// Defaults to [AppMotion.standardCurve].
+  final Curve? curve;
 
   @override
   State<_DepartTransition> createState() => _DepartTransitionState();
@@ -1819,7 +2034,10 @@ class _DepartTransitionState extends State<_DepartTransition>
       value: 1,
     );
     _controller = controller;
-    _size = CurvedAnimation(parent: controller, curve: motion.standardCurve);
+    _size = CurvedAnimation(
+      parent: controller,
+      curve: widget.curve ?? motion.standardCurve,
+    );
     controller.reverse().whenCompleteOrCancel(() {
       if (mounted) widget.onDone();
     });
@@ -1843,12 +2061,20 @@ class _DepartTransitionState extends State<_DepartTransition>
 }
 
 /// Grows and fades a row in once, when it first appears in a view that was
-/// already on screen (a new task, an expanded subtree).
+/// already on screen (a new task, an expanded subtree), or when it arrives
+/// at another place while its row is kept (a task gliding there).
 class _AppearTransition extends StatefulWidget {
-  const _AppearTransition({required this.animate, required this.child});
+  const _AppearTransition({
+    required this.animate,
+    required this.child,
+    this.curve,
+  });
 
   final bool animate;
   final Widget child;
+
+  /// Defaults to [AppMotion.enterCurve].
+  final Curve? curve;
 
   @override
   State<_AppearTransition> createState() => _AppearTransitionState();
@@ -1857,24 +2083,35 @@ class _AppearTransition extends StatefulWidget {
 class _AppearTransitionState extends State<_AppearTransition>
     with SingleTickerProviderStateMixin {
   AnimationController? _controller;
-  Animation<double>? _curve;
+  CurvedAnimation? _curve;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_controller != null || !widget.animate) return;
+    if (_controller == null && widget.animate) _grow();
+  }
+
+  @override
+  void didUpdateWidget(_AppearTransition oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.animate && !oldWidget.animate) _grow();
+  }
+
+  void _grow() {
     final motion = context.tokens.motion;
-    final controller = AnimationController(
-      vsync: this,
-      duration: motion.standard,
+    final controller = _controller ??= AnimationController(vsync: this);
+    controller.duration = motion.standard;
+    _curve?.dispose();
+    _curve = CurvedAnimation(
+      parent: controller,
+      curve: widget.curve ?? motion.enterCurve,
     );
-    _controller = controller;
-    _curve = CurvedAnimation(parent: controller, curve: motion.enterCurve);
-    controller.forward();
+    controller.forward(from: 0);
   }
 
   @override
   void dispose() {
+    _curve?.dispose();
     _controller?.dispose();
     super.dispose();
   }

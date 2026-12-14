@@ -19,8 +19,11 @@ class AppMotion {
     required this.pressScaleLarge,
     required this.dragLiftScale,
     required this.popoverEnterScale,
+    required this.popScale,
+    required this.popTilt,
     required this.toastDisplay,
     required this.completionLinger,
+    required this.flagLinger,
     required this.progressTurn,
   });
 
@@ -68,6 +71,13 @@ class AppMotion {
   /// Start scale of menus and popovers as they appear.
   final double popoverEnterScale;
 
+  /// Peak scale of an icon popping as its toggle turns on, such as a flag
+  /// set by a double tap, away from any button.
+  final double popScale;
+
+  /// How far, in radians, a popping icon tilts to and fro, as a flag waves.
+  final double popTilt;
+
   /// How long a toast stays visible. Not an animation, so reduced motion
   /// keeps it.
   final Duration toastDisplay;
@@ -76,6 +86,12 @@ class AppMotion {
   /// moving to its section, so the strike-through can be seen and a
   /// mis-click undone in place. Not an animation, so reduced motion keeps it.
   final Duration completionLinger;
+
+  /// How long a just-flagged (or unflagged) task stays where it was before
+  /// it glides to its place among the flagged or the other tasks, so the
+  /// flag is seen turning on where the user looked. Not an animation, so
+  /// reduced motion keeps it.
+  final Duration flagLinger;
 
   /// One turn of a busy indicator, the only animation that loops. Zero
   /// means it stands still, which the busy state's icon still shows.
@@ -96,8 +112,11 @@ class AppMotion {
     pressScaleLarge: 0.97,
     dragLiftScale: 1.03,
     popoverEnterScale: 0.96,
+    popScale: 1.45,
+    popTilt: 0.22,
     toastDisplay: Duration(seconds: 5),
     completionLinger: Duration(milliseconds: 800),
+    flagLinger: Duration(milliseconds: 500),
     progressTurn: Duration(milliseconds: 1100),
   );
 
@@ -118,8 +137,11 @@ class AppMotion {
     pressScaleLarge: 1,
     dragLiftScale: 1,
     popoverEnterScale: 1,
+    popScale: 1,
+    popTilt: 0,
     toastDisplay: Duration(seconds: 5),
     completionLinger: Duration(milliseconds: 800),
+    flagLinger: Duration(milliseconds: 500),
     progressTurn: Duration.zero,
   );
 }

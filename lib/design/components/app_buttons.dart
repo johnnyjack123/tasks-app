@@ -1,5 +1,8 @@
+import 'dart:math' as math;
+
 import 'package:flutter/cupertino.dart';
 
+import '../theme/app_haptics.dart';
 import '../theme/app_theme.dart';
 import '../tokens/app_colors.dart';
 import '../tokens/app_icons.dart';
@@ -16,6 +19,7 @@ class AppIconButton extends StatelessWidget {
     this.activeAccent,
     this.busy = false,
     this.danger = false,
+    this.pops = false,
   });
 
   final IconData icon;
@@ -37,6 +41,11 @@ class AppIconButton extends StatelessWidget {
 
   /// Colour roles for the active state; defaults to the app accent.
   final AppAccent? activeAccent;
+
+  /// Whether the icon pops as [active] turns on, and dips as it turns off,
+  /// for a toggle that is also set from elsewhere, e.g. a flag set by a
+  /// double tap on its row, which the user should see take effect.
+  final bool pops;
 
   @override
   Widget build(BuildContext context) {
@@ -75,14 +84,18 @@ class AppIconButton extends StatelessWidget {
               ),
               child: _Spin(
                 turning: busy,
-                child: Icon(
-                  icon,
-                  size: tokens.metrics.iconSize,
-                  color: danger
-                      ? colors.textDanger
-                      : active
-                      ? activeColor
-                      : colors.textSecondary,
+                child: _Pop(
+                  on: active,
+                  enabled: pops,
+                  child: Icon(
+                    icon,
+                    size: tokens.metrics.iconSize,
+                    color: danger
+                        ? colors.textDanger
+                        : active
+                        ? activeColor
+                        : colors.textSecondary,
+                  ),
                 ),
               ),
             ),
@@ -143,6 +156,102 @@ class _SpinState extends State<_Spin> with SingleTickerProviderStateMixin {
   @override
   Widget build(BuildContext context) =>
       RotationTransition(turns: _controller, child: widget.child);
+}
+
+/// Swells [child] past its size as [on] turns true and lets it settle with
+/// a wave ([AppMotion.popScale], [AppMotion.popTilt]); a short dip as it
+/// turns false. Only changes play, not the first build.
+class _Pop extends StatefulWidget {
+  const _Pop({required this.on, required this.enabled, required this.child});
+
+  final bool on;
+  final bool enabled;
+  final Widget child;
+
+  @override
+  State<_Pop> createState() => _PopState();
+}
+
+class _PopState extends State<_Pop> with SingleTickerProviderStateMixin {
+  /// Made on the first change: most buttons never pop.
+  AnimationController? _controller;
+
+  @override
+  void didUpdateWidget(_Pop oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!widget.enabled || oldWidget.on == widget.on) return;
+    final motion = context.tokens.motion;
+    // Long enough to read, short enough to be over before a flagged task
+    // moves on (AppMotion.flagLinger).
+    (_controller ??= AnimationController(vsync: this))
+      ..duration = widget.on ? motion.emphasized * 1.5 : motion.standard
+      ..forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _controller?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = _controller;
+    if (!widget.enabled || controller == null) return widget.child;
+    final motion = context.tokens.motion;
+    final peak = motion.popScale;
+    final double depth;
+    final Animatable<double> scale;
+    final Animatable<double> tilt;
+    if (widget.on) {
+      Animatable<double> step(double from, double to, Curve curve) =>
+          Tween(begin: from, end: to).chain(CurveTween(curve: curve));
+      final under = 1 - (peak - 1) * 0.2;
+      scale = TweenSequence([
+        TweenSequenceItem(tween: step(1, peak, motion.enterCurve), weight: 35),
+        TweenSequenceItem(
+          tween: step(peak, under, motion.standardCurve),
+          weight: 30,
+        ),
+        TweenSequenceItem(tween: step(under, 1, motion.enterCurve), weight: 35),
+      ]);
+      final lean = motion.popTilt;
+      tilt = TweenSequence([
+        TweenSequenceItem(
+          tween: step(0, -lean, motion.standardCurve),
+          weight: 25,
+        ),
+        TweenSequenceItem(
+          tween: step(-lean, lean * 0.6, motion.standardCurve),
+          weight: 30,
+        ),
+        TweenSequenceItem(
+          tween: step(lean * 0.6, 0, motion.standardCurve),
+          weight: 45,
+        ),
+      ]);
+      depth = 0;
+    } else {
+      depth = (peak - 1) * 0.45;
+      scale = ConstantTween(1);
+      tilt = ConstantTween(0);
+    }
+    return AnimatedBuilder(
+      animation: controller,
+      child: widget.child,
+      builder: (context, child) {
+        final t = controller.value;
+        // The dip: down and back up, with no overshoot.
+        final dip = depth * math.sin(math.pi * t);
+        return Transform.rotate(
+          angle: tilt.transform(t),
+          // Swinging from the foot, as a flag from its pole.
+          alignment: Alignment.bottomCenter,
+          child: Transform.scale(scale: scale.transform(t) - dip, child: child),
+        );
+      },
+    );
+  }
 }
 
 /// Borderless button with an icon and a text label, e.g. "Liste hinzufügen".
@@ -468,9 +577,15 @@ class AppFloatingButton extends StatelessWidget {
     final metrics = tokens.metrics;
     final accent = this.accent ?? tokens.colors.accent;
     final shape = BorderRadius.circular(tokens.radii.pill);
+    final onPressed = this.onPressed;
 
     return AppPressable(
-      onPressed: onPressed,
+      onPressed: onPressed == null
+          ? null
+          : () {
+              AppHaptics.press();
+              onPressed();
+            },
       semanticLabel: semanticLabel,
       focusRingRadius: shape,
       builder: (context, state) => AnimatedScale(

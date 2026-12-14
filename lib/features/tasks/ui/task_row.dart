@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../../design/design.dart';
@@ -150,7 +149,7 @@ class TaskRowState extends State<TaskRow> {
     if (first != null) {
       first.cancel();
       _tap = null;
-      HapticFeedback.selectionClick();
+      AppHaptics.toggle();
       widget.onToggleFlag();
       return;
     }
@@ -356,6 +355,7 @@ class TaskRowState extends State<TaskRow> {
               semanticLabel: task.flagged ? l10n.unflagTask : l10n.flagTask,
               active: task.flagged,
               activeAccent: colors.hue(AppHue.orange),
+              pops: true,
               onPressed: widget.onToggleFlag,
             ),
           ),

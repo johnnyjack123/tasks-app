@@ -124,7 +124,8 @@ None blocking.
   double tap, tap to edit with focus and wrap, long press menu and drag, desktop title click, add at the
   top and the end strip, desktop + dialog with popovers, time list keys and clicks, desktop scroll
   spring-back; goldens for the time list, the desktop quick add, long titles on a phone, pickers.
-- Earlier releases: v0.8.0 run 49127578478, v0.7.0 run 48842294840 (all jobs green).
+- v0.9.0 released by run 49336878970 (all jobs green, 7 assets), CI on main green too. Earlier:
+  v0.8.0 run 49127578478, v0.7.0 run 48842294840.
 - Repo public since 2026-12-11 (history audited: noreply identity only, no keys or personal data).
 - **Not verified on devices**: everything touch on a real phone (double tap timing, the hold, the
   pickers), the notification icon (built by CI only), the scroll fix on the user's laptop; older: the

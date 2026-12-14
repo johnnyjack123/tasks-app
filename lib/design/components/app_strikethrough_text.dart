@@ -3,6 +3,7 @@ import 'package:flutter/widgets.dart';
 
 import '../theme/app_theme.dart';
 import 'app_link_text.dart';
+import 'app_text_end_fade.dart';
 
 /// Text that is struck through with a line drawn from start to end, line by
 /// line, when [struck] turns true, and erased again when it turns false.
@@ -17,10 +18,15 @@ class AppStrikethroughText extends StatefulWidget {
     required this.style,
     required this.struckColor,
     this.links = false,
+    this.maxLines,
   });
 
   final String text;
   final bool struck;
+
+  /// Cuts the text after this many lines, the end of the last one fading
+  /// out; null shows all of it.
+  final int? maxLines;
 
   /// Shows web addresses in [text] as links that open on a tap, see
   /// [AppLinkText].
@@ -82,6 +88,8 @@ class _AppStrikethroughTextState extends State<AppStrikethroughText>
         final t = tokens.motion.emphasizedCurve.transform(_controller.value);
         final color = Color.lerp(widget.style.color, widget.struckColor, t)!;
         final style = widget.style.copyWith(color: color);
+        final maxLines = widget.maxLines;
+        final overflow = maxLines == null ? null : TextOverflow.clip;
         _disposeRecognizers();
         final link = appLinkStyle(tokens, style);
         final text = widget.links
@@ -95,20 +103,36 @@ class _AppStrikethroughTextState extends State<AppStrikethroughText>
                   recognizers: _recognizers,
                   open: AppLinkOpener.maybeOf(context),
                 ),
+                maxLines: maxLines,
+                overflow: overflow,
               )
-            : Text(widget.text, style: style);
-        if (t == 0) return text;
-        return CustomPaint(
-          foregroundPainter: _StrikePainter(
-            text: widget.text,
-            style: style,
-            textDirection: Directionality.of(context),
-            textScaler: MediaQuery.textScalerOf(context),
-            progress: t,
-            color: color,
-            thickness: tokens.metrics.strikethroughThickness,
-          ),
-          child: text,
+            : Text(
+                widget.text,
+                style: style,
+                maxLines: maxLines,
+                overflow: overflow,
+              );
+        final struck = t == 0
+            ? text
+            : CustomPaint(
+                foregroundPainter: _StrikePainter(
+                  text: widget.text,
+                  style: style,
+                  maxLines: maxLines,
+                  textDirection: Directionality.of(context),
+                  textScaler: MediaQuery.textScalerOf(context),
+                  progress: t,
+                  color: color,
+                  thickness: tokens.metrics.strikethroughThickness,
+                ),
+                child: text,
+              );
+        if (maxLines == null) return struck;
+        return AppTextEndFade(
+          text: widget.text,
+          style: style,
+          maxLines: maxLines,
+          child: struck,
         );
       },
     );
@@ -119,6 +143,7 @@ class _StrikePainter extends CustomPainter {
   _StrikePainter({
     required this.text,
     required this.style,
+    required this.maxLines,
     required this.textDirection,
     required this.textScaler,
     required this.progress,
@@ -128,6 +153,7 @@ class _StrikePainter extends CustomPainter {
 
   final String text;
   final TextStyle style;
+  final int? maxLines;
   final TextDirection textDirection;
   final TextScaler textScaler;
   final double progress;
@@ -140,6 +166,7 @@ class _StrikePainter extends CustomPainter {
       text: TextSpan(text: text, style: style),
       textDirection: textDirection,
       textScaler: textScaler,
+      maxLines: maxLines,
     )..layout(maxWidth: size.width);
     final lines = painter.computeLineMetrics();
     painter.dispose();
@@ -170,6 +197,7 @@ class _StrikePainter extends CustomPainter {
       old.progress != progress ||
       old.text != text ||
       old.style != style ||
+      old.maxLines != maxLines ||
       old.color != color ||
       old.thickness != thickness ||
       old.textScaler != textScaler ||

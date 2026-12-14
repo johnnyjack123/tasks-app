@@ -231,6 +231,22 @@ class _DesignGalleryPaneState extends State<DesignGalleryPane> {
         _TextSample('textPlaceholder', colors.textPlaceholder),
         _TextSample('textDanger', colors.textDanger),
         _TextSample('accentText', colors.accentText),
+        _State(
+          'cut after two lines, end fading',
+          SizedBox(
+            width: 220,
+            child: AppStrikethroughText(
+              'Fahrrad zur Inspektion bringen, vorher Luft aufpumpen und die '
+              'Kette ölen',
+              struck: false,
+              maxLines: 2,
+              style: tokens.typography.body.copyWith(
+                color: colors.textPrimary,
+              ),
+              struckColor: colors.textSecondary,
+            ),
+          ),
+        ),
       ]),
       _Section('Hues: badge · text · check', [
         for (final hue in AppHue.values)

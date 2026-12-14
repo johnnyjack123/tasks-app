@@ -137,8 +137,8 @@ None blocking.
   pile-up on a short page (all three fail on the old physics), Scheduled showing ticked repeats with
   details, catch-up (daily, weekly at midnight, COUNT, on opening the database), follow-up reminders;
   gallery goldens updated for the popping flag.
-- v0.9.0 released by run 49336878970 (all jobs green, 7 assets), CI on main green too. Earlier:
-  v0.8.0 run 49127578478, v0.7.0 run 48842294840.
+- v0.10.0 released by run 49378704609 (all jobs green, 7 assets), CI on main green too. Earlier:
+  v0.9.0 run 49336878970, v0.8.0 run 49127578478, v0.7.0 run 48842294840.
 - Repo public since 2026-12-11 (history audited: noreply identity only, no keys or personal data).
 - **Not verified on devices**: haptic strength, the flag glide, the touchpad band on the laptop, a
   follow-up notification replacing a shown one (Windows and Android); the notification icon; older: the

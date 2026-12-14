@@ -161,6 +161,48 @@ class Recurrence {
     return null;
   }
 
+  /// The dates of the series due on [anchor] that follow it, as far as
+  /// COUNT and UNTIL let it run; none when the rule is not supported.
+  Iterable<DateTime> datesAfter(DateTime anchor) sync* {
+    final p = _parsed;
+    if (p == null) return;
+    var index = 0;
+    for (final day in p.dates(_day(anchor), includeAnchor: true)) {
+      // RFC 5545: DTSTART is the first occurrence, also for COUNT.
+      if (p.count case final count? when index >= count) return;
+      if (p.until case final until? when day.isAfter(until)) return;
+      if (index > 0) yield day;
+      index++;
+    }
+  }
+
+  /// Letting the occurrence due on [anchor], and any after it, pass
+  /// unticked until [today]: the last date of the series on or before
+  /// [today], and the rule to go on with from there; null when no date
+  /// after [anchor] has come yet, or the rule is not supported.
+  ///
+  /// So a task not done keeps one place, at the date it is due now, rather
+  /// than staying overdue since the first date it missed.
+  ({DateTime due, Recurrence rule})? catchUp(DateTime anchor, DateTime today) {
+    final p = _parsed;
+    if (p == null) return null;
+    final end = _day(today);
+    DateTime? latest;
+    var passed = 0;
+    for (final day in datesAfter(anchor)) {
+      if (day.isAfter(end)) break;
+      latest = day;
+      passed++;
+    }
+    if (latest == null) return null;
+    final count = p.count;
+    return (
+      due: latest,
+      // COUNT counts from the start, which moves to [latest].
+      rule: count == null ? this : _withCount(count - passed),
+    );
+  }
+
   Recurrence _withCount(int count) {
     final parts = [
       for (final part in _parts)

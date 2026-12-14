@@ -49,12 +49,41 @@ class TaskStore extends ChangeNotifier {
 
   /// Tells listeners when the day has turned since they last heard: the
   /// Today list, overdue dates and repeating tasks that waited for this day
-  /// all depend on it. Call it at midnight and when the app comes back.
+  /// all depend on it, and repeating tasks left undone move on to the new
+  /// day's date ([catchUpRepeats]). Call it at midnight and when the app
+  /// comes back.
   void dayMayHaveChanged() {
     final day = today;
     if (day == _shownDay) return;
     _shownDay = day;
+    catchUpRepeats();
     notifyListeners();
+  }
+
+  /// Moves each open repeating task left overdue to the latest of its dates
+  /// that has come ([Recurrence.catchUp]): one not done shows the date it
+  /// is due now, and reminds again then (see `wantedReminders`), instead of
+  /// staying overdue since the first date it missed. Nothing is added for
+  /// the dates passed.
+  void catchUpRepeats() {
+    final today = this.today;
+    final moved = <Task>[];
+    for (final task in _tasks.values) {
+      final due = task.dueDate;
+      if (task.isCompleted || !task.repeats || !due!.isBefore(today)) {
+        continue;
+      }
+      final next = task.recurrence!.catchUp(due, today);
+      if (next == null) continue;
+      moved.add(
+        task.copyWith(
+          dueDate: next.due,
+          recurrence: next.rule,
+          hiddenUntilDue: false,
+        ),
+      );
+    }
+    if (moved.isNotEmpty) _putTasks(moved);
   }
 
   /// Whether [task] is out of sight today: a repeating task that waits for

@@ -111,6 +111,49 @@ void main() {
       ]);
     });
 
+    test('a repeating task left undone reminds again at its next date, '
+        'replacing the notification on screen instead of adding one', () {
+      final task = add(
+        'Vitamine',
+        due: DateTime(2026, 12, 10),
+        time: const DayTime(10, 0),
+      );
+      store.updateTask(
+        task.id,
+        recurrence: Recurrence.preset(RepeatPreset.daily),
+      );
+      final id = notificationId(task.id);
+      final first = diffReminders({}, wanted(), now: now);
+      expect(first.schedule.single.at, DateTime(2026, 12, 10, 10));
+
+      // It went off, and the task was not done: tomorrow's is scheduled
+      // under the same id, and today's stays up until then.
+      now = DateTime(2026, 12, 10, 11);
+      final undone = diffReminders(first.state, wanted(), now: now);
+      expect(undone.cancel, isEmpty);
+      expect(undone.schedule.single.at, DateTime(2026, 12, 11, 10));
+      expect(undone.schedule.single.follows, isTrue);
+      expect(undone.schedule.single.id, id);
+
+      // The next day the task itself moves on to it, and the plan holds.
+      now = DateTime(2026, 12, 11, 10, 30);
+      store.dayMayHaveChanged();
+      expect(store.taskById(task.id)!.dueDate, DateTime(2026, 12, 11));
+      final again = diffReminders(undone.state, wanted(), now: now);
+      expect(again.cancel, isEmpty);
+      expect(again.schedule.single.at, DateTime(2026, 12, 12, 10));
+
+      // Ticked off, the notification on screen goes.
+      store.setCompleted(task.id, true);
+      final done = diffReminders(again.state, wanted(), now: now);
+      expect(done.cancel, [id]);
+      expect(done.schedule.single.follows, isFalse);
+      expect(
+        decodeReminderState(encodeReminderState(again.state)),
+        again.state,
+      );
+    });
+
     test('past reminders are never scheduled', () {
       add('Missed', due: DateTime(2026, 12, 10), time: const DayTime(8, 0));
       expect(diffReminders({}, wanted(), now: now).isEmpty, isTrue);

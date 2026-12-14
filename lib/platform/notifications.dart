@@ -95,8 +95,10 @@ class SystemNotifications implements NotificationBackend {
     // The plugin refuses past times; this one passed since it was planned.
     if (!reminder.at.isAfter(DateTime.now())) return;
     // Windows keeps a second scheduled toast under the same id instead of
-    // replacing the first.
-    await _plugin.cancel(id: reminder.id);
+    // replacing the first. Not before a follow-up, though: that would also
+    // take down the notification on screen, which it is to replace. Its
+    // diff had nothing pending under the id (Android would replace it).
+    if (!reminder.follows) await _plugin.cancel(id: reminder.id);
     await _plugin.zonedSchedule(
       id: reminder.id,
       title: reminder.title,

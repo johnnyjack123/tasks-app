@@ -256,6 +256,99 @@ void main() {
     });
   });
 
+  group('left undone', () {
+    final daily = Recurrence.preset(RepeatPreset.daily);
+
+    test('a daily task moves on to today, once, instead of staying overdue '
+        'since the first day it missed', () {
+      final s = store([
+        task(
+          't',
+          due: DateTime(2026, 12, 6),
+          time: const DayTime(8, 0),
+          repeat: daily,
+        ),
+      ]);
+      s.catchUpRepeats();
+      final moved = s.taskById('t')!;
+      expect(moved.dueDate, today);
+      expect(moved.dueTime, const DayTime(8, 0));
+      expect(moved.recurrence, daily);
+      expect(moved.isCompleted, isFalse);
+      // Nothing is added for the days passed.
+      expect(s.tasksOf('a'), hasLength(1));
+      expect(s.smartTasks(SmartList.today).map((t) => t.id), ['t']);
+    });
+
+    test(
+      'a weekly one stays overdue until its next date comes, at midnight',
+      () {
+        var clock = now;
+        final s = TaskStore(
+          lists: [store(const []).lists.single],
+          // The Monday before.
+          tasks: [task('t', due: DateTime(2026, 12, 7), repeat: weekly)],
+          clock: () => clock,
+        );
+        s.catchUpRepeats();
+        expect(s.taskById('t')!.dueDate, DateTime(2026, 12, 7));
+
+        clock = DateTime(2026, 12, 14, 0, 0, 1);
+        s.dayMayHaveChanged();
+        expect(s.taskById('t')!.dueDate, DateTime(2026, 12, 14));
+      },
+    );
+
+    test('COUNT goes down by the dates passed; an ended series keeps its '
+        'last date', () {
+      final s = store([
+        task(
+          't',
+          due: DateTime(2026, 12, 5),
+          repeat: Recurrence.tryParse('FREQ=DAILY;COUNT=3'),
+        ),
+      ]);
+      s.catchUpRepeats();
+      final moved = s.taskById('t')!;
+      // The 5th, 6th and 7th: the 7th is the last.
+      expect(moved.dueDate, DateTime(2026, 12, 7));
+      expect(moved.recurrence!.rule, 'FREQ=DAILY;COUNT=1');
+    });
+
+    test('leaves done, plain and waiting tasks alone', () {
+      final s = store([
+        task(
+          'done',
+          due: DateTime(2026, 12, 6),
+          repeat: daily,
+        ).copyWith(completedAt: DateTime(2026, 12, 6, 8)),
+        task('plain', due: DateTime(2026, 12, 6)),
+        task('ahead', due: today, repeat: weekly),
+      ]);
+      s.setCompleted('ahead', true);
+      final before = {for (final t in s.tasksOf('a')) t.id: t};
+      s.catchUpRepeats();
+      expect({for (final t in s.tasksOf('a')) t.id: t}, before);
+    });
+
+    test('the store catches up as it is opened', () async {
+      final db = TaskDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+      final first = await TaskPersistence.open(db, clock: () => now);
+      final s = first.createStore();
+      s.addList(name: 'A', color: ListColor.blue);
+      final listId = s.lists.single.id;
+      final t = s.addTask(listId: listId, title: 'Vitamine');
+      s.updateTask(t.id, dueDate: DateTime(2026, 12, 6), recurrence: daily);
+      await first.flush();
+
+      final reopened = await TaskPersistence.open(db, clock: () => now);
+      expect(reopened.createStore().taskById(t.id)!.dueDate, today);
+      // The move is written back, before the database closes.
+      await reopened.flush();
+    });
+  });
+
   group('picking a repeat', () {
     test('without a due date makes the task due today', () {
       final s = store([task('t')]);

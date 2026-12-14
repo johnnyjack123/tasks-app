@@ -99,12 +99,15 @@ class TaskPersistence implements TaskStoreSink {
   bool _scheduled = false;
 
   /// A store holding the loaded data that reports its changes back here.
+  ///
+  /// Repeating tasks left undone while nothing ran move on to today's date
+  /// first ([TaskStore.catchUpRepeats]), in the app as in a background run.
   TaskStore createStore({DateTime Function()? clock}) => _store = TaskStore(
     lists: _lists.values,
     tasks: _tasks.values,
     clock: clock ?? _clock,
     sink: this,
-  );
+  )..catchUpRepeats();
 
   @override
   void listsChanged(Iterable<TaskList> upserted, Iterable<TaskList> deleted) {

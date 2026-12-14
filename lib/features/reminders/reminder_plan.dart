@@ -10,6 +10,7 @@ class Reminder {
     required this.at,
     required this.title,
     required this.body,
+    this.follows = false,
   });
 
   factory Reminder.fromJson(Map<String, Object?> json) => Reminder(
@@ -17,12 +18,18 @@ class Reminder {
     at: DateTime.fromMillisecondsSinceEpoch(json['at'] as int),
     title: json['title'] as String,
     body: json['body'] as String,
+    follows: json['follows'] == true,
   );
 
   final String taskId;
   final DateTime at;
   final String title;
   final String body;
+
+  /// The next date of a repeating task whose last reminder went off with
+  /// the task left undone: the notification still shown stays up until this
+  /// one replaces it, so the task never shows two.
+  final bool follows;
 
   /// The id the platform knows this notification by: stable per task, so a
   /// changed reminder replaces its predecessor.
@@ -33,6 +40,7 @@ class Reminder {
     'at': at.millisecondsSinceEpoch,
     'title': title,
     'body': body,
+    if (follows) 'follows': true,
   };
 
   @override
@@ -41,10 +49,11 @@ class Reminder {
       other.taskId == taskId &&
       other.at == at &&
       other.title == title &&
-      other.body == body;
+      other.body == body &&
+      other.follows == follows;
 
   @override
-  int get hashCode => Object.hash(taskId, at, title, body);
+  int get hashCode => Object.hash(taskId, at, title, body, follows);
 }
 
 /// A positive 31-bit FNV-1a hash of [taskId]: Android takes a signed 32-bit
@@ -70,6 +79,11 @@ class ReminderSettings {
 /// The reminders [store] calls for: one per open task with a due date, at
 /// its time of day or, without one, at [ReminderSettings.allDayAt].
 ///
+/// A repeating task whose reminder went off, done or not, reminds again at
+/// its next date ([Reminder.follows]): left undone, it is not repeated
+/// beside the old notification but brings that one up to date, also while
+/// the app is closed.
+///
 /// Includes reminders already past, so [diffReminders] can tell a shown
 /// notification from a dropped one; sorted by time.
 List<Reminder> wantedReminders(
@@ -79,20 +93,34 @@ List<Reminder> wantedReminders(
 }) {
   if (!settings.enabled) return const [];
   final allDayAt = settings.allDayAt;
+  final now = store.now();
   final wanted = <Reminder>[];
   // Waiting repeating tasks too: they come back on the day they remind.
   for (final task in store.smartTasks(
     SmartList.scheduled,
     includeWaiting: true,
   )) {
-    final at = task.dueTime == null ? allDayAt?.on(task.dueDate!) : task.dueAt;
+    DateTime? on(DateTime day) => (task.dueTime ?? allDayAt)?.on(day);
+    var at = on(task.dueDate!);
     if (at == null) continue;
+    var follows = false;
+    if (task.repeats && !at.isAfter(now)) {
+      for (final day in task.recurrence!.datesAfter(task.dueDate!)) {
+        final next = on(day)!;
+        if (next.isAfter(now)) {
+          at = next;
+          follows = true;
+          break;
+        }
+      }
+    }
     wanted.add(
       Reminder(
         taskId: task.id,
-        at: at,
+        at: at!,
         title: task.title,
         body: body(store.listById(task.listId)!, task),
+        follows: follows,
       ),
     );
   }
@@ -123,8 +151,9 @@ class ReminderChanges {
 ///
 /// A reminder that already went off stays as it is while its task is
 /// open and unchanged: its notification is still on screen or in the
-/// notification centre. Once the task is completed, deleted or moved to
-/// another time, the notification is withdrawn. Only the [limit] soonest
+/// notification centre, also while the task's next date is scheduled to
+/// replace it ([Reminder.follows]). Once the task is completed, deleted or
+/// moved to another time, the notification is withdrawn. Only the [limit] soonest
 /// future reminders are scheduled, since platforms cap how many an app may
 /// hold (Android 500 alarms, iOS 64 notifications); later ones follow as
 /// earlier ones pass.
@@ -148,6 +177,12 @@ ReminderChanges diffReminders(
     final shown = !held.at.isAfter(now);
     if (still == held && shown) {
       next[held.taskId] = held;
+    } else if (shown &&
+        still != null &&
+        still.follows &&
+        upcoming.contains(still)) {
+      // Stays on screen until the next date, scheduled below under the
+      // same id, replaces it.
     } else if (still != held || !upcoming.contains(held)) {
       cancel.add(held.id);
     }

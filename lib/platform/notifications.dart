@@ -68,7 +68,9 @@ class SystemNotifications implements NotificationBackend {
     final plugin = FlutterLocalNotificationsPlugin();
     final ready = await plugin.initialize(
       settings: InitializationSettings(
-        android: const AndroidInitializationSettings('@mipmap/ic_launcher'),
+        android: const AndroidInitializationSettings(
+          '@drawable/ic_notification',
+        ),
         windows: WindowsInitializationSettings(
           appName: 'Tasks',
           appUserModelId: _windowsAppId,

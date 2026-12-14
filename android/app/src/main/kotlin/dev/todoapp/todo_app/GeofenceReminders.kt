@@ -154,7 +154,7 @@ object GeofenceReminders {
             android.app.Notification.Builder(context)
         }
         val notification = builder
-            .setSmallIcon(R.mipmap.ic_launcher)
+            .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(fence.getString("title"))
             .setContentText(fence.getString("body"))
             .setCategory(android.app.Notification.CATEGORY_REMINDER)

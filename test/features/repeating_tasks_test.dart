@@ -114,8 +114,8 @@ void main() {
   });
 
   group('out of sight until the next date', () {
-    test('a ticked-off task leaves every list, count and search until its '
-        'day, then comes back', () {
+    test('a ticked-off task leaves every list, count and search but '
+        'Scheduled until its day, then comes back', () {
       var clock = now;
       final s = TaskStore(
         lists: const [
@@ -141,14 +141,13 @@ void main() {
       ]);
       expect(s.childrenByParent('a')[null]!.map((t) => t.id), [isNot('t')]);
       for (final kind in SmartList.values) {
-        expect(s.smartTasks(kind).map((t) => t.id), isNot(contains('t')));
+        expect(
+          s.smartTasks(kind).map((t) => t.id),
+          // Scheduled lists what comes when, this too.
+          kind == SmartList.scheduled ? contains('t') : isNot(contains('t')),
+        );
       }
-      expect(
-        s
-            .smartTasks(SmartList.scheduled, includeWaiting: true)
-            .map((t) => t.id),
-        contains('t'),
-      );
+      expect(s.smartCount(SmartList.scheduled), 1);
       expect(s.search('Müll').map((t) => t.id), isNot(contains('t')));
       expect(s.openCount('a'), 0);
 
@@ -513,5 +512,33 @@ void main() {
           .where((t) => t.title == task.title),
       hasLength(1),
     );
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+  testWidgets('a ticked-off task waits in Scheduled at its next date, '
+      'with its details, while its list leaves it out', (tester) async {
+    final store = await pumpTestApp(tester);
+    final task = store.smartTasks(SmartList.today).first;
+    store.updateTask(task.id, recurrence: weekly);
+    store.setCompleted(task.id, true);
+    final next = store.taskById(task.id)!.dueDate!;
+    expect(next.isAfter(store.today), isTrue);
+
+    Finder row() => find.ancestor(
+      of: find.text(task.title),
+      matching: find.byType(TaskRow),
+    );
+    await tapSidebar(tester, 'Geplant');
+    expect(row(), findsOneWidget);
+    await tester.tapAt(tester.getRect(row()).center);
+    await tester.pumpAndSettle();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyI);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pumpAndSettle();
+    expect(find.byType(TaskInspector), findsOneWidget);
+
+    await tapSidebar(tester, store.listById(task.listId)!.name);
+    expect(row(), findsNothing);
+    expect(find.byType(TaskInspector), findsNothing);
   }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 }

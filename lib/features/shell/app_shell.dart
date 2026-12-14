@@ -235,6 +235,9 @@ class _AppShellState extends State<AppShell> {
               onOpenSettings: _openSettings,
               onOpenDesignGallery: _openDesignGallery,
             );
+            final showsWaiting =
+                !_searching &&
+                _destination == const SmartDestination(SmartList.scheduled);
             final content = TaskPane(
               store: _store,
               view: _view,
@@ -268,11 +271,17 @@ class _AppShellState extends State<AppShell> {
                   // Phones open details as a page of their own; a narrow
                   // desktop window keeps the floating panel.
                   front: tokens.isTouchPlatform
-                      ? _DetailsPage(store: _store, view: _view, child: content)
+                      ? _DetailsPage(
+                          store: _store,
+                          view: _view,
+                          showsWaiting: showsWaiting,
+                          child: content,
+                        )
                       : _DetailsLayout(
                           store: _store,
                           view: _view,
                           docked: false,
+                          showsWaiting: showsWaiting,
                           child: content,
                         ),
                 ),
@@ -288,6 +297,7 @@ class _AppShellState extends State<AppShell> {
                   child: _DetailsLayout(
                     store: _store,
                     view: _view,
+                    showsWaiting: showsWaiting,
                     docked:
                         contentWidth - metrics.inspectorWidth >=
                         metrics.inspectorDockMinContent,
@@ -303,6 +313,15 @@ class _AppShellState extends State<AppShell> {
   }
 }
 
+/// Whether the details of [taskId] have a task to show. A repeating task
+/// ticked off goes out of sight until its next date, and its details close
+/// with it, except where it stays in view: in Scheduled ([showsWaiting]),
+/// which lists it at that date.
+bool _hasDetails(TaskStore store, String taskId, {required bool showsWaiting}) {
+  final task = store.taskById(taskId);
+  return task != null && (showsWaiting || !store.isWaiting(task));
+}
+
 /// A phone's details: a page that turns over the list, brought in by a row
 /// swiped toward the start (see [AppPageTurn.maybeOf]) or a tap, and sent
 /// back with a swipe toward the end, the back button or Android's back.
@@ -310,11 +329,15 @@ class _DetailsPage extends StatefulWidget {
   const _DetailsPage({
     required this.store,
     required this.view,
+    required this.showsWaiting,
     required this.child,
   });
 
   final TaskStore store;
   final TaskViewController view;
+
+  /// See [_hasDetails].
+  final bool showsWaiting;
   final Widget child;
 
   @override
@@ -333,9 +356,9 @@ class _DetailsPageState extends State<_DetailsPage> {
       listenable: Listenable.merge([view, store]),
       builder: (context, _) {
         final id = view.detailsId;
-        // A repeating task ticked off in its details goes out of sight
-        // until its next date, and its details close with it.
-        final open = id != null && store.visibleTaskById(id) != null;
+        final open =
+            id != null &&
+            _hasDetails(store, id, showsWaiting: widget.showsWaiting);
         if (open) _shownId = id;
         final shownId = _shownId;
         return AppPageTurn(
@@ -366,12 +389,16 @@ class _DetailsLayout extends StatefulWidget {
     required this.store,
     required this.view,
     required this.docked,
+    required this.showsWaiting,
     required this.child,
   });
 
   final TaskStore store;
   final TaskViewController view;
   final bool docked;
+
+  /// See [_hasDetails].
+  final bool showsWaiting;
   final Widget child;
 
   @override
@@ -401,9 +428,9 @@ class _DetailsLayoutState extends State<_DetailsLayout> {
       listenable: Listenable.merge([view, store]),
       builder: (context, _) {
         final id = view.detailsId;
-        // A repeating task ticked off in its details goes out of sight
-        // until its next date, and its details close with it.
-        final open = id != null && store.visibleTaskById(id) != null;
+        final open =
+            id != null &&
+            _hasDetails(store, id, showsWaiting: widget.showsWaiting);
         if (open) _shownId = id;
         if (open && !_wasOpen) _openings++;
         _wasOpen = open;

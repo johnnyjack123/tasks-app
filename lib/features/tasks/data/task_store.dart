@@ -59,8 +59,8 @@ class TaskStore extends ChangeNotifier {
 
   /// Whether [task] is out of sight today: a repeating task that waits for
   /// its next date ([Task.hiddenUntilDue]), or a subtask of one. Such tasks
-  /// are left out of every list, count and search until their day comes,
-  /// so they cannot be changed meanwhile either.
+  /// are left out of every list, count and search until their day comes;
+  /// only Scheduled shows them, at that day.
   bool isWaiting(Task task) => _waits(task, today);
 
   bool _waits(Task task, DateTime today) {
@@ -175,7 +175,8 @@ class TaskStore extends ChangeNotifier {
   /// Completed tasks are left out unless [includeCompleted] is set or their id
   /// is in [keep]; the UI keeps just-completed tasks visible for a moment.
   /// Tasks out of sight ([isWaiting]) are left out unless [includeWaiting]
-  /// is set, as the reminders need it for the day those tasks come back.
+  /// is set, as the reminders need it for the day those tasks come back,
+  /// or [kind] is Scheduled, which lists what comes when, those included.
   List<Task> smartTasks(
     SmartList kind, {
     bool includeCompleted = false,
@@ -185,7 +186,9 @@ class TaskStore extends ChangeNotifier {
     final today = this.today;
     final matches = _tasks.values.where((t) {
       if (!_lists.containsKey(t.listId)) return false;
-      if (!includeWaiting && _waits(t, today)) return false;
+      if (!includeWaiting && kind != SmartList.scheduled && _waits(t, today)) {
+        return false;
+      }
       if (t.isCompleted && !includeCompleted && !keep.contains(t.id)) {
         return false;
       }

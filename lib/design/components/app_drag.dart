@@ -1,9 +1,11 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
-import 'package:flutter/gestures.dart' show kTouchSlop;
+import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../theme/app_theme.dart';
@@ -417,12 +419,14 @@ class AppDragFlight extends StatelessWidget {
   }
 }
 
-/// A drag source that starts on press-and-move with a mouse and on a long
-/// press with touch, where a plain swipe has to keep scrolling.
+/// A drag source that starts on press-and-move with a mouse and, with
+/// touch, on a long press and then a move, where a plain swipe has to keep
+/// scrolling.
 ///
-/// With touch, a long press released without moving calls [onHeld] with the
-/// press position instead of counting as a drag: the place for a context
-/// menu, as on iOS, since touch has no right-click.
+/// With touch the long press first only holds the item, with a tick of
+/// haptic feedback, and nothing lifts yet. Let go there, and [onHeld] runs,
+/// the place for a context menu as on iOS, since touch has no right-click.
+/// Move on instead, and the item lifts to be dragged.
 class AppDraggable<T extends Object> extends StatefulWidget {
   const AppDraggable({
     super.key,
@@ -444,58 +448,36 @@ class AppDraggable<T extends Object> extends StatefulWidget {
   final int? maxSimultaneousDrags;
   final VoidCallback? onDragStarted;
   final DragUpdateCallback? onDragUpdate;
-
-  /// Called for every drag, a hold included, after [onHeld].
   final DragEndCallback? onDragEnd;
+
+  /// With touch: a held finger was lifted without moving, with the press
+  /// position.
   final ValueChanged<Offset>? onHeld;
 
   @override
   State<AppDraggable<T>> createState() => _AppDraggableState<T>();
 }
 
-class _AppDraggableState<T extends Object> extends State<AppDraggable<T>> {
-  Offset? _pressedAt;
-  var _moved = false;
+class _AppDraggableState<T extends Object> extends State<AppDraggable<T>>
+    implements _HoldListener {
+  @override
+  void held(Offset position) => HapticFeedback.selectionClick();
 
-  Offset _anchor(
-    Draggable<Object> draggable,
-    BuildContext context,
-    Offset position,
-  ) {
-    _pressedAt = position;
-    _moved = false;
-    return widget.dragAnchorStrategy(draggable, context, position);
-  }
-
-  void _update(DragUpdateDetails details) {
-    final pressedAt = _pressedAt;
-    if (pressedAt != null &&
-        (details.globalPosition - pressedAt).distance > kTouchSlop) {
-      _moved = true;
-    }
-    widget.onDragUpdate?.call(details);
-  }
-
-  void _end(DraggableDetails details) {
-    final pressedAt = _pressedAt;
-    if (!_moved && !details.wasAccepted && pressedAt != null) {
-      widget.onHeld?.call(pressedAt);
-    }
-    _pressedAt = null;
-    widget.onDragEnd?.call(details);
-  }
+  @override
+  void released(Offset position) => widget.onHeld?.call(position);
 
   @override
   Widget build(BuildContext context) {
     if (context.tokens.isTouchPlatform) {
-      return LongPressDraggable<T>(
+      return _HoldThenDrag<T>(
+        hold: this,
         data: widget.data,
         feedback: widget.feedback,
-        dragAnchorStrategy: _anchor,
+        dragAnchorStrategy: widget.dragAnchorStrategy,
         maxSimultaneousDrags: widget.maxSimultaneousDrags,
         onDragStarted: widget.onDragStarted,
-        onDragUpdate: _update,
-        onDragEnd: _end,
+        onDragUpdate: widget.onDragUpdate,
+        onDragEnd: widget.onDragEnd,
         child: widget.child,
       );
     }
@@ -509,6 +491,155 @@ class _AppDraggableState<T extends Object> extends State<AppDraggable<T>> {
       onDragEnd: widget.onDragEnd,
       child: widget.child,
     );
+  }
+}
+
+abstract interface class _HoldListener {
+  void held(Offset position);
+  void released(Offset position);
+}
+
+/// A [Draggable] whose drag starts with a long press followed by a move.
+///
+/// The recognizer is made once per draggable, so [hold] is the long-lived
+/// state of [AppDraggable], which forwards to its current callbacks.
+class _HoldThenDrag<T extends Object> extends Draggable<T> {
+  const _HoldThenDrag({
+    required this.hold,
+    required super.data,
+    required super.feedback,
+    required super.child,
+    super.dragAnchorStrategy,
+    super.maxSimultaneousDrags,
+    super.onDragStarted,
+    super.onDragUpdate,
+    super.onDragEnd,
+  });
+
+  final _HoldListener hold;
+
+  @override
+  MultiDragGestureRecognizer createRecognizer(
+    GestureMultiDragStartCallback onStart,
+  ) {
+    return _HoldThenDragRecognizer(hold: hold)
+      ..onStart = (position) {
+        final drag = onStart(position);
+        if (drag != null) HapticFeedback.selectionClick();
+        return drag;
+      };
+  }
+}
+
+class _HoldThenDragRecognizer extends MultiDragGestureRecognizer {
+  _HoldThenDragRecognizer({required this.hold}) : super(debugOwner: null);
+
+  final _HoldListener hold;
+  final Map<int, _HoldPointerState> _states = {};
+  final Set<int> _watched = {};
+
+  @override
+  void addAllowedPointer(PointerDownEvent event) {
+    // Ahead of the base class's route, which forgets the pointer's state
+    // on an up: by then the state knows the finger was lifted, not
+    // cancelled.
+    GestureBinding.instance.pointerRouter.addRoute(event.pointer, _watch);
+    _watched.add(event.pointer);
+    super.addAllowedPointer(event);
+  }
+
+  void _watch(PointerEvent event) {
+    if (event is PointerUpEvent) _states[event.pointer]?.released = true;
+    if (event is PointerUpEvent || event is PointerCancelEvent) {
+      GestureBinding.instance.pointerRouter.removeRoute(event.pointer, _watch);
+      _watched.remove(event.pointer);
+    }
+  }
+
+  @override
+  MultiDragPointerState createNewPointerState(PointerDownEvent event) {
+    final pointer = event.pointer;
+    return _states[pointer] = _HoldPointerState(
+      event.position,
+      event.kind,
+      gestureSettings,
+      hold: hold,
+      onDisposed: () => _states.remove(pointer),
+    );
+  }
+
+  @override
+  void dispose() {
+    for (final pointer in _watched) {
+      GestureBinding.instance.pointerRouter.removeRoute(pointer, _watch);
+    }
+    _watched.clear();
+    super.dispose();
+  }
+
+  @override
+  String get debugDescription => 'hold then drag';
+}
+
+class _HoldPointerState extends MultiDragPointerState {
+  _HoldPointerState(
+    super.initialPosition,
+    super.kind,
+    super.gestureSettings, {
+    required this.hold,
+    required this.onDisposed,
+  }) {
+    _timer = Timer(kLongPressTimeout, _onHeld);
+  }
+
+  final _HoldListener hold;
+  final VoidCallback onDisposed;
+  Timer? _timer;
+  GestureMultiDragStartCallback? _starter;
+  bool _holding = false;
+
+  /// Set when the finger goes up, before this state is disposed.
+  bool released = false;
+
+  void _onHeld() {
+    _timer = null;
+    _holding = true;
+    hold.held(initialPosition);
+    // From here the pointer is the item's: no scrolling, no swipe.
+    resolve(GestureDisposition.accepted);
+  }
+
+  @override
+  void checkForResolutionAfterMove() {
+    if (pendingDelta!.distance <= computeHitSlop(kind, gestureSettings)) {
+      return;
+    }
+    if (_timer != null) {
+      // Moved before the hold: a scroll or a swipe, not a drag.
+      _timer!.cancel();
+      _timer = null;
+      _starter = null;
+      resolve(GestureDisposition.rejected);
+      return;
+    }
+    final starter = _starter;
+    if (starter == null) return;
+    _starter = null;
+    _holding = false;
+    starter(initialPosition);
+  }
+
+  @override
+  void accepted(GestureMultiDragStartCallback starter) => _starter = starter;
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _timer = null;
+    if (_holding && released) hold.released(initialPosition);
+    _holding = false;
+    onDisposed();
+    super.dispose();
   }
 }
 

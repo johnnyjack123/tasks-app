@@ -1352,17 +1352,6 @@ class _TaskListBodyState extends State<_TaskListBody>
     }
     row = FileDropTarget(taskId: task.id, child: row);
     row = _detailsSwipe(task, row);
-    final touch = tokens.isTouchPlatform;
-    // With touch a long press flags the task (and a long press that moves
-    // drags it); the menu is for a right click.
-    if (touch && entry.done) {
-      row = GestureDetector(
-        behavior: HitTestBehavior.translucent,
-        onLongPress: () => _store.toggleFlag(task.id),
-        child: row,
-      );
-    }
-
     final menu = AppContextMenuRegion(
       onOpen: () => _select(task.id),
       entries: () => _actions.menuFor(
@@ -1371,9 +1360,9 @@ class _TaskListBodyState extends State<_TaskListBody>
         onCompletedChanged: (value) => _setCompleted(task, value),
         onEditTitle: () => _rowKeys[task.id]?.currentState?.startEditing(),
       ),
-      // Completed desktop rows cannot be dragged, so the menu takes the long
-      // press of a touchscreen laptop.
-      longPress: entry.done && !touch,
+      // Completed rows cannot be dragged, so the menu takes their long press
+      // directly; open rows get it from the drag, once held without moving.
+      longPress: entry.done,
       child: row,
     );
     row = menu;
@@ -1389,9 +1378,7 @@ class _TaskListBodyState extends State<_TaskListBody>
       accent,
       entry.depth,
       row,
-      onHeld: touch
-          ? (_) => _store.toggleFlag(task.id)
-          : (position) => menu.open(context, position),
+      onHeld: (position) => menu.open(context, position),
     );
     if (!_structureEditable) return row;
 

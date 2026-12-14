@@ -440,7 +440,17 @@ void main() {
       'off, the task moves on out of sight, with undo', (tester) async {
     final store = await pumpTestApp(tester);
     final task = store.smartTasks(SmartList.today).first;
-    await tester.tapAt(tester.getCenter(find.text(task.title)));
+    // The empty middle of the row selects it; the title would be edited.
+    await tester.tapAt(
+      tester
+          .getRect(
+            find.ancestor(
+              of: find.text(task.title),
+              matching: find.byType(TaskRow),
+            ),
+          )
+          .center,
+    );
     await tester.pumpAndSettle();
     await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
     await tester.sendKeyEvent(LogicalKeyboardKey.keyI);
@@ -503,5 +513,5 @@ void main() {
           .where((t) => t.title == task.title),
       hasLength(1),
     );
-  });
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 }

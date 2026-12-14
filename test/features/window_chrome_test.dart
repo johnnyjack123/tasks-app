@@ -3,6 +3,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:todo_app/features/tasks/ui/task_row.dart';
 import 'package:todo_app/design/design.dart';
 import 'package:todo_app/features/shell/sidebar.dart';
 import 'package:todo_app/platform/window_chrome.dart';
@@ -99,7 +100,17 @@ void main() {
     final info = tester.getRect(find.bySemanticsLabel('Listeninfo …'));
     expect(info.right, lessThanOrEqualTo(caption.left));
 
-    await tester.tap(find.text('Hafermilch'));
+    // The empty middle of the row selects it; the title would be edited.
+    await tester.tapAt(
+      tester
+          .getRect(
+            find.ancestor(
+              of: find.text('Hafermilch'),
+              matching: find.byType(TaskRow),
+            ),
+          )
+          .center,
+    );
     await tester.pumpAndSettle();
     await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
     await tester.sendKeyEvent(LogicalKeyboardKey.keyI);
@@ -107,7 +118,8 @@ void main() {
     await tester.pumpAndSettle();
     final close = tester.getRect(find.bySemanticsLabel('Details schließen'));
     expect(close.top, greaterThanOrEqualTo(caption.bottom));
-  });
+    // Window buttons are a desktop matter; a phone's row tap would edit.
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
   testWidgets('without window controls nothing is reserved', (tester) async {
     await loadAppFonts();

@@ -344,6 +344,41 @@ void main() {
     variant: TargetPlatformVariant.only(TargetPlatform.android),
   );
 
+  // Long titles and notes stop after two lines, the end of the second
+  // fading out; the title opened for editing shows all of it.
+  testGolden(
+    'long titles on a phone, cut after two lines, one opened in full',
+    (tester) async {
+      final store = await pumpTestApp(tester, size: const Size(390, 760));
+      store.updateTask(
+        't4',
+        title:
+            'Fahrrad zur Inspektion bringen, vorher Luft aufpumpen und die '
+            'Kette ölen, sonst nimmt die Werkstatt es nicht an',
+        notes:
+            'Termin am Vormittag, Rechnung vom letzten Mal mitnehmen, nach '
+            'dem Licht vorne fragen und ob die Bremsen neue Beläge brauchen',
+      );
+      const opened =
+          'Geburtstagsgeschenk für Anna, am besten etwas zum Lesen oder '
+          'Karten für das Konzert im Frühjahr, wenn es die noch gibt';
+      store.updateTask('t3', title: opened);
+      await tapSidebar(tester, 'Privat');
+      final row = find.ancestor(
+        of: find.text(opened),
+        matching: find.byType(TaskRow),
+      );
+      await tester.tapAt(tester.getRect(row).center);
+      await tester.pump(TaskRow.doubleTapWindow);
+      await tester.pumpAndSettle();
+      await expectLater(
+        find.byType(CupertinoApp),
+        matchesGoldenFile('long_titles_phone.png'),
+      );
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
+
   testGolden(
     'details page coming in under the finger on a phone',
     (tester) async {

@@ -158,6 +158,25 @@ void main() {
     variant: desktop,
   );
 
+  testWidgets('a click on a title edits it in place, the cursor in it', (
+    tester,
+  ) async {
+    final store = await pumpTestApp(tester);
+    await tapSidebar(tester, 'Einkaufen');
+    await tester.tap(find.text('Tomaten'));
+    await tester.pumpAndSettle();
+    final editor = find.descendant(
+      of: find.byType(TaskRow),
+      matching: find.byType(EditableText),
+    );
+    expect(tester.widget<EditableText>(editor).focusNode.hasFocus, isTrue);
+    await tester.enterText(editor, 'Kirschtomaten');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(store.taskById('t12')!.title, 'Kirschtomaten');
+    expect(editor, findsNothing);
+  }, variant: desktop);
+
   testWidgets('context menu deletes a task', (tester) async {
     final store = await pumpTestApp(tester);
     await tapSidebar(tester, 'Einkaufen');
@@ -220,6 +239,12 @@ void main() {
   group('touch', () {
     final touch = TargetPlatformVariant.only(TargetPlatform.android);
 
+    /// A title opened for editing in a row (the search field is another).
+    final titleEditor = find.descendant(
+      of: find.byType(TaskRow),
+      matching: find.byType(EditableText),
+    );
+
     /// Holds a finger on [at] until the long press fires, and returns it.
     Future<TestGesture> hold(WidgetTester tester, Offset at) async {
       final gesture = await tester.startGesture(at);
@@ -227,20 +252,76 @@ void main() {
       return gesture;
     }
 
-    testWidgets('a long press released in place flags the task, and '
-        'unflags it again', (tester) async {
+    testWidgets('a double tap flags the task, and unflags it again', (
+      tester,
+    ) async {
       final store = await pumpTestApp(tester);
       await tapSidebar(tester, 'Einkaufen');
-      var finger = await hold(tester, tester.getRect(row('Tomaten')).center);
-      await finger.up();
-      await tester.pumpAndSettle();
-      expect(store.taskById('t12')!.flagged, isTrue);
-      // No menu: the long press is for the flag.
-      expect(find.text('Aufgabe löschen'), findsNothing);
+      Future<void> doubleTap() async {
+        final at = tester.getRect(row('Tomaten')).center;
+        await tester.tapAt(at);
+        await tester.pump(const Duration(milliseconds: 120));
+        await tester.tapAt(at);
+        await tester.pumpAndSettle();
+      }
 
-      finger = await hold(tester, tester.getRect(row('Tomaten')).center);
+      await doubleTap();
+      expect(store.taskById('t12')!.flagged, isTrue);
+      // Neither tap opened the title.
+      expect(titleEditor, findsNothing);
+
+      await doubleTap();
+      expect(store.taskById('t12')!.flagged, isFalse);
+      // A tap after the window is a new first tap, not a second one.
+      await tester.pump(TaskRow.doubleTapWindow);
+      expect(titleEditor, findsNothing);
+    }, variant: touch);
+
+    testWidgets('a single tap opens the whole title for editing, with the '
+        'keyboard', (tester) async {
+      final store = await pumpTestApp(tester);
+      const long =
+          'Tomaten vom Markt, die kleinen gelben, und wenn es keine gibt, '
+          'die roten am Strauch, aber bitte nicht die aus dem Gewächshaus';
+      store.updateTask('t12', title: long);
+      await tapSidebar(tester, 'Einkaufen');
+      final shown = tester.getSize(row(long)).height;
+
+      await tester.tapAt(tester.getRect(row(long)).center);
+      await tester.pump();
+      expect(titleEditor, findsNothing);
+      await tester.pump(TaskRow.doubleTapWindow);
+      await tester.pumpAndSettle();
+
+      final field = tester.widget<EditableText>(titleEditor);
+      expect(field.focusNode.hasFocus, isTrue);
+      expect(tester.testTextInput.isVisible, isTrue);
+      expect(field.maxLines, isNull);
+      // Two lines while shown, all of them while edited.
+      expect(tester.getSize(row(long)).height, greaterThan(shown));
+
+      tester.testTextInput.updateEditingValue(
+        const TextEditingValue(text: 'Tomaten'),
+      );
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(store.taskById('t12')!.title, 'Tomaten');
+      expect(store.taskById('t12')!.flagged, isFalse);
+    }, variant: touch);
+
+    testWidgets('a long press released in place opens the task menu', (
+      tester,
+    ) async {
+      final store = await pumpTestApp(tester);
+      await tapSidebar(tester, 'Einkaufen');
+      final finger = await hold(tester, tester.getRect(row('Tomaten')).center);
+      await tester.pump();
+      // Held, nothing lifts or opens yet.
+      expect(find.byType(AppDragFeedback), findsNothing);
+      expect(find.text('Aufgabe löschen'), findsNothing);
       await finger.up();
       await tester.pumpAndSettle();
+      expect(find.text('Aufgabe löschen'), findsOneWidget);
       expect(store.taskById('t12')!.flagged, isFalse);
     }, variant: touch);
 
@@ -270,6 +351,11 @@ void main() {
         tester.getCenter(find.text('Basilikum')),
       );
       await tester.pump();
+      // Held, nothing lifts yet.
+      expect(find.byType(AppDragFeedback), findsNothing);
+
+      await finger.moveBy(const Offset(0, -20));
+      await tester.pump();
       Rect surface() => tester.getRect(
         find
             .descendant(
@@ -278,9 +364,13 @@ void main() {
             )
             .first,
       );
-      // The lift starts over the row itself, so nothing jumps.
-      expect(surface().top, moreOrLessEquals(source.top, epsilon: 1));
-      expect(surface().bottom, moreOrLessEquals(source.bottom, epsilon: 1));
+      // Moving on lifts the card from the row itself, gone with the finger,
+      // so nothing jumps.
+      expect(surface().top, moreOrLessEquals(source.top - 20, epsilon: 1));
+      expect(
+        surface().bottom,
+        moreOrLessEquals(source.bottom - 20, epsilon: 1),
+      );
       await finger.moveTo(target.topCenter + const Offset(0, 3));
       await tester.pump();
       await finger.moveBy(const Offset(0, 1));
@@ -294,6 +384,7 @@ void main() {
       await finger.up();
       await tester.pumpAndSettle();
       expect(order(store, 'list-einkauf'), ['t13', 't10', 't11', 't12']);
+      expect(store.taskById('t13')!.flagged, isFalse);
       expect(find.text('Aufgabe löschen'), findsNothing);
     }, variant: touch);
 

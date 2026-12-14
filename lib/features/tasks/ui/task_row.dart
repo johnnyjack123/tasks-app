@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../../design/design.dart';
@@ -80,6 +82,15 @@ class TaskRow extends StatefulWidget {
   /// Start inset of the check circle at depth 0: the disclosure gutter.
   static double gutterOf(AppThemeData tokens) => AppDisclosure.widthOf(tokens);
 
+  /// With touch, how long a tap waits for a second one, which flags the
+  /// task, before it opens the title for editing. Android counts taps up
+  /// to 300 ms apart; a little less keeps the single tap feeling direct and
+  /// still leaves time for a relaxed double tap.
+  static const doubleTapWindow = Duration(milliseconds: 250);
+
+  /// Lines of the title and of the notes shown while not editing.
+  static const maxLines = 2;
+
   @override
   State<TaskRow> createState() => TaskRowState();
 }
@@ -88,6 +99,9 @@ class TaskRowState extends State<TaskRow> {
   bool _hovered = false;
   bool _buttonFocused = false;
   bool _editing = false;
+
+  /// With touch, a first tap waiting for a second.
+  Timer? _tap;
   final TextEditingController _controller = TextEditingController();
   final FocusNode _editFocus = FocusNode(debugLabel: 'task title');
 
@@ -109,6 +123,7 @@ class TaskRowState extends State<TaskRow> {
 
   @override
   void dispose() {
+    _tap?.cancel();
     _controller.dispose();
     _editFocus.dispose();
     super.dispose();
@@ -121,7 +136,30 @@ class TaskRowState extends State<TaskRow> {
       offset: _controller.text.length,
     );
     setState(() => _editing = true);
+    // Asked for, not autofocus: selecting the row has just focused the list,
+    // and autofocus leaves a scope that has a focused child alone, which
+    // left the field without a cursor or keyboard.
+    _editFocus.requestFocus();
     widget.onEditingChanged?.call(true);
+  }
+
+  /// A tap with touch: a second one soon after flags the task; a single one
+  /// opens the title for editing, with the keyboard.
+  void _touchTap() {
+    final first = _tap;
+    if (first != null) {
+      first.cancel();
+      _tap = null;
+      HapticFeedback.selectionClick();
+      widget.onToggleFlag();
+      return;
+    }
+    _tap = Timer(TaskRow.doubleTapWindow, () {
+      _tap = null;
+      if (!mounted) return;
+      widget.onSelect();
+      startEditing();
+    });
   }
 
   void _commit() {
@@ -188,13 +226,25 @@ class TaskRowState extends State<TaskRow> {
     final gutter = TaskRow.gutterOf(tokens);
     final indent = TaskRow.indentOf(tokens, widget.depth);
 
+    final shownTitle = AppStrikethroughText(
+      task.title,
+      links: true,
+      struck: task.isCompleted,
+      maxLines: TaskRow.maxLines,
+      style: typography.body.copyWith(color: colors.textPrimary),
+      struckColor: colors.textSecondary,
+    );
+    // Editing shows the whole title, however long.
     final title = _editing
         ? AppInlineTextField(
             controller: _controller,
             focusNode: _editFocus,
-            autofocus: true,
+            wrap: true,
             onSubmitted: (_) => _commit(),
           )
+        // With touch the whole row takes the tap, see [_touchTap].
+        : touch
+        ? shownTitle
         : AppPressable(
             onPressed: () {
               widget.onSelect();
@@ -202,13 +252,7 @@ class TaskRowState extends State<TaskRow> {
             },
             enlargeHitTarget: false,
             focusRingRadius: BorderRadius.circular(tokens.radii.xs),
-            builder: (context, _) => AppStrikethroughText(
-              task.title,
-              links: true,
-              struck: task.isCompleted,
-              style: typography.body.copyWith(color: colors.textPrimary),
-              struckColor: colors.textSecondary,
-            ),
+            builder: (context, _) => shownTitle,
           );
 
     final revealButtons = _hovered || widget.selected || _buttonFocused;
@@ -279,13 +323,8 @@ class TaskRowState extends State<TaskRow> {
                   title,
                   if (task.notes.isNotEmpty) ...[
                     SizedBox(height: spacing.xxs),
-                    AppLinkText(
-                      task.notes,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: typography.callout.copyWith(
-                        color: colors.textSecondary,
-                      ),
+                    _notes(
+                      typography.callout.copyWith(color: colors.textSecondary),
                     ),
                   ],
                   ..._metadata(context),
@@ -296,7 +335,7 @@ class TaskRowState extends State<TaskRow> {
           SizedBox(width: spacing.sm),
           // Touch has no hover to fade buttons in: a swipe toward the start
           // opens the details there, and the flag stays in view, also as a
-          // hint that a long press sets it.
+          // hint that a double tap sets it.
           if (!touch)
             _TrailingButton(
               lineHeight: firstLine,
@@ -347,7 +386,7 @@ class TaskRowState extends State<TaskRow> {
       onExit: (_) => setState(() => _hovered = false),
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: widget.onSelect,
+        onTap: touch ? _touchTap : widget.onSelect,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -362,6 +401,16 @@ class TaskRowState extends State<TaskRow> {
   }
 
   void _onButtonFocus(bool focused) => setState(() => _buttonFocused = focused);
+
+  Widget _notes(TextStyle style) {
+    final notes = widget.task.notes;
+    return AppTextEndFade(
+      text: notes,
+      style: style,
+      maxLines: TaskRow.maxLines,
+      child: AppLinkText(notes, maxLines: TaskRow.maxLines, style: style),
+    );
+  }
 
   List<Widget> _metadata(BuildContext context) {
     final tokens = context.tokens;

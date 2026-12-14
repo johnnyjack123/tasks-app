@@ -46,7 +46,7 @@ void main() {
     await tester.pumpAndSettle();
     double top(String text) => tester.getTopLeft(find.text(text)).dy;
     expect(top('Olivenöl'), lessThan(top('Kaffeebohnen')));
-    expect(top('Neue Aufgabe'), lessThan(top('Olivenöl')));
+    expect(top('Hafermilch'), lessThan(top('Olivenöl')));
 
     await tester.tap(
       find.bySemanticsLabel('„Kaffeebohnen“ als offen markieren'),
@@ -80,7 +80,8 @@ void main() {
     expect(tester.getTopLeft(find.text('Tomaten')), before);
   }, variant: desktop);
 
-  testWidgets('Ctrl+N focuses the new-task field and Enter adds a task', (
+  testWidgets('Ctrl+N focuses the new-task field above the tasks, and '
+      'Enter adds a task at the top, the field staying above it', (
     tester,
   ) async {
     final store = await pumpTestApp(tester);
@@ -95,12 +96,18 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(
-      store
-          .childrenOf('list-einkauf', includeCompleted: false)
-          .map((t) => t.title),
-      contains('Brot'),
+      store.childrenOf('list-einkauf', includeCompleted: false).first.title,
+      'Brot',
     );
-    expect(find.text('Brot'), findsOneWidget);
+    double top(Finder finder) => tester.getTopLeft(finder).dy;
+    final field = find.byType(AppInlineTextField);
+    expect(top(field), lessThan(top(find.text('Brot'))));
+    expect(top(find.text('Brot')), lessThan(top(find.text('Hafermilch'))));
+    // Still focused for the next one.
+    await tester.enterText(field, 'Butter');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(top(find.text('Butter')), lessThan(top(find.text('Brot'))));
   }, variant: desktop);
 
   testWidgets('search shows matches across lists', (tester) async {

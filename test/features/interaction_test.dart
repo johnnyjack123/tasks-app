@@ -174,6 +174,49 @@ void main() {
     await dismissToast(tester);
   }, variant: desktop);
 
+  testWidgets('the + button adds a task at the top from a dialog, with the '
+      'calendar and the times below their buttons', (tester) async {
+    final store = await pumpTestApp(tester);
+    await tapSidebar(tester, 'Einkaufen');
+
+    await tester.tap(find.bySemanticsLabel('Neue Aufgabe').last);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(EditableText).last, 'Zwiebeln');
+
+    final dateButton = find.bySemanticsLabel('Datum festlegen');
+    await tester.tap(dateButton);
+    await tester.pumpAndSettle();
+    final calendar = find.byType(AppCalendar).last;
+    expect(
+      tester.getTopLeft(calendar).dy,
+      greaterThan(tester.getBottomLeft(dateButton).dy),
+    );
+    // A click on a day takes it.
+    await tester.tap(
+      find.descendant(of: calendar, matching: find.text('9')).first,
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(AppCalendar), findsNothing);
+
+    await tester.tap(find.text('Uhrzeit'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AppTimeList), findsOneWidget);
+    // The keys walk the times from 09:00; Enter takes one.
+    await press(tester, LogicalKeyboardKey.arrowDown);
+    await press(tester, LogicalKeyboardKey.enter);
+    expect(find.text('09:15'), findsOneWidget);
+
+    await tester.tap(find.text('Speichern'));
+    await tester.pumpAndSettle();
+    final added = store
+        .childrenOf('list-einkauf', includeCompleted: false)
+        .first;
+    expect(added.title, 'Zwiebeln');
+    expect(added.dueDate, DateTime(testNow.year, testNow.month, 9));
+    expect(added.dueTime, const DayTime(9, 15));
+    expect(find.text('Speichern'), findsNothing);
+  }, variant: desktop);
+
   group('touch', () {
     final touch = TargetPlatformVariant.only(TargetPlatform.android);
 
@@ -730,15 +773,27 @@ void main() {
       expect(order(store, 'list-einkauf'), before);
     }, variant: desktop);
 
-    testWidgets('dropping on the new-task row moves the task to the end', (
-      tester,
-    ) async {
+    testWidgets('dropping on the new-task row at the top moves the task to '
+        'the start', (tester) async {
       final store = await pumpTestApp(tester);
       await tapSidebar(tester, 'Einkaufen');
       await drag(
         tester,
-        find.text('Hafermilch'),
+        find.text('Tomaten'),
         tester.getCenter(find.text('Neue Aufgabe')),
+      );
+      expect(order(store, 'list-einkauf'), ['t12', 't10', 't11', 't13']);
+    }, variant: desktop);
+
+    testWidgets('dropping just below the last task moves the task to the '
+        'end', (tester) async {
+      final store = await pumpTestApp(tester);
+      await tapSidebar(tester, 'Einkaufen');
+      final last = tester.getRect(row('Basilikum'));
+      await drag(
+        tester,
+        find.text('Hafermilch'),
+        Offset(last.center.dx, last.bottom + 6),
       );
       expect(order(store, 'list-einkauf'), ['t11', 't12', 't13', 't10']);
     }, variant: desktop);

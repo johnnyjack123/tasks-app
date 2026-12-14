@@ -6,23 +6,37 @@ import '../data/task_store.dart';
 import '../domain/models.dart';
 import 'task_presentation.dart';
 
-/// Where a task added from a phone's "+" button goes, and what it starts
-/// with, e.g. due today in the Today list.
+/// Where a task added from the "+" button goes, and what it starts with,
+/// e.g. due today in the Today list.
 typedef QuickAddTarget = ({String listId, DateTime? dueDate, bool flagged});
 
-/// Asks for a new task in a sheet from the bottom edge, as Google Tasks
-/// does: a title, optionally notes, a day and time from Android's own
-/// pickers, and a flag. The task goes to the top of its list, once the
-/// sheet is out of the way, so its row is seen arriving.
+/// Asks for a new task: a title, optionally notes, a day and time, and a
+/// flag. With touch in a sheet from the bottom edge, as Google Tasks does,
+/// with Android's own pickers; on a desktop in a dialog. The task goes to
+/// the top of its list, once the sheet is out of the way, so its row is
+/// seen arriving.
 Future<Task?> showQuickAdd(
   BuildContext context, {
   required TaskStore store,
   required QuickAddTarget target,
 }) async {
-  final draft = await showAppSheet<_Draft>(
-    context: context,
-    builder: (_) => _QuickAddSheet(store: store, target: target),
-  );
+  final tokens = context.tokens;
+  final spacing = tokens.spacing;
+  final form = _QuickAddSheet(store: store, target: target);
+  final draft = tokens.isTouchPlatform
+      ? await showAppSheet<_Draft>(
+          context: context,
+          builder: (_) => SingleChildScrollView(
+            padding: EdgeInsets.fromLTRB(spacing.lg, spacing.sm, spacing.md, 0),
+            child: form,
+          ),
+        )
+      : await showAppModal<_Draft>(
+          context: context,
+          dismissLabel: AppLocalizations.of(context).cancel,
+          builder: (_) =>
+              AppModalPanel(width: tokens.metrics.inspectorWidth, child: form),
+        );
   if (draft == null) return null;
   return store.addTask(
     listId: target.listId,
@@ -97,10 +111,12 @@ class _QuickAddSheetState extends State<_QuickAddSheet> {
     return context.tokens.colors.hue(hueOf(list?.color ?? ListColor.blue));
   }
 
-  Future<void> _pickDate() async {
+  /// [anchor] is the button pressed; on a desktop the calendar opens
+  /// below it.
+  Future<void> _pickDate(BuildContext anchor) async {
     final today = widget.store.today;
     final picked = await showAppDatePicker(
-      context,
+      anchor,
       initial: _due ?? today,
       first: DateTime(today.year - 5),
       today: today,
@@ -110,9 +126,9 @@ class _QuickAddSheetState extends State<_QuickAddSheet> {
     if (picked != null && mounted) setState(() => _due = picked);
   }
 
-  Future<void> _pickTime() async {
+  Future<void> _pickTime(BuildContext anchor) async {
     final picked = await showAppTimePicker(
-      context,
+      anchor,
       initial: Duration(minutes: (_time ?? const DayTime(9, 0)).minutes),
       accent: _accent(context),
     );
@@ -130,113 +146,116 @@ class _QuickAddSheetState extends State<_QuickAddSheet> {
     final due = _due;
     final time = _time;
 
-    return SingleChildScrollView(
-      padding: EdgeInsets.fromLTRB(spacing.lg, spacing.sm, spacing.md, 0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Padding(
+          padding: EdgeInsetsDirectional.only(end: spacing.sm),
+          child: AppInlineTextField(
+            controller: _title,
+            focusNode: _titleFocus,
+            autofocus: true,
+            placeholder: l10n.newTaskPlaceholder,
+            variant: AppInlineTextVariant.title,
+            wrap: true,
+            onSubmitted: (_) => _save(),
+          ),
+        ),
+        if (_showNotes)
           Padding(
-            padding: EdgeInsetsDirectional.only(end: spacing.sm),
-            child: AppInlineTextField(
-              controller: _title,
-              focusNode: _titleFocus,
-              autofocus: true,
-              placeholder: l10n.newTaskPlaceholder,
-              variant: AppInlineTextVariant.title,
-              wrap: true,
-              onSubmitted: (_) => _save(),
+            padding: EdgeInsetsDirectional.only(
+              top: spacing.xs,
+              end: spacing.sm,
+            ),
+            child: AppTextArea(
+              controller: _notes,
+              focusNode: _notesFocus,
+              placeholder: l10n.notesPlaceholder,
             ),
           ),
-          if (_showNotes)
-            Padding(
-              padding: EdgeInsetsDirectional.only(
-                top: spacing.xs,
-                end: spacing.sm,
-              ),
-              child: AppTextArea(
-                controller: _notes,
-                focusNode: _notesFocus,
-                placeholder: l10n.notesPlaceholder,
-              ),
-            ),
-          if (due != null)
-            Padding(
-              padding: EdgeInsets.only(top: spacing.sm),
-              child: Wrap(
-                spacing: spacing.xs,
-                runSpacing: spacing.xs,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  AppChip(
+        if (due != null)
+          Padding(
+            padding: EdgeInsets.only(top: spacing.sm),
+            child: Wrap(
+              spacing: spacing.xs,
+              runSpacing: spacing.xs,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Builder(
+                  builder: (chip) => AppChip(
                     label: shortDueLabel(context, due, widget.store.today),
                     icon: AppIcons.calendarFill,
                     selected: true,
-                    onPressed: _pickDate,
+                    onPressed: () => _pickDate(chip),
                   ),
-                  AppChip(
+                ),
+                Builder(
+                  builder: (chip) => AppChip(
                     label: time == null
                         ? l10n.quickAddTime
                         : formatTimeOfDay(Duration(minutes: time.minutes)),
                     icon: AppIcons.clock,
                     selected: time != null,
-                    onPressed: _pickTime,
+                    onPressed: () => _pickTime(chip),
                   ),
-                  AppIconButton(
-                    icon: AppIcons.close,
-                    semanticLabel: time == null
-                        ? l10n.removeDate
-                        : l10n.removeTime,
-                    onPressed: () => setState(() {
-                      if (_time != null) {
-                        _time = null;
-                      } else {
-                        _due = null;
-                      }
-                    }),
-                  ),
-                ],
-              ),
+                ),
+                AppIconButton(
+                  icon: AppIcons.close,
+                  semanticLabel: time == null
+                      ? l10n.removeDate
+                      : l10n.removeTime,
+                  onPressed: () => setState(() {
+                    if (_time != null) {
+                      _time = null;
+                    } else {
+                      _due = null;
+                    }
+                  }),
+                ),
+              ],
             ),
-          SizedBox(height: spacing.xs),
-          Row(
-            children: [
-              AppIconButton(
-                icon: AppIcons.notes,
-                semanticLabel: l10n.quickAddNotes,
-                active: _showNotes,
-                onPressed: () {
-                  setState(() => _showNotes = !_showNotes);
-                  if (_showNotes) {
-                    WidgetsBinding.instance.addPostFrameCallback(
-                      (_) => _notesFocus.requestFocus(),
-                    );
-                  }
-                },
-              ),
-              AppIconButton(
+          ),
+        SizedBox(height: spacing.xs),
+        Row(
+          children: [
+            AppIconButton(
+              icon: AppIcons.notes,
+              semanticLabel: l10n.quickAddNotes,
+              active: _showNotes,
+              onPressed: () {
+                setState(() => _showNotes = !_showNotes);
+                if (_showNotes) {
+                  WidgetsBinding.instance.addPostFrameCallback(
+                    (_) => _notesFocus.requestFocus(),
+                  );
+                }
+              },
+            ),
+            Builder(
+              builder: (button) => AppIconButton(
                 icon: AppIcons.clock,
                 semanticLabel: l10n.quickAddDate,
                 active: due != null,
-                onPressed: _pickDate,
+                onPressed: () => _pickDate(button),
               ),
-              AppIconButton(
-                icon: _flagged ? AppIcons.flagFilled : AppIcons.flagOutline,
-                semanticLabel: _flagged ? l10n.unflagTask : l10n.flagTask,
-                active: _flagged,
-                activeAccent: colors.hue(AppHue.orange),
-                onPressed: () => setState(() => _flagged = !_flagged),
-              ),
-              const Spacer(),
-              AppButton(
-                label: l10n.quickAddSave,
-                onPressed: _canSave ? _save : null,
-              ),
-            ],
-          ),
-          SizedBox(height: spacing.xs),
-        ],
-      ),
+            ),
+            AppIconButton(
+              icon: _flagged ? AppIcons.flagFilled : AppIcons.flagOutline,
+              semanticLabel: _flagged ? l10n.unflagTask : l10n.flagTask,
+              active: _flagged,
+              activeAccent: colors.hue(AppHue.orange),
+              onPressed: () => setState(() => _flagged = !_flagged),
+            ),
+            const Spacer(),
+            AppButton(
+              label: l10n.quickAddSave,
+              onPressed: _canSave ? _save : null,
+            ),
+          ],
+        ),
+        SizedBox(height: spacing.xs),
+      ],
     );
   }
 }

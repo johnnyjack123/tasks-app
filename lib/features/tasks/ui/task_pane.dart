@@ -131,10 +131,11 @@ class TaskPane extends StatelessWidget {
                       destination: destination,
                       searchQuery: searchQuery.trim(),
                       newTaskFocusNode: newTaskFocusNode,
+                      clearsButton: quickAdd != null,
                     ),
                   ),
-                  // Phones add tasks with a big button in thumb reach, out of
-                  // the way while the keyboard is up.
+                  // A big button adds tasks, in a phone's thumb reach and out
+                  // of the way while the keyboard is up.
                   if (quickAdd != null && media.viewInsets.bottom == 0)
                     PositionedDirectional(
                       end: tokens.spacing.lg,
@@ -160,9 +161,9 @@ class TaskPane extends StatelessWidget {
   }
 
   /// Where the "+" button adds a task in this view, or null where it has
-  /// no place: without touch, in search results, or without lists.
+  /// no place: in search results, or without lists.
   QuickAddTarget? _quickAddTarget(AppThemeData tokens, bool searching) {
-    if (!tokens.isTouchPlatform || searching) return null;
+    if (searching) return null;
     final lists = store.lists;
     return switch (destination) {
       ListDestination(:final listId) when store.listById(listId) != null => (
@@ -235,6 +236,15 @@ class _AddEntry extends _Entry {
 
   @override
   Key get key => const ValueKey('add');
+}
+
+/// Room below the open tasks to drop one at the end of the list.
+class _EndEntry extends _Entry {
+  const _EndEntry(this.listId);
+  final String listId;
+
+  @override
+  Key get key => const ValueKey('end');
 }
 
 class _EmptyEntry extends _Entry {
@@ -319,6 +329,7 @@ class _TaskListBody extends StatefulWidget {
     required this.destination,
     required this.searchQuery,
     required this.newTaskFocusNode,
+    required this.clearsButton,
   });
 
   final TaskStore store;
@@ -326,6 +337,10 @@ class _TaskListBody extends StatefulWidget {
   final Destination destination;
   final String searchQuery;
   final FocusNode newTaskFocusNode;
+
+  /// Whether the floating "+" button is over the list, whose last rows then
+  /// scroll clear of it.
+  final bool clearsButton;
 
   @override
   State<_TaskListBody> createState() => _TaskListBodyState();
@@ -533,7 +548,13 @@ class _TaskListBodyState extends State<_TaskListBody>
 
   void _addTask(_AddEntry entry, String title) {
     if (title.trim().isEmpty) return;
-    _store.addTask(listId: entry.listId, title: title, dueDate: entry.dueDate);
+    // At the top, right under the field, where it is seen arriving.
+    _store.addTask(
+      listId: entry.listId,
+      title: title,
+      dueDate: entry.dueDate,
+      atTop: true,
+    );
     _newTask.clear();
     // Keep the field focused for rapid entry of several tasks in a row.
     widget.newTaskFocusNode.requestFocus();
@@ -946,7 +967,9 @@ class _TaskListBodyState extends State<_TaskListBody>
                         spacing.xl - gutter,
                         0,
                         spacing.lg,
-                        spacing.xxl,
+                        widget.clearsButton
+                            ? tokens.metrics.fabSize + 2 * spacing.lg
+                            : spacing.xxl,
                       ),
                       itemCount: model.entries.length,
                       findChildIndexCallback: (key) => model.indexByKey[key],
@@ -1182,7 +1205,33 @@ class _TaskListBodyState extends State<_TaskListBody>
           ),
         );
         if (!_structureEditable) return row;
-        // Dropping on the new-task row appends at the end of the list.
+        // Dropping on the new-task row puts the task first; the gap opens
+        // above the first task, right below this row.
+        final first = model.entries
+            .whereType<_TaskEntry>()
+            .where((e) => !e.done && e.depth == 0)
+            .firstOrNull;
+        return DragTarget<TaskDragData>(
+          onMove: (details) => _setSlot(
+            _validSlot(
+              first == null
+                  ? (targetId: _endSlot, zone: TaskDropZone.before)
+                  : (targetId: first.task.id, zone: TaskDropZone.before),
+              details.data.taskId,
+            ),
+            entry.key,
+          ),
+          onLeave: (_) => _clearSlot(entry.key),
+          onAcceptWithDetails: (details) => _drop(details.data.taskId),
+          builder: (context, _, _) => row,
+        );
+      case _EndEntry(:final listId):
+        final list = _store.listById(listId);
+        final accent = colors.hue(hueOf(list?.color ?? ListColor.blue));
+        final room = SizedBox(height: spacing.lg);
+        if (!_structureEditable) return room;
+        // Dropping here appends at the end of the list, also below a last
+        // task whose subtasks are shown.
         return DragTarget<TaskDragData>(
           onMove: (details) => _setSlot(
             _validSlot((
@@ -1195,6 +1244,7 @@ class _TaskListBodyState extends State<_TaskListBody>
           onAcceptWithDetails: (details) => _drop(details.data.taskId),
           builder: (context, _, _) => Column(
             mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               AppDropGap(
                 open: _slot?.targetId == _endSlot,
@@ -1203,7 +1253,7 @@ class _TaskListBodyState extends State<_TaskListBody>
                 indent: gutter,
                 accent: accent,
               ),
-              row,
+              room,
             ],
           ),
         );
@@ -1584,10 +1634,13 @@ class _TaskListBodyState extends State<_TaskListBody>
           }
         }
 
-        addOpenTree(null, 0);
-        final hasOpen = entries.isNotEmpty;
-        // Touch adds with the floating "+" button instead.
+        // New tasks go to the top, so the field to type them is there too.
+        // Touch adds with the floating "+" button only.
         if (!touch) entries.add(_AddEntry(listId, null));
+        final before = entries.length;
+        addOpenTree(null, 0);
+        final hasOpen = entries.length > before;
+        if (hasOpen && !touch) entries.add(_EndEntry(listId));
         if (!hasOpen) entries.add(const _EmptyEntry(searching: false));
 
         final done = [
@@ -1617,13 +1670,14 @@ class _TaskListBodyState extends State<_TaskListBody>
           for (final t in tasks)
             if (_placedDone(t) && (kind != SmartList.today || _doneToday(t))) t,
         ];
-        final entries = kind == SmartList.scheduled
-            ? _groupByDay(context, open, colors)
-            : _groupByList(open, colors);
         final lists = _store.lists;
-        if (kind == SmartList.today && lists.isNotEmpty && !touch) {
-          entries.add(_AddEntry(lists.first.id, _store.today));
-        }
+        final entries = <_Entry>[
+          if (kind == SmartList.today && lists.isNotEmpty && !touch)
+            _AddEntry(lists.first.id, _store.today),
+          ...kind == SmartList.scheduled
+              ? _groupByDay(context, open, colors)
+              : _groupByList(open, colors),
+        ];
         if (open.isEmpty) entries.add(const _EmptyEntry(searching: false));
         _addDoneSection(entries, done);
         return _ViewModel(

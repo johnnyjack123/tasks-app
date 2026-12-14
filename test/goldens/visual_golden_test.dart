@@ -436,6 +436,21 @@ void main() {
     );
   });
 
+  testGolden('quick add dialog on a desktop with the calendar below its '
+      'button, dark', (tester) async {
+    await pumpTestApp(tester, mode: AppThemeMode.dark);
+    await tapSidebar(tester, 'Privat');
+    await tester.tap(find.bySemanticsLabel('Neue Aufgabe').last);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(EditableText).last, 'Fenster putzen');
+    await tester.tap(find.bySemanticsLabel('Datum festlegen'));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(CupertinoApp),
+      matchesGoldenFile('quick_add_desktop_dark.png'),
+    );
+  });
+
   testGolden(
     "Android's date picker in the quick add, light",
     (tester) async {

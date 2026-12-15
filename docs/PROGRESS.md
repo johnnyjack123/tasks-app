@@ -27,11 +27,11 @@ subtasks, details, drag & drop, Mica/Glass and CalDAV sync it has:
 
 ## Next step
 
-1. **User tests** of 0.10.1: pulling the settings past an end on the laptop's touchpad and holding
-   (user, 2026-12-15: it jumped back while held, lists fine). Still open from 0.10.0: the flag glide
-   and pop, haptic strength on the phone, the notification icon, an undone repeat's notification
-   moving to the next date. Ticked repeats in Scheduled confirmed by the user.
-2. Fix what the user reports, then release as before (`tool\release.ps1 -NotesFile <notes>`).
+Nothing requested. The user confirmed 0.10.1 on the laptop (2026-12-15: touchpad pull in the settings
+no longer jumps, "looks really good") and ticked repeats in Scheduled; from their side everything is
+done. Unconfirmed on devices: haptic strength, the flag glide, the notification icon, an undone
+repeat's notification moving to the next date. Candidates if the user wants more: see Known issues
+(Linux reminders/sync, Login Flow v2).
 
 ## In flight / half-finished
 

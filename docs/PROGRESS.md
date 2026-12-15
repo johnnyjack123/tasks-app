@@ -140,8 +140,12 @@ None blocking.
   across runs, Google re-import of a moved-on series (fails on the old code), the widget snapshot without
   a widget tree, the sign-in against a local stand-in server and on the page, what the app writes for
   the agent. `test/linux/agent_test.py`: 10 passed in WSL (Ubuntu 24.04), gcc and clang without warnings.
-- v0.10.1 released by run 49528562792 (7 assets; the Android job was re-run once after Maven Central
-  answered 429 Too Many Requests), CI on main green. Earlier: v0.10.0 run 49378704609, v0.9.0 run 49336878970, v0.8.0 run 49127578478, v0.7.0 run 48842294840.
+- `test/linux/app_test.py` on both architectures: the built app planned a reminder, it showed on the
+  minute with the app closed, its button ticked the task off without a window; second launch, a background
+  sync without an account and ticking off through the open app worked too.
+- v0.11.0 released by run 49563527434 (7 assets), CI on main green. The test job was re-run once: the
+  stand-in server of the sign-in test failed on a cut-off request, about one run in twenty (fixed after
+  the tag, 0932edf). Earlier: v0.10.1 run 49528562792, v0.10.0 run 49378704609.
 - Repo public since 2026-12-11 (history audited: noreply identity only, no keys or personal data).
 - **Not verified on devices**: haptic strength, the flag glide, the touchpad band on the laptop, a
   follow-up notification replacing a shown one (Windows and Android); the notification icon; older: the

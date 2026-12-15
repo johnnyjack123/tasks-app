@@ -17,6 +17,7 @@ export 'components/app_popover.dart';
 export 'components/app_page_turn.dart';
 export 'components/app_pressable.dart'
     show AppFocusRing, AppInteraction, AppInteractionOverride, AppPressable;
+export 'components/app_scroll_view.dart';
 export 'components/app_segmented_control.dart';
 export 'components/app_sheet.dart';
 export 'components/app_sidebar_item.dart';

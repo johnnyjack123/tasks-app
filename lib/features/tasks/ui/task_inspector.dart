@@ -143,7 +143,7 @@ class _TaskInspectorState extends State<TaskInspector> {
           children: [
             header,
             Expanded(
-              child: SingleChildScrollView(
+              child: AppScrollView(
                 padding: EdgeInsets.fromLTRB(
                   spacing.md,
                   spacing.xs,

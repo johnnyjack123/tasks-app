@@ -179,7 +179,7 @@ class _ShellPageState extends State<ShellPage> {
               SizedBox(height: media.padding.top),
               bar,
               Expanded(
-                child: SingleChildScrollView(
+                child: AppScrollView(
                   controller: _scroll,
                   padding: EdgeInsets.only(
                     bottom:

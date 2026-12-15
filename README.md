@@ -130,6 +130,9 @@ Pages run past their ends and spring back, as on iOS. On desktops the band is st
 pixels: each step is braked as a finger's many small ones would be, a fling lands at an end with a small
 bump, and a swipe let go past an end snaps back before the next one. A short page such as the settings,
 which meets its end on nearly every swipe, so neither jumps out nor rocks further with each swipe.
+Pages scroll in a sliver viewport (`AppScrollView`), never a `SingleChildScrollView`, which puts a page
+held past its end back in range whenever it lays out: on a desktop the row sliding under the resting
+pointer lights up and does that, so the band let go under the fingers.
 
 On a phone (the narrow layout) the sidebar and the list are two pages (`AppPageTurn`): the list slides
 in over the sidebar, and a sideways swipe anywhere turns the page with the finger, toward the end back to

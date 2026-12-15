@@ -120,6 +120,60 @@ void main() {
     expect(position.pixels, position.maxScrollExtent);
   }, variant: desktop);
 
+  testWidgets('on a desktop, a page held past its end stays there while '
+      'the rows under the pointer light up and go dark', (tester) async {
+    // Opened with a click, so rows light up under the pointer (a touch
+    // would hide hover highlights).
+    await pumpTestApp(tester, size: const Size(1280, 720));
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    addTearDown(mouse.removePointer);
+    final open = tester.getCenter(find.bySemanticsLabel('Einstellungen'));
+    await mouse.moveTo(open);
+    await mouse.down(open);
+    await mouse.up();
+    await tester.pumpAndSettle();
+    final position = tester
+        .state<ScrollableState>(find.byType(Scrollable).last)
+        .position;
+    position.jumpTo(position.maxScrollExtent);
+    await tester.pump();
+
+    // On a laptop the pointer rests where two fingers scroll, and the rows
+    // slide past it as the page is pulled out.
+    final spot = tester.getCenter(find.text('Backup importieren …'));
+    await mouse.moveTo(spot);
+    await tester.pumpAndSettle();
+
+    final pad = TestPointer(2, PointerDeviceKind.trackpad);
+    await tester.sendEventToBinding(pad.panZoomStart(spot));
+    var pan = Offset.zero;
+    var time = Duration.zero;
+    var last = position.pixels;
+    for (var i = 0; i < 60; i++) {
+      // A slow pull, with pauses in which the fingers rest.
+      if (i % 3 == 0) {
+        pan += const Offset(0, -12);
+        time += report;
+        await tester.sendEventToBinding(
+          pad.panZoomUpdate(spot, pan: pan, timeStamp: time),
+        );
+      }
+      await tester.pump(report);
+      expect(
+        position.pixels,
+        greaterThanOrEqualTo(last),
+        reason: 'jumped back at report $i',
+      );
+      last = position.pixels;
+    }
+    expect(position.pixels - position.maxScrollExtent, greaterThan(20));
+
+    await tester.sendEventToBinding(pad.panZoomEnd(timeStamp: time));
+    await tester.pumpAndSettle();
+    expect(position.pixels, position.maxScrollExtent);
+  }, variant: desktop);
+
   testWidgets('on a desktop, swipe after swipe at the end neither jumps '
       'nor rocks further out', (tester) async {
     final (position, center) = await settings(tester);

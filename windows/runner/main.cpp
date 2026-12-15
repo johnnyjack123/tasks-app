@@ -60,6 +60,18 @@ void FocusRunningInstance() {
   ::SetForegroundWindow(window);
 }
 
+// Waits for a running instance that has not shown its window. Started for the
+// button of a reminder it never will: it ticks the task off and ends (lib/
+// main.dart), and this launch then takes its place. Returns whether it does.
+bool TakeOverFromHiddenInstance(HANDLE app) {
+  for (int waited_ms = 0; waited_ms < 20 * 1000; waited_ms += 100) {
+    HWND window = ::FindWindowW(L"FLUTTER_RUNNER_WIN32_WINDOW", L"Tasks");
+    if (window && ::IsWindowVisible(window)) return false;
+    if (TakeMutex(app, 100)) return true;
+  }
+  return false;
+}
+
 // Runs the Dart entrypoint `backgroundSync` in a windowless engine. The
 // Dart side ends the process when done, so nothing stays in memory between
 // runs.
@@ -100,7 +112,8 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   }
 
   HANDLE app = ::CreateMutexW(nullptr, TRUE, kAppMutex);
-  if (app && ::GetLastError() == ERROR_ALREADY_EXISTS) {
+  if (app && ::GetLastError() == ERROR_ALREADY_EXISTS &&
+      !TakeOverFromHiddenInstance(app)) {
     FocusRunningInstance();
     return EXIT_SUCCESS;
   }

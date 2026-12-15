@@ -44,7 +44,7 @@ import 'platform/wallpaper_backdrop.dart';
 /// and screenshots: `flutter run --dart-define=DEMO=true`.
 const bool _demo = bool.fromEnvironment('DEMO');
 
-Future<void> main() async {
+Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
   // Before the first frame, so glass panels never switch rims mid-way.
   await AppGlassShader.load();
@@ -88,6 +88,17 @@ Future<void> main() async {
           onBackground: reminderButtonInBackground,
           completeLabel: _completeLabel(languageController),
         );
+
+  if (db != null &&
+      notifications != null &&
+      SystemNotifications.startedByReminder(args)) {
+    final asked = await notifications.awaitLaunchResponse();
+    if (asked != null && asked.complete) {
+      // Nobody asked for the window, which is still hidden: tick off and go.
+      // Only returns if that failed; then the app opens and ticks it off.
+      await _tickOffAndExit(db, ticks, notifications);
+    }
+  }
 
   final window = await DesktopWindow.initialize(
     title: appName,
@@ -189,6 +200,39 @@ Future<void> main() async {
       ),
     ),
   );
+}
+
+/// Ticks off what reminder buttons asked for while the app was closed, then
+/// ends the process without ever showing its window. Returns if that fails,
+/// with the tasks to tick off back in [ticks]: a process left behind hidden
+/// would keep the app from starting.
+Future<void> _tickOffAndExit(
+  TaskDatabase db,
+  ReminderTicks ticks,
+  SystemNotifications notifications,
+) async {
+  // Another button may be pressed meanwhile; Windows hands it to this run.
+  for (
+    var asked = ticks.takePending();
+    asked.isNotEmpty;
+    asked = ticks.takePending()
+  ) {
+    try {
+      for (final taskId in asked) {
+        await completeFromReminderInBackground(
+          db: db,
+          taskId: taskId,
+          notifications: () async => notifications,
+        );
+      }
+    } on Object {
+      // Ticking one off twice does nothing (completeFromReminder).
+      asked.forEach(ticks.complete);
+      return;
+    }
+  }
+  await db.close();
+  exit(0);
 }
 
 /// Where task files are kept on this device: copies waiting for their

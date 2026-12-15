@@ -35,14 +35,22 @@ class ReminderTicks {
     }
     _pending.clear();
   }
+
+  /// The ticks that wait for tasks, for a start that only ticks off and
+  /// never shows them.
+  List<String> takePending() {
+    final pending = [..._pending];
+    _pending.clear();
+    return pending;
+  }
 }
 
-/// [completeFromReminder] while the app is closed (Android runs reminder
-/// buttons in an engine of its own): loads the tasks, ticks the one off,
-/// brings the reminders up to date, so a repeating task reminds again on
-/// its next date, and writes everything back.
+/// [completeFromReminder] while the app is closed: loads the tasks, ticks
+/// the one off, writes that back and brings the reminders up to date, so a
+/// repeating task reminds again on its next date.
 ///
-/// The caller holds the database alone (`DatabaseLease`).
+/// The caller holds the database alone (`DatabaseLease`, or the runner's
+/// lock on desktops).
 Future<void> completeFromReminderInBackground({
   required TaskDatabase db,
   required String taskId,
@@ -50,20 +58,21 @@ Future<void> completeFromReminderInBackground({
 }) async {
   final persistence = await TaskPersistence.open(db);
   final store = persistence.createStore();
-  if (completeFromReminder(store, taskId)) {
-    final settings = AppSettingsStore(db);
-    final values = await settings.load();
-    final backend = await notifications();
-    if (backend != null) {
-      await ReminderScheduler(
-        store: store,
-        settings: ReminderSettingsController(reminderSettingsFrom(values)),
-        backend: backend,
-        body: reminderBody,
-        loadState: () async => values[reminderStateKey],
-        saveState: (state) => settings.save({reminderStateKey: state}),
-      ).update();
-    }
-  }
+  final changed = completeFromReminder(store, taskId);
+  // Before anything that may fail: the tick is what was asked for.
   await persistence.flush();
+  if (!changed) return;
+  final settings = AppSettingsStore(db);
+  final values = await settings.load();
+  final backend = await notifications();
+  if (backend != null) {
+    await ReminderScheduler(
+      store: store,
+      settings: ReminderSettingsController(reminderSettingsFrom(values)),
+      backend: backend,
+      body: reminderBody,
+      loadState: () async => values[reminderStateKey],
+      saveState: (state) => settings.save({reminderStateKey: state}),
+    ).update();
+  }
 }

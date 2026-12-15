@@ -1,5 +1,6 @@
 import 'package:drift/native.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:todo_app/features/reminders/reminder_completion.dart';
 import 'package:todo_app/features/reminders/reminder_plan.dart';
@@ -50,6 +51,13 @@ void main() {
     });
   });
 
+  test('Windows starts the closed app for a reminder with -Embedding', () {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    expect(SystemNotifications.startedByReminder(['-Embedding']), isTrue);
+    expect(SystemNotifications.startedByReminder([]), isFalse);
+  });
+
   group('ticking off from a reminder', () {
     final today = DateTime(2026, 12, 9);
     TaskStore store(List<Task> tasks) => TaskStore(
@@ -93,6 +101,14 @@ void main() {
       // The button of the same, stale reminder once more.
       expect(completeFromReminder(s, 't'), isFalse);
       expect(s.taskById('t')!.dueDate, next);
+    });
+
+    test('a start that never shows the tasks takes the ticks itself', () {
+      final ticks = ReminderTicks()
+        ..complete('a')
+        ..complete('b');
+      expect(ticks.takePending(), ['a', 'b']);
+      expect(ticks.takePending(), isEmpty);
     });
 
     test('ticks that come before the tasks are loaded wait for them', () {

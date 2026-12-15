@@ -154,6 +154,30 @@ class SystemNotifications implements NotificationBackend {
     return readReminderResponse(response);
   }
 
+  /// What the reminder asked for that Windows started the closed app for
+  /// ([startedByReminder]); null if it does not say within [timeout].
+  ///
+  /// Windows delivers the click to the running app, moments after its start.
+  Future<ReminderResponse?> awaitLaunchResponse({
+    Duration timeout = const Duration(seconds: 10),
+  }) async {
+    final waited = Stopwatch()..start();
+    while (waited.elapsed < timeout) {
+      final response = await launchResponse();
+      if (response != null) return response;
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+    }
+    return null;
+  }
+
+  /// Whether the command line [args] are those of a start for a clicked
+  /// reminder: Windows adds `-Embedding` when it starts the class the runner
+  /// registers (RegisterToastActivator in windows/runner/main.cpp).
+  static bool startedByReminder(List<String> args) =>
+      !kIsWeb &&
+      defaultTargetPlatform == TargetPlatform.windows &&
+      args.any((arg) => arg.toLowerCase() == '-embedding');
+
   /// Android 13 and later ask before an app may notify.
   NotificationPermission? get permission =>
       defaultTargetPlatform == TargetPlatform.android

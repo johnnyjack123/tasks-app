@@ -24,6 +24,9 @@ dependencies:
   flutter_local_notifications: ^23.0.4
   timezone: ^0.11.2
   package_info_plus: ^10.2.2
+  # Android: the widget's and places' channels in every engine.
+  engine_channels:
+    path: packages/engine_channels
 
 dependency_overrides:
   # Builds without ATL, which Visual Studio lacks for ARM64 by default;

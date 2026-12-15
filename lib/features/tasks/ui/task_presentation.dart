@@ -67,23 +67,29 @@ String shortDueLabel(
   DateTime due,
   DateTime today, {
   DayTime? time,
+}) => shortDueText(AppLocalizations.of(context), due, today, time: time);
+
+/// [shortDueLabel] without a widget tree, e.g. in a background run.
+String shortDueText(
+  AppLocalizations l10n,
+  DateTime due,
+  DateTime today, {
+  DayTime? time,
 }) {
-  final l10n = AppLocalizations.of(context);
-  final day = _shortDayLabel(context, due, today);
+  final day = _shortDayLabel(l10n, due, today);
   if (time == null) return day;
   return l10n.dueWithTime(
     day,
-    DateFormat.Hm(_localeTag(context)).format(time.on(due)),
+    DateFormat.Hm(l10n.localeName).format(time.on(due)),
   );
 }
 
-String _shortDayLabel(BuildContext context, DateTime due, DateTime today) {
-  final l10n = AppLocalizations.of(context);
+String _shortDayLabel(AppLocalizations l10n, DateTime due, DateTime today) {
   final days = calendarDaysBetween(today, due);
   if (days == 0) return l10n.today;
   if (days == 1) return l10n.tomorrow;
   if (days == -1) return l10n.yesterday;
-  final locale = _localeTag(context);
+  final locale = l10n.localeName;
   return due.year == today.year
       ? DateFormat.MMMEd(locale).format(due)
       : DateFormat.yMMMEd(locale).format(due);

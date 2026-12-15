@@ -47,7 +47,8 @@ class ReminderTicks {
 
 /// [completeFromReminder] while the app is closed: loads the tasks, ticks
 /// the one off, writes that back and brings the reminders up to date, so a
-/// repeating task reminds again on its next date.
+/// repeating task reminds again on its next date. [afterTick] brings further
+/// state of the tasks up to date, such as Android's home-screen widget.
 ///
 /// The caller holds the database alone (`DatabaseLease`, or the runner's
 /// lock on desktops).
@@ -55,6 +56,7 @@ Future<void> completeFromReminderInBackground({
   required TaskDatabase db,
   required String taskId,
   required Future<NotificationBackend?> Function() notifications,
+  Future<void> Function(TaskStore store)? afterTick,
 }) async {
   final persistence = await TaskPersistence.open(db);
   final store = persistence.createStore();
@@ -75,4 +77,5 @@ Future<void> completeFromReminderInBackground({
       saveState: (state) => settings.save({reminderStateKey: state}),
     ).update();
   }
+  await afterTick?.call(store);
 }

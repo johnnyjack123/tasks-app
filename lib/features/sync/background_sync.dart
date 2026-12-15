@@ -21,7 +21,7 @@ enum BackgroundSyncResult { synced, noAccount, failed }
 /// The caller (Task Scheduler on Windows, the job scheduler on Android)
 /// guarantees the app itself is not running: both keep the tasks in memory
 /// and would overwrite each other. [afterSync] brings further state of the
-/// tasks up to date, such as Android's watched places.
+/// tasks up to date, such as Android's watched places and widget.
 Future<BackgroundSyncResult> runBackgroundSync({
   required TaskDatabase db,
   required SecretCipher cipher,
@@ -67,7 +67,7 @@ Future<BackgroundSyncResult> runBackgroundSync({
     );
     await reminders.update();
   }
-  await afterSync?.call(store);
   await persistence.flush();
+  await afterSync?.call(store);
   return result;
 }

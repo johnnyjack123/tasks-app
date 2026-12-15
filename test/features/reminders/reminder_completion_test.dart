@@ -144,11 +144,17 @@ void main() {
     await persistence.flush();
 
     final backend = _RecordingBackend();
+    var ticked = 0;
     await completeFromReminderInBackground(
       db: db,
       taskId: task.id,
       notifications: () async => backend,
+      afterTick: (store) async {
+        ticked++;
+        expect(store.isWaiting(store.taskById(task.id)!), isTrue);
+      },
     );
+    expect(ticked, 1);
 
     persistence = await TaskPersistence.open(db);
     store = persistence.createStore();

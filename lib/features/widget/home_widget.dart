@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 
 import '../../design/design.dart';
 import '../../l10n/app_localizations.dart';
@@ -16,7 +17,8 @@ import '../tasks/ui/task_presentation.dart';
 /// The widget (TasksWidget.kt) cannot run Dart, so the app hands it a
 /// snapshot of every list and smart list with its open tasks, already
 /// labelled in the user's language, whenever the tasks change. Placing a
-/// widget then only means choosing one of these sources.
+/// widget then only means choosing one of these sources. While the app is
+/// closed, background runs do the same ([updateHomeWidget]).
 class HomeWidgetSnapshot extends StatefulWidget {
   const HomeWidgetSnapshot({
     super.key,
@@ -84,7 +86,13 @@ class _HomeWidgetSnapshotState extends State<HomeWidgetSnapshot> {
 
   Future<void> _send() async {
     if (!mounted) return;
-    final json = jsonEncode(widgetSnapshot(context, widget.store));
+    final json = jsonEncode(
+      widgetSnapshot(
+        widget.store,
+        l10n: AppLocalizations.of(context),
+        colors: context.tokens.colors,
+      ),
+    );
     if (json == _sent) return;
     try {
       await widget.channel.invokeMethod<void>('set', json);
@@ -98,11 +106,38 @@ class _HomeWidgetSnapshotState extends State<HomeWidgetSnapshot> {
   Widget build(BuildContext context) => widget.child;
 }
 
+/// Brings the home-screen widget up to date without the app's window: after
+/// a background sync, or when a reminder's button ticked a task off.
+Future<void> updateHomeWidget(
+  TaskStore store, {
+  required Locale locale,
+  required AppThemeMode mode,
+  MethodChannel channel = const MethodChannel('todo_app/widget'),
+}) async {
+  if (!HomeWidgetSnapshot.supported) return;
+  // Loads the date formats, which the app gets with its widget tree.
+  await GlobalWidgetsLocalizations.delegate.load(locale);
+  await GlobalCupertinoLocalizations.delegate.load(locale);
+  final dark = switch (mode) {
+    AppThemeMode.system => await channel.invokeMethod<bool>('isDark') ?? false,
+    AppThemeMode.light => false,
+    AppThemeMode.dark => true,
+  };
+  final snapshot = widgetSnapshot(
+    store,
+    l10n: lookupAppLocalizations(locale),
+    colors: dark ? AppColors.dark(phone: true) : AppColors.light(phone: true),
+  );
+  await channel.invokeMethod<void>('set', jsonEncode(snapshot));
+}
+
 /// The sources a widget can show, as TasksWidget.kt reads them.
 @visibleForTesting
-Map<String, Object?> widgetSnapshot(BuildContext context, TaskStore store) {
-  final l10n = AppLocalizations.of(context);
-  final colors = context.tokens.colors;
+Map<String, Object?> widgetSnapshot(
+  TaskStore store, {
+  required AppLocalizations l10n,
+  required AppColors colors,
+}) {
   final today = store.today;
 
   Map<String, Object?> task(Task task) {
@@ -111,7 +146,7 @@ Map<String, Object?> widgetSnapshot(BuildContext context, TaskStore store) {
       'id': task.id,
       'title': task.title,
       if (due != null)
-        'due': shortDueLabel(context, due, today, time: task.dueTime),
+        'due': shortDueText(l10n, due, today, time: task.dueTime),
       'overdue': due != null && due.isBefore(today),
     };
   }

@@ -51,17 +51,8 @@ class MainActivity : FlutterActivity() {
                 else -> result.notImplemented()
             }
         }
-        // Counterpart of HomeWidgetSnapshot in lib/features/widget/home_widget.dart.
-        MethodChannel(messenger, "todo_app/widget").setMethodCallHandler { call, result ->
-            val json = call.arguments as? String
-            if (call.method == "set" && json != null) {
-                TasksWidget.setSnapshot(this, json)
-                result.success(null)
-            } else {
-                result.notImplemented()
-            }
-        }
-        // Counterpart of GeofenceScheduler in lib/features/reminders/geofences.dart.
+        // Counterpart of GeofenceScheduler in lib/features/reminders/geofences.dart,
+        // instead of the smaller one every engine has (TasksApplication.kt).
         MethodChannel(messenger, "todo_app/geofences").setMethodCallHandler { call, result ->
             when (call.method) {
                 "set" -> {

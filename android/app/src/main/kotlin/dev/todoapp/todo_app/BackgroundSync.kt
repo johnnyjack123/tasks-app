@@ -128,16 +128,6 @@ class SyncWorker(context: Context, params: WorkerParameters) : Worker(context, p
     private fun start(engine: FlutterEngine, done: CountDownLatch) {
         val messenger = engine.dartExecutor.binaryMessenger
         SecretBox.register(messenger)
-        // Only "set": a run updates the watched places, it never asks for
-        // permissions.
-        MethodChannel(messenger, "todo_app/geofences").setMethodCallHandler { call, result ->
-            if (call.method == "set") {
-                GeofenceReminders.set(applicationContext, call.arguments as String)
-                result.success(null)
-            } else {
-                result.notImplemented()
-            }
-        }
         MethodChannel(messenger, "todo_app/background").setMethodCallHandler { call, result ->
             if (call.method == "done") {
                 result.success(null)

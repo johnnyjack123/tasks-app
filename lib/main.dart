@@ -31,6 +31,7 @@ import 'features/tasks/data/task_persistence.dart';
 import 'features/tasks/data/task_store.dart';
 import 'features/tasks/domain/models.dart';
 import 'features/tasks/ui/task_view_controller.dart';
+import 'features/widget/home_widget.dart';
 import 'l10n/app_localizations.dart';
 import 'platform/android_background_sync.dart';
 import 'platform/database_lease.dart';
@@ -235,6 +236,21 @@ Future<void> _tickOffAndExit(
   exit(0);
 }
 
+/// Brings what Android shows of the tasks outside the app up to date after
+/// a run without the app: the watched places and the home-screen widget.
+Future<void> _updateAroundAndroid(TaskDatabase db, TaskStore store) async {
+  await GeofenceScheduler(store: store, body: reminderBody).update();
+  final values = await AppSettingsStore(db).load();
+  final theme = ThemeController();
+  applyThemeSettings(theme, values);
+  final language = LanguageController()..locale = languageFromSettings(values);
+  await updateHomeWidget(
+    store,
+    locale: language.resolve(PlatformDispatcher.instance.locales),
+    mode: theme.mode,
+  );
+}
+
 /// Where task files are kept on this device: copies waiting for their
 /// upload, and downloaded files for previews.
 Future<Directory> attachmentDirectory() async => Directory(
@@ -271,9 +287,8 @@ Future<void> backgroundSync() async {
         notifications: () =>
             SystemNotifications.initialize(completeLabel: label),
         attachmentDirectory: await attachmentDirectory(),
-        afterSync: GeofenceScheduler.supported
-            ? (store) =>
-                  GeofenceScheduler(store: store, body: reminderBody).update()
+        afterSync: AndroidBackgroundSync.supported
+            ? (store) => _updateAroundAndroid(db, store)
             : null,
       );
       if (result == BackgroundSyncResult.failed) code = 1;
@@ -320,6 +335,7 @@ Future<void> reminderButtonInBackground(NotificationResponse response) async {
         taskId: read.taskId,
         notifications: () =>
             SystemNotifications.initialize(completeLabel: label),
+        afterTick: (store) => _updateAroundAndroid(db, store),
       );
     } finally {
       await db.close();

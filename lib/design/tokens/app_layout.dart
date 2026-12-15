@@ -131,12 +131,13 @@ class AppMetrics {
   /// Minimum hit target on touch platforms (Apple HIG and WCAG 2.5.5).
   double get minTouchTarget => 44;
 
-  /// Width of one button revealed by swiping a row.
-  double get swipeActionWidth => 84;
+  /// How far a row is swiped before it opens its details when let go, where
+  /// no page follows the finger.
+  double get swipeOpenDistance => 84;
 
-  /// Share of a row's width beyond which a swipe runs the outermost action
-  /// when let go, instead of only revealing the buttons.
-  double get fullSwipeFraction => 0.55;
+  /// Share of a floating panel's width beyond which a swipe pushes it off
+  /// when let go, instead of letting it spring back.
+  double get swipeDismissFraction => 0.55;
 
   /// How far, as a share of its width, the page behind moves while the one
   /// in front turns over it; less than the front page, for depth, as iOS.

@@ -9,7 +9,7 @@ import 'app_directional_drag.dart';
 /// Lets a floating panel be pushed off toward the end edge with a finger,
 /// the way it came in.
 ///
-/// Let go past [AppMetrics.fullSwipeFraction] of its width, or flung, the
+/// Let go past [AppMetrics.swipeDismissFraction] of its width, or flung, the
 /// panel calls [onDismissed] and stays where the finger left it, for the
 /// caller's exit animation to carry on from there; otherwise it springs
 /// back. Give it a new key each time the panel opens, so it starts in place.
@@ -58,7 +58,7 @@ class _AppSwipeDismissState extends State<AppSwipeDismiss>
 
   void _onDragEnd(DragEndDetails details) {
     final velocity = _toEnd(details.primaryVelocity ?? 0);
-    final fraction = context.tokens.metrics.fullSwipeFraction;
+    final fraction = context.tokens.metrics.swipeDismissFraction;
     final dismiss = velocity.abs() > kMinFlingVelocity
         ? velocity > 0
         : _offset.value > _width * fraction;

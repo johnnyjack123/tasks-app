@@ -240,9 +240,7 @@ class _DesignGalleryPaneState extends State<DesignGalleryPane> {
               'Kette ölen',
               struck: false,
               maxLines: 2,
-              style: tokens.typography.body.copyWith(
-                color: colors.textPrimary,
-              ),
+              style: tokens.typography.body.copyWith(color: colors.textPrimary),
               struckColor: colors.textSecondary,
             ),
           ),
@@ -794,67 +792,10 @@ class _DesignGalleryPaneState extends State<DesignGalleryPane> {
             background: colors.sidebar,
           ),
       ]),
-      _Section('Swipe actions (touch; held open here)', [
-        for (final (label, preview) in [
-          ('toward the end · one button', tokens.metrics.swipeActionWidth),
-          (
-            'toward the start · three buttons',
-            -3 * tokens.metrics.swipeActionWidth,
-          ),
-          (
-            'mid-swipe · buttons share the gap',
-            -1.6 * tokens.metrics.swipeActionWidth,
-          ),
-        ])
-          _State(
-            label,
-            SizedBox(
-              width: 320,
-              child: AppSwipeActions(
-                preview: preview,
-                leading: [
-                  AppSwipeAction(
-                    label: 'Erledigt',
-                    icon: AppIcons.check,
-                    accent: blue,
-                    onPressed: () {},
-                  ),
-                ],
-                trailing: [
-                  AppSwipeAction(
-                    label: 'Details',
-                    icon: AppIcons.info,
-                    accent: colors.hue(AppHue.graphite),
-                    onPressed: () {},
-                  ),
-                  AppSwipeAction(
-                    label: 'Entmarkieren',
-                    icon: AppIcons.flagOutline,
-                    accent: colors.hue(AppHue.orange),
-                    onPressed: () {},
-                  ),
-                  AppSwipeAction(
-                    label: 'Löschen',
-                    icon: AppIcons.delete,
-                    accent: colors.hue(AppHue.red),
-                    onPressed: () {},
-                  ),
-                ],
-                child: ColoredBox(
-                  color: colors.canvas,
-                  child: Padding(
-                    padding: EdgeInsets.all(spacing.md),
-                    child: Text(
-                      'Hafermilch kaufen',
-                      style: tokens.typography.body.copyWith(
-                        color: colors.textPrimary,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
+      _Section('Page turn, swipe off', [
+        _State('page turn · settled', const _PageTurnDemo()),
+        _State('page turn · held half way', const _PageTurnDemo(held: 0.5)),
+        _State('swipe off (touch) · toward the end', const _SwipeDismissDemo()),
       ]),
       _Section('Drag and drop', [
         _State(
@@ -880,6 +821,23 @@ class _DesignGalleryPaneState extends State<DesignGalleryPane> {
             ),
           ),
         ),
+        for (final (label, progress) in [
+          ('drag flight · dropped', 0.0),
+          ('drag flight · on its way', 0.3),
+          ('drag flight · fading into the row', 0.8),
+        ])
+          _State(
+            label,
+            _DragFlightFrame(
+              progress: progress,
+              child: Text(
+                'Tomaten',
+                style: tokens.typography.body.copyWith(
+                  color: colors.textPrimary,
+                ),
+              ),
+            ),
+          ),
         _State(
           'drop indicator',
           const SizedBox(width: 220, child: AppDropIndicator(indent: 24)),
@@ -1200,6 +1158,180 @@ class _PoppingFlagState extends State<_PoppingFlag> {
     pops: true,
     onPressed: () => setState(() => _on = !_on),
   );
+}
+
+/// One frame of [AppDragFlight], from where the card was dropped to the
+/// outlined place of its row.
+class _DragFlightFrame extends StatelessWidget {
+  const _DragFlightFrame({required this.progress, required this.child});
+
+  final double progress;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    final row = tokens.metrics.taskRowMinHeight;
+    const width = 260.0;
+    final place = Rect.fromLTWH(0, 0, width, row);
+    return SizedBox(
+      width: width,
+      height: 3 * row,
+      child: Stack(
+        children: [
+          Positioned.fromRect(
+            rect: place,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                border: Border.all(
+                  color: tokens.colors.separator,
+                  width: tokens.metrics.hairline,
+                ),
+                borderRadius: BorderRadius.circular(tokens.radii.md),
+              ),
+            ),
+          ),
+          AppDragFlight(
+            animation: AlwaysStoppedAnimation(progress),
+            from: Rect.fromLTWH(width / 3, 2 * row, width / 2, row),
+            to: () => place,
+            child: child,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// [AppPageTurn] between a list and its details, turned by its buttons or a
+/// sideways swipe; [held] keeps it part of the way, as under a finger.
+class _PageTurnDemo extends StatefulWidget {
+  const _PageTurnDemo({this.held});
+
+  final double? held;
+
+  @override
+  State<_PageTurnDemo> createState() => _PageTurnDemoState();
+}
+
+class _PageTurnDemoState extends State<_PageTurnDemo> {
+  static const _width = 260.0;
+
+  final _backKey = GlobalKey();
+  bool _front = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final held = widget.held;
+    if (held == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final page = _backKey.currentContext;
+      if (page == null) return;
+      final toStart = Directionality.of(page) == TextDirection.rtl ? 1 : -1;
+      final delta = toStart * held * _width;
+      AppPageTurn.maybeOf(page)
+        ?..startForward()
+        ..update(
+          DragUpdateDetails(
+            globalPosition: Offset.zero,
+            delta: Offset(delta, 0),
+            primaryDelta: delta,
+          ),
+        );
+    });
+  }
+
+  Widget _page(String title, String button, {required bool turnTo}) {
+    final tokens = context.tokens;
+    return Padding(
+      padding: EdgeInsets.all(tokens.spacing.md),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: tokens.typography.headline.copyWith(
+              color: tokens.colors.textPrimary,
+            ),
+          ),
+          SizedBox(height: tokens.spacing.sm),
+          AppButton(
+            label: button,
+            onPressed: () => setState(() => _front = turnTo),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    return SizedBox(
+      width: _width,
+      height: 120,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(tokens.radii.md),
+        child: AppPageTurn(
+          showFront: _front,
+          onShowFrontChanged: (front) => setState(() => _front = front),
+          back: ColoredBox(
+            key: _backKey,
+            color: tokens.colors.sidebar,
+            child: _page('Liste', 'Öffnen', turnTo: true),
+          ),
+          front: _page('Details', 'Zurück', turnTo: false),
+        ),
+      ),
+    );
+  }
+}
+
+/// A panel to push off with [AppSwipeDismiss]; it comes back with a button.
+class _SwipeDismissDemo extends StatefulWidget {
+  const _SwipeDismissDemo();
+
+  @override
+  State<_SwipeDismissDemo> createState() => _SwipeDismissDemoState();
+}
+
+class _SwipeDismissDemoState extends State<_SwipeDismissDemo> {
+  bool _open = true;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    return SizedBox(
+      width: 260,
+      height: 120,
+      child: ClipRect(
+        child: _open
+            ? AppSwipeDismiss(
+                onDismissed: () => setState(() => _open = false),
+                child: Padding(
+                  padding: EdgeInsets.all(tokens.spacing.sm),
+                  child: AppSurface(
+                    level: AppSurfaceLevel.overlay,
+                    padding: EdgeInsets.all(tokens.spacing.lg),
+                    child: Text(
+                      'Details',
+                      style: tokens.typography.headline.copyWith(
+                        color: tokens.colors.textPrimary,
+                      ),
+                    ),
+                  ),
+                ),
+              )
+            : Center(
+                child: AppButton(
+                  label: 'Wieder zeigen',
+                  onPressed: () => setState(() => _open = true),
+                ),
+              ),
+      ),
+    );
+  }
 }
 
 class _State extends StatelessWidget {

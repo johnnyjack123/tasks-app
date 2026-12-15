@@ -63,7 +63,7 @@ void main() {
         '${config.density.name}_${config.separation.name}_${config.shape.name}';
 
     testGolden('gallery $name', (tester) async {
-      tester.view.physicalSize = const Size(1500, 6900);
+      tester.view.physicalSize = const Size(1500, 8400);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
 

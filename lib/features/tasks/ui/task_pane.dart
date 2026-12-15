@@ -1663,7 +1663,7 @@ class _TaskListBodyState extends State<_TaskListBody>
           return;
         }
         final fling = toStart(details.primaryVelocity ?? 0) > kMinFlingVelocity;
-        if (fling || travelled > tokens.metrics.swipeActionWidth) {
+        if (fling || travelled > tokens.metrics.swipeOpenDistance) {
           _view.openDetails(task.id);
         }
       },

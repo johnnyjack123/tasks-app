@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: 2026-12-14 · v0.10.0: flag glide, haptics, touchpad rubber band, repeats in Scheduled and caught up_
+_Last updated: 2026-12-15 · v0.10.1: settings keep the rubber band while held past their end_
 
 ## Where we are
 
@@ -27,10 +27,10 @@ subtasks, details, drag & drop, Mica/Glass and CalDAV sync it has:
 
 ## Next step
 
-1. **User tests** of 0.10.0: the flag glide and pop, haptic strength on the phone (double tap, hold,
-   lift, drop gap, + button, check circle, time wheel), the notification icon in the status bar,
-   touchpad scrolling in the settings on the laptop, ticked repeats in Scheduled, an undone repeat's
-   notification moving to the next date.
+1. **User tests** of 0.10.1: pulling the settings past an end on the laptop's touchpad and holding
+   (user, 2026-12-15: it jumped back while held, lists fine). Still open from 0.10.0: the flag glide
+   and pop, haptic strength on the phone, the notification icon, an undone repeat's notification
+   moving to the next date. Ticked repeats in Scheduled confirmed by the user.
 2. Fix what the user reports, then release as before (`tool\release.ps1 -NotesFile <notes>`).
 
 ## In flight / half-finished
@@ -46,13 +46,13 @@ Nothing.
 - **The title field asks for focus** (`_editFocus.requestFocus()`; autofocus lost to the list) and
   wraps. **Two-line rows** fade only the last line's end (`AppTextEndFade`). **New tasks at the top**:
   the new-task row as a drop target means "first"; `_EndEntry` takes "end of list".
-- **Touchpad rubber band** (`DesktopBouncingScrollPhysics`, user: lists fine, settings rock): lists
-  and settings share physics and events; the settings are just short, so every swipe meets the end.
-  Found in tests: Flutter's `BouncingScrollPhysics` brakes a drag step only by the overscroll already
-  there, so Windows' 30–60 px touchpad steps went past the end almost whole (a 38–55 px jump in one
-  frame). Now steps are integrated per pixel, a fling hands at most 400 px/s to the spring at an end,
-  and a flick let go past an end returns on a stiffer spring (no pile-up). A slow pull is unchanged.
-  Not yet felt on the real touchpad.
+- **Touchpad rubber band** (`DesktopBouncingScrollPhysics`; user: lists fine, settings not):
+  Flutter brakes a drag step only by the overscroll already there, so Windows' 30–60 px touchpad
+  steps went past the end almost whole; now integrated per pixel, a fling hands at most 400 px/s to
+  the spring, a flick let go past an end returns on a stiffer spring. 0.10.1: a held pull in the
+  settings jumped back because `SingleChildScrollView` clamps its offset on every layout, and a row
+  lighting up under the resting pointer lays the page out. Pages (`ShellPage`, details pane) use
+  `AppScrollView` (sliver viewport) instead; shrink-wrapped menus, modals and sheets keep theirs.
 - **Flag glide**: a flag change is pinned for `AppMotion.flagLinger` (500 ms, kept under reduced
   motion) in `TaskPane._flagPins`, then the row flies as a plain row (`_fly`, zero padding) from its
   old to its new rect while the old place shrinks and the new grows on complementary curves.
@@ -130,9 +130,11 @@ None blocking.
   second repeating task (ids follow Google's occurrences).
 - **Goldens** only compare on Windows ARM64.
 
-## Verification state (2026-12-14)
+## Verification state (2026-12-15)
 
-- `flutter analyze`: no issues. `flutter test`: 399 passed, 2 skipped. New: flag linger and glide
+- `flutter analyze`: no issues. `flutter test`: 400 passed, 2 skipped. New in 0.10.1: a page held
+  past its end while rows light up under the pointer (fails on `SingleChildScrollView`: 136 → 116 px).
+  0.10.0: flag linger and glide
   frame by frame, haptics per gesture (mocked channel), touchpad step braking, fling landing and swipe
   pile-up on a short page (all three fail on the old physics), Scheduled showing ticked repeats with
   details, catch-up (daily, weekly at midnight, COUNT, on opening the database), follow-up reminders;
@@ -149,12 +151,12 @@ None blocking.
 
 ## Log
 
+### 2026-12-15
+- v0.10.1: pages (settings, account, Google import, details) keep the rubber band while held.
+
 ### 2026-12-14
-- v0.10.0: flag pops and glides after 0.5 s, stronger and more haptics, touchpad rubber band without
-  jumps, ticked repeats in Scheduled, undone repeats move on with their reminder replaced in place.
-- v0.9.0: tasks added at the top, + button on desktops, double tap flags, tap edits the whole title,
-  long press opens the menu or drags, two-line rows with a fade, compact Android pickers, desktop time
-  list and popovers, calmer desktop rubber band, full-size notification icon.
+- v0.10.0: flag pop and glide, more haptics, touchpad band without jumps, repeats in Scheduled and
+  caught up. v0.9.0: tasks at the top, double tap flags, long press menu, two-line rows, pickers.
 
 ### Earlier
 - 2026-12-13: v0.8.0, ticked repeats hidden until due (schema v6), Mark as done, database lease.

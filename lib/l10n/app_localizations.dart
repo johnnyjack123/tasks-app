@@ -800,6 +800,48 @@ abstract class AppLocalizations {
   /// **'Connect to Nextcloud'**
   String get accountTitle;
 
+  /// No description provided for @accountSignInBrowser.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign In with Browser'**
+  String get accountSignInBrowser;
+
+  /// No description provided for @accountBrowserHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Your Nextcloud opens in the browser. Allow access there, and the app gets a password of its own, which you can revoke at any time.'**
+  String get accountBrowserHint;
+
+  /// No description provided for @accountWaiting.
+  ///
+  /// In en, this message translates to:
+  /// **'Sign in in the browser and allow access …'**
+  String get accountWaiting;
+
+  /// No description provided for @accountPasswordSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Or with an App Password'**
+  String get accountPasswordSection;
+
+  /// No description provided for @accountErrorTimeout.
+  ///
+  /// In en, this message translates to:
+  /// **'Signing in in the browser was not finished.'**
+  String get accountErrorTimeout;
+
+  /// No description provided for @accountErrorNoConnection.
+  ///
+  /// In en, this message translates to:
+  /// **'The server can\'t be reached right now.'**
+  String get accountErrorNoConnection;
+
+  /// No description provided for @accountErrorBrowser.
+  ///
+  /// In en, this message translates to:
+  /// **'The browser could not be opened.'**
+  String get accountErrorBrowser;
+
   /// No description provided for @accountPrivacy.
   ///
   /// In en, this message translates to:

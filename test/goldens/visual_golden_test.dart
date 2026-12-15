@@ -238,12 +238,24 @@ void main() {
     );
   });
 
+  testGolden('account page, light', (tester) async {
+    await pumpTestApp(tester, accountController: AccountController());
+    await openSettings(tester);
+    await tester.tap(find.text('Mit Nextcloud verbinden'));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(CupertinoApp),
+      matchesGoldenFile('account_light.png'),
+    );
+  });
+
   testGolden('account page with an error, dark', (tester) async {
     await pumpTestApp(
       tester,
       mode: AppThemeMode.dark,
       accountController: AccountController(
-        check: (_) async => ConnectionResult.unauthorized,
+        check: (_) async =>
+            (result: ConnectionResult.unauthorized, userId: null),
       ),
     );
     await openSettings(tester);

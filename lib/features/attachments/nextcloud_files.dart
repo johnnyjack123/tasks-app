@@ -42,7 +42,7 @@ class NextcloudFiles {
       'remote.php',
       'dav',
       'files',
-      account.user,
+      account.pathUser,
       ...path.split('/').where((s) => s.isNotEmpty),
     ],
   );

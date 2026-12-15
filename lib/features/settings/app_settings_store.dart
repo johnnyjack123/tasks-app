@@ -69,7 +69,13 @@ class AppSettingsStore {
     controller.addListener(() async {
       final account = controller.account;
       if (account == null) {
-        remove(const [_accountServer, _accountUser, _accountPassword]);
+        remove(const [
+          _accountServer,
+          _accountUser,
+          _accountPassword,
+          _accountUserId,
+          _accountFromBrowser,
+        ]);
         return;
       }
       final sealed = await cipher.seal(account.password);
@@ -79,6 +85,8 @@ class AppSettingsStore {
         _accountServer: account.server.toString(),
         _accountUser: account.user,
         _accountPassword: sealed,
+        _accountUserId: account.userId ?? '',
+        _accountFromBrowser: '${account.fromBrowser}',
       });
     });
   }
@@ -178,6 +186,8 @@ const _system = 'system';
 const _accountServer = 'account.server';
 const _accountUser = 'account.user';
 const _accountPassword = 'account.password';
+const _accountUserId = 'account.userId';
+const _accountFromBrowser = 'account.fromBrowser';
 
 /// The stored language; null (follow the system) for anything that is not a
 /// translated language, e.g. one a newer version added.
@@ -198,10 +208,13 @@ Future<NextcloudAccount?> accountFromSettings(
   final user = values[_accountUser];
   if (server == null || !server.hasScheme || user == null) return null;
   final sealed = values[_accountPassword];
+  final userId = values[_accountUserId] ?? '';
   return NextcloudAccount(
     server: server,
     user: user,
     password: sealed == null ? '' : await cipher.open(sealed) ?? '',
+    userId: userId.isEmpty ? null : userId,
+    fromBrowser: values[_accountFromBrowser] == 'true',
   );
 }
 

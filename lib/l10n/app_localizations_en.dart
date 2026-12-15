@@ -427,6 +427,30 @@ class AppLocalizationsEn extends AppLocalizations {
   String get accountTitle => 'Connect to Nextcloud';
 
   @override
+  String get accountSignInBrowser => 'Sign In with Browser';
+
+  @override
+  String get accountBrowserHint =>
+      'Your Nextcloud opens in the browser. Allow access there, and the app gets a password of its own, which you can revoke at any time.';
+
+  @override
+  String get accountWaiting => 'Sign in in the browser and allow access …';
+
+  @override
+  String get accountPasswordSection => 'Or with an App Password';
+
+  @override
+  String get accountErrorTimeout =>
+      'Signing in in the browser was not finished.';
+
+  @override
+  String get accountErrorNoConnection =>
+      'The server can\'t be reached right now.';
+
+  @override
+  String get accountErrorBrowser => 'The browser could not be opened.';
+
+  @override
   String get accountPrivacy =>
       'Your sign-in stays on this device; the password is stored encrypted.';
 

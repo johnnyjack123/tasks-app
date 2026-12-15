@@ -73,7 +73,9 @@ class SyncEngine {
   /// Throws [DavException] when the server cannot be reached or refuses
   /// the account, and [SyncIncomplete] when only some items failed.
   Future<SyncReport> sync() async {
-    await local.bindSyncAccount('${dav.account.user}@${dav.account.server}');
+    await local.bindSyncAccount(
+      '${dav.account.pathUser}@${dav.account.server}',
+    );
     final snapshot = await local.syncSnapshot();
     for (final row in snapshot.tasks) {
       _meta[row.id] = _Meta(

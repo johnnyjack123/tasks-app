@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:todo_app/features/attachments/nextcloud_files.dart';
 import 'package:todo_app/features/sync/nextcloud_account.dart';
 
 // Kept apart from widget tests: their binding answers every real HTTP
@@ -69,7 +70,17 @@ void main() {
         } else if (!valid) {
           response.statusCode = HttpStatus.unauthorized;
         } else {
-          response.statusCode = 207;
+          response
+            ..statusCode = 207
+            ..write(
+              '<d:multistatus xmlns:d="DAV:"><d:response>'
+              '<d:href>/remote.php/dav/</d:href><d:propstat><d:prop>'
+              '<d:current-user-principal><d:href>'
+              '/remote.php/dav/principals/users/anna%20b/'
+              '</d:href></d:current-user-principal></d:prop>'
+              '<d:status>HTTP/1.1 200 OK</d:status></d:propstat>'
+              '</d:response></d:multistatus>',
+            );
         }
         await response.close();
       });
@@ -86,7 +97,7 @@ void main() {
 
     test('working credentials connect', () async {
       expect(
-        await checkConnection(account('right')),
+        (await checkConnection(account('right'))).result,
         ConnectionResult.connected,
       );
       final request = requests.single;
@@ -94,20 +105,35 @@ void main() {
       expect(request.headers.value('Depth'), '0');
     });
 
+    test(
+      "the user's id comes from the server, not from the sign-in name",
+      () async {
+        final connection = await checkConnection(account('right'));
+        expect(connection.userId, 'anna b');
+        final files = NextcloudFiles(
+          account('right').withUserId(connection.userId),
+        );
+        expect(
+          files.urlOf('Tasks/a.txt').path,
+          '/remote.php/dav/files/anna%20b/Tasks/a.txt',
+        );
+      },
+    );
+
     test('a wrong password is told apart from a wrong address', () async {
       expect(
-        await checkConnection(account('wrong')),
+        (await checkConnection(account('wrong'))).result,
         ConnectionResult.unauthorized,
       );
       expect(
-        await checkConnection(account('right', path: '/elsewhere')),
+        (await checkConnection(account('right', path: '/elsewhere'))).result,
         ConnectionResult.notNextcloud,
       );
     });
 
     test('a redirect on the same server is followed', () async {
       expect(
-        await checkConnection(account('right', path: '/moved')),
+        (await checkConnection(account('right', path: '/moved'))).result,
         ConnectionResult.connected,
       );
     });
@@ -124,7 +150,7 @@ void main() {
         ),
         timeout: const Duration(seconds: 2),
       );
-      expect(result, ConnectionResult.unreachable);
+      expect(result.result, ConnectionResult.unreachable);
     });
   });
 }

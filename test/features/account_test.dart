@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:drift/native.dart';
@@ -7,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:todo_app/features/settings/app_settings_store.dart';
 import 'package:todo_app/features/shell/shell_page.dart';
 import 'package:todo_app/features/sync/nextcloud_account.dart';
+import 'package:todo_app/features/sync/nextcloud_login.dart';
 import 'package:todo_app/features/tasks/data/task_database.dart';
 import 'package:todo_app/platform/secret_cipher.dart';
 
@@ -24,6 +26,24 @@ class _FakeCipher implements SecretCipher {
   Future<String?> open(String sealed) async => sealed.startsWith('sealed:')
       ? utf8.decode(base64.decode(sealed.substring(7)))
       : null;
+}
+
+/// A sign-in the test finishes.
+class _FakeLogin extends NextcloudLogin {
+  _FakeLogin(Uri server) : super(server: server, openBrowser: (_) async {});
+
+  final result = Completer<NextcloudAccount>();
+  bool cancelled = false;
+
+  @override
+  Future<NextcloudAccount> signIn() => result.future;
+
+  @override
+  void cancel() {
+    if (result.isCompleted) return;
+    cancelled = true;
+    result.completeError(const LoginException(LoginFailure.cancelled));
+  }
 }
 
 final _account = NextcloudAccount(
@@ -53,6 +73,19 @@ void main() {
       final second = AccountController();
       await AppSettingsStore(db).bindAccount(second, cipher);
       expect(second.account, _account);
+
+      final signedIn = NextcloudAccount(
+        server: _account.server,
+        user: 'anna@example.com',
+        password: 'made-for-the-app',
+        userId: 'anna',
+        fromBrowser: true,
+      );
+      second.account = signedIn;
+      await pumpEventQueue();
+      final third = AccountController();
+      await AppSettingsStore(db).bindAccount(third, cipher);
+      expect(third.account, signedIn);
     });
 
     test('signing out deletes it', () async {
@@ -75,6 +108,14 @@ void main() {
   });
 
   group('account page', () {
+    late List<NextcloudAccount> checked;
+    late List<String> revoked;
+    late _FakeLogin login;
+    setUp(() {
+      checked = [];
+      revoked = [];
+    });
+
     // The sidebar's search field is a text field too.
     Finder sheetFields() => find.descendant(
       of: find.byType(ShellPage).last,
@@ -86,7 +127,17 @@ void main() {
       ConnectionResult result,
     ) async {
       await loadAppFonts();
-      final controller = AccountController(check: (_) async => result);
+      final controller = AccountController(
+        check: (account) async {
+          checked.add(account);
+          return (
+            result: result,
+            userId: result == ConnectionResult.connected ? 'anna' : null,
+          );
+        },
+        login: (server) => login = _FakeLogin(server),
+        revoke: (account) async => revoked.add(account.password),
+      );
       await pumpTestApp(tester, accountController: controller);
       await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
       await tester.sendKeyEvent(LogicalKeyboardKey.comma);
@@ -114,7 +165,7 @@ void main() {
       await fillIn(tester);
 
       // Back on the settings page, which shows the account.
-      expect(controller.account, _account);
+      expect(controller.account, _account.withUserId('anna'));
       expect(find.text('Anmeldung'), findsNothing);
       expect(find.text('anna auf cloud.example.com'), findsOneWidget);
 
@@ -125,6 +176,101 @@ void main() {
       await tester.pumpAndSettle();
       expect(controller.account, isNull);
       expect(find.text('Nicht verbunden'), findsOneWidget);
+      // Typed in, so it may be in use elsewhere.
+      expect(revoked, isEmpty);
+    });
+
+    Future<void> signInWithBrowser(WidgetTester tester) async {
+      await tester.enterText(sheetFields().first, 'cloud.example.com');
+      await tester.tap(find.text('Im Browser anmelden'));
+      await tester.pumpAndSettle();
+      expect(login.server, Uri.parse('https://cloud.example.com'));
+      expect(find.textContaining('Zugriff erlauben …'), findsOneWidget);
+    }
+
+    final granted = NextcloudAccount(
+      server: Uri.parse('https://cloud.internal'),
+      user: 'anna',
+      password: 'made-for-the-app',
+      fromBrowser: true,
+    );
+
+    testWidgets('signing in in the browser saves the account it grants', (
+      tester,
+    ) async {
+      final controller = await openSheet(tester, ConnectionResult.connected);
+      await signInWithBrowser(tester);
+      login.result.complete(granted);
+      await tester.pumpAndSettle();
+
+      expect(controller.account, granted.withUserId('anna'));
+      expect(find.text('anna auf cloud.internal'), findsOneWidget);
+      expect(revoked, isEmpty);
+    });
+
+    testWidgets('a granted account that is not reachable is tried at the '
+        'address typed in, then offered to be saved', (tester) async {
+      final controller = await openSheet(tester, ConnectionResult.unreachable);
+      await signInWithBrowser(tester);
+      login.result.complete(granted);
+      await tester.pumpAndSettle();
+      expect(
+        [for (final a in checked) a.server.host],
+        ['cloud.internal', 'cloud.example.com'],
+      );
+      expect(controller.account, isNull);
+
+      await tester.tap(find.text('Trotzdem speichern'));
+      await tester.pumpAndSettle();
+      expect(controller.account?.server.host, 'cloud.example.com');
+      expect(controller.account?.password, 'made-for-the-app');
+      expect(revoked, isEmpty);
+    });
+
+    testWidgets('a granted account that is not kept is withdrawn', (
+      tester,
+    ) async {
+      await openSheet(tester, ConnectionResult.notNextcloud);
+      await signInWithBrowser(tester);
+      login.result.complete(granted);
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Unter dieser Adresse antwortet keine Nextcloud.'),
+        findsOneWidget,
+      );
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(revoked, ['made-for-the-app']);
+    });
+
+    testWidgets('waiting for the browser can be cancelled', (tester) async {
+      final controller = await openSheet(tester, ConnectionResult.connected);
+      await signInWithBrowser(tester);
+      await tester.tap(find.text('Abbrechen'));
+      await tester.pumpAndSettle();
+      expect(login.cancelled, isTrue);
+      // Back at the form, the address still in place.
+      final address = tester.widget<CupertinoTextField>(sheetFields().first);
+      expect(address.controller?.text, 'cloud.example.com');
+      expect(controller.account, isNull);
+    });
+
+    testWidgets('a failed sign-in says why', (tester) async {
+      await openSheet(tester, ConnectionResult.connected);
+      await tester.tap(find.text('Im Browser anmelden'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Gib die Adresse deiner Nextcloud ein.'),
+        findsOneWidget,
+      );
+
+      await signInWithBrowser(tester);
+      login.result.completeError(const LoginException(LoginFailure.timedOut));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Die Anmeldung im Browser wurde nicht abgeschlossen.'),
+        findsOneWidget,
+      );
     });
 
     testWidgets('wrong credentials are not saved', (tester) async {
@@ -155,7 +301,7 @@ void main() {
       await loadAppFonts();
       final controller = AccountController(
         account: _account,
-        check: (_) async => ConnectionResult.connected,
+        check: (_) async => (result: ConnectionResult.connected, userId: null),
       );
       await pumpTestApp(tester, accountController: controller);
       await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);

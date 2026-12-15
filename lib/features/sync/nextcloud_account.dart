@@ -3,7 +3,9 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
+import '../../platform/open_url.dart';
 import 'dav_client.dart';
+import 'nextcloud_login.dart';
 
 /// The Nextcloud account the app syncs with.
 @immutable
@@ -12,15 +14,39 @@ class NextcloudAccount {
     required this.server,
     required this.user,
     required this.password,
+    this.userId,
+    this.fromBrowser = false,
   });
 
   /// Base address of the Nextcloud without a trailing slash, e.g.
   /// `https://cloud.example.com` or `https://example.com/nextcloud`.
   final Uri server;
+
+  /// What the user signs in with, which may be an email address. An app
+  /// password only works together with the name it was made for.
   final String user;
 
   /// An app password; empty when the stored one could not be read back.
   final String password;
+
+  /// The server's own name for the user, which its paths contain; null until
+  /// a [ConnectionCheck] found it.
+  final String? userId;
+
+  /// Whether [password] was made for this app by a sign-in in the browser,
+  /// so nothing else uses it and it goes when the app signs out.
+  final bool fromBrowser;
+
+  /// The user in paths on the server.
+  String get pathUser => userId ?? user;
+
+  NextcloudAccount withUserId(String? userId) => NextcloudAccount(
+    server: server,
+    user: user,
+    password: password,
+    userId: userId,
+    fromBrowser: fromBrowser,
+  );
 
   /// The WebDAV root; CalDAV calendars live below it.
   Uri get davRoot => server.replace(path: '${server.path}/remote.php/dav/');
@@ -33,10 +59,12 @@ class NextcloudAccount {
       other is NextcloudAccount &&
       other.server == server &&
       other.user == user &&
-      other.password == password;
+      other.password == password &&
+      other.userId == userId &&
+      other.fromBrowser == fromBrowser;
 
   @override
-  int get hashCode => Object.hash(server, user, password);
+  int get hashCode => Object.hash(server, user, password, userId, fromBrowser);
 
   // Without the password, so it cannot end up in a log.
   @override
@@ -82,13 +110,15 @@ enum ConnectionResult {
   unreachable,
 }
 
-typedef ConnectionCheck =
-    Future<ConnectionResult> Function(NextcloudAccount account);
+/// How a check went, and once connected the user's id, if the server told.
+typedef Connection = ({ConnectionResult result, String? userId});
+
+typedef ConnectionCheck = Future<Connection> Function(NextcloudAccount account);
 
 /// Asks the server for the account's user (a WebDAV PROPFIND of
 /// `current-user-principal`), which only succeeds with working credentials
 /// at a working DAV endpoint.
-Future<ConnectionResult> checkConnection(
+Future<Connection> checkConnection(
   NextcloudAccount account, {
   HttpClient? client,
   Duration timeout = const Duration(seconds: 15),
@@ -101,18 +131,59 @@ Future<ConnectionResult> checkConnection(
       body: _currentUserPrincipal,
       headers: {'Depth': '0'},
     );
-    return switch (response.status) {
+    final result = switch (response.status) {
       207 => ConnectionResult.connected,
       403 => ConnectionResult.unauthorized,
       _ => ConnectionResult.notNextcloud,
     };
+    return (
+      result: result,
+      userId: result == ConnectionResult.connected
+          ? _userIdIn(response.body)
+          : null,
+    );
   } on DavException catch (error) {
-    return switch (error.failure) {
+    final result = switch (error.failure) {
       SyncFailure.unauthorized => ConnectionResult.unauthorized,
       SyncFailure.certificate => ConnectionResult.untrustedCertificate,
       SyncFailure.offline => ConnectionResult.unreachable,
       SyncFailure.server => ConnectionResult.notNextcloud,
     };
+    return (result: result, userId: null);
+  } finally {
+    dav.close();
+  }
+}
+
+/// The user's id from the principal a server answered with, e.g.
+/// `/remote.php/dav/principals/users/anna/`.
+String? _userIdIn(String multistatus) {
+  final href = RegExp(
+    r'/principals/users/([^/<\s]+)/?\s*<',
+  ).firstMatch(multistatus)?.group(1);
+  if (href == null) return null;
+  try {
+    return Uri.decodeComponent(href);
+  } on ArgumentError {
+    return null;
+  }
+}
+
+/// Withdraws an app password the browser sign-in made, so it does not stay
+/// in the user's list of devices. The app signs out either way, as Nextcloud
+/// asks clients to.
+Future<void> revokeAppPassword(NextcloudAccount account) async {
+  final dav = DavClient(account, timeout: const Duration(seconds: 15));
+  try {
+    await dav.send(
+      'DELETE',
+      account.server.replace(
+        path: '${account.server.path}/ocs/v2.php/core/apppassword',
+      ),
+      headers: {'OCS-APIRequest': 'true'},
+    );
+  } on DavException {
+    // Offline, or withdrawn on the server already.
   } finally {
     dav.close();
   }
@@ -125,18 +196,42 @@ const _currentUserPrincipal =
 
 /// The Nextcloud account, once one is set up.
 class AccountController extends ChangeNotifier {
-  AccountController({this._account, this.check = checkConnection});
+  AccountController({
+    this._account,
+    this.check = checkConnection,
+    this.login = _loginInBrowser,
+    this.revoke = revokeAppPassword,
+  });
 
   NextcloudAccount? _account;
 
-  /// Tried before an account is saved; tests replace it.
+  // Tests replace these three.
+
+  /// Tried before an account is saved.
   final ConnectionCheck check;
+
+  /// Starts signing in to a server in the browser.
+  final NextcloudLogin Function(Uri server) login;
+
+  /// Withdraws the password of an account that came from the browser once
+  /// it is signed out or replaced.
+  final Future<void> Function(NextcloudAccount account) revoke;
+
+  static NextcloudLogin _loginInBrowser(Uri server) =>
+      NextcloudLogin(server: server, openBrowser: openUrl);
 
   NextcloudAccount? get account => _account;
 
   set account(NextcloudAccount? value) {
-    if (value == _account) return;
+    final old = _account;
+    if (value == old) return;
     _account = value;
     notifyListeners();
+    if (old != null &&
+        old.fromBrowser &&
+        old.password.isNotEmpty &&
+        old.password != value?.password) {
+      unawaited(revoke(old));
+    }
   }
 }

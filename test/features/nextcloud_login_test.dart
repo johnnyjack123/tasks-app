@@ -14,7 +14,13 @@ class _FakeNextcloud {
     final fake = _FakeNextcloud._(
       await HttpServer.bind(InternetAddress.loopbackIPv4, 0),
     );
-    fake._server.listen(fake._answer);
+    fake._server.listen((request) async {
+      try {
+        await fake._answer(request);
+      } on IOException {
+        // Cancelling cuts the request off, at times half-way through.
+      }
+    });
     return fake;
   }
 

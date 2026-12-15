@@ -158,7 +158,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev \
-            liblzma-dev libstdc++-12-dev libsecret-1-dev gnome-keyring dbus-x11
+            liblzma-dev libstdc++-12-dev libsecret-1-dev gnome-keyring dbus-x11 \
+            xvfb xauth libgl1-mesa-dri libegl1 python3-gi
       # Flutter's own archives are x64 only; a checkout works on both.
       - name: Install Flutter
         run: |
@@ -172,6 +173,19 @@ jobs:
             echo -n ci-keyring | gnome-keyring-daemon --unlock --components=secrets > /dev/null
             TASKS_KEYRING_TEST=1 flutter test test/platform/secret_service_cipher_test.dart'
       - run: flutter build linux --release
+      # Both with a stand-in for the desktop's notifications; /usr/bin's
+      # Python is the one with the GLib bindings.
+      - name: Test the reminder agent
+        run: |
+          dbus-run-session -- /usr/bin/python3 test/linux/agent_test.py \
+            build/linux/${{ matrix.arch }}/release/bundle/tasks_agent
+      # With an unlocked keyring, or a background sync would not start.
+      - name: Test the app with its window closed
+        run: |
+          xvfb-run --auto-servernum dbus-run-session -- bash -c '
+            echo -n ci-keyring | gnome-keyring-daemon --unlock --components=secrets > /dev/null
+            /usr/bin/python3 test/linux/app_test.py \
+              build/linux/${{ matrix.arch }}/release/bundle'
       - name: Pack
         run: |
           mkdir -p dist

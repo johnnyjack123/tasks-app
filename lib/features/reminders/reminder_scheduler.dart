@@ -13,6 +13,11 @@ abstract interface class NotificationBackend {
 
   /// Withdraws the notification [id], whether still pending or on screen.
   Future<void> cancel(int id);
+
+  /// Called with everything the platform should hold once the changes above
+  /// are through, and at the start of each run of the app; for platforms that
+  /// take the whole rather than the changes.
+  Future<void> settle(Iterable<Reminder> held);
 }
 
 /// The user's reminder settings.
@@ -65,6 +70,7 @@ class ReminderScheduler {
   Timer? _timer;
   Future<void> _running = Future.value();
   Map<String, Reminder>? _state;
+  bool _settled = false;
 
   void start() {
     store.addListener(_schedule);
@@ -98,7 +104,7 @@ class ReminderScheduler {
       wantedReminders(store, settings.settings, body: body),
       now: store.now(),
     );
-    if (changes.isEmpty) return;
+    if (changes.isEmpty && _settled) return;
     try {
       for (final id in changes.cancel) {
         await backend.cancel(id);
@@ -106,6 +112,7 @@ class ReminderScheduler {
       for (final reminder in changes.schedule) {
         await backend.schedule(reminder);
       }
+      await backend.settle(changes.state.values);
     } on Object catch (error, stack) {
       // Missing permission or a platform hiccup: the next run tries again,
       // since the state below stays as it was.
@@ -118,6 +125,8 @@ class ReminderScheduler {
       );
       return;
     }
+    _settled = true;
+    if (changes.isEmpty) return;
     _state = changes.state;
     await saveState(encodeReminderState(changes.state));
   }

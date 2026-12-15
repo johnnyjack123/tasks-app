@@ -72,7 +72,7 @@ class MainActivity : FlutterActivity() {
             }
         }
         // Tasks opened from the widget or a location reminder; counterpart of
-        // AndroidTaskLinks in lib/platform/task_link_channel.dart.
+        // TaskLinkChannel in lib/platform/task_link_channel.dart.
         links = MethodChannel(messenger, "todo_app/links").apply {
             setMethodCallHandler { call, result ->
                 if (call.method == "initial") result.success(takeTaskId(intent)) else result.notImplemented()

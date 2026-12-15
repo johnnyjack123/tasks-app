@@ -35,8 +35,7 @@ Every version people use is a GitHub release with all builds attached. Nothing i
 
 ```sh
 # bump version: in pubspec.yaml, commit, then
-powershell -ExecutionPolicy Bypass -File tool
-elease.ps1 [-NotesFile notes.md]
+powershell -ExecutionPolicy Bypass -File tool\release.ps1 [-NotesFile notes.md]
 ```
 
 The script pushes, tags the commit `v<version>` with the notes as the tag message, and pushes the tag.
@@ -87,8 +86,8 @@ Data lives in `%APPDATA%\dev.todoapp\todo_app\tasks.sqlite` (tasks, lists, setti
 From a release: download `Tasks-<version>-linux-<x64|arm64>.tar.gz`, unpack it and run `./install.sh`.
 It copies the app to `~/.local/opt/tasks` and adds "Tasks" to the applications menu; no root needed.
 `uninstall.sh` removes both. Data lives in `~/.local/share/dev.todoapp.todo_app`. The app needs GTK 3,
-and libsecret for the Nextcloud password; desktops have both. Reminders and background sync are
-Windows and Android only so far.
+and libsecret for the Nextcloud password; desktops have both. Reminders and background sync come from
+`tasks_agent` next to the app, which starts with the desktop (see [Sync](#sync)).
 
 To build it yourself (`flutter build linux --release`), see the packages the workflow installs in
 `.github/workflows/release.yml`; `tool/package_linux.sh` packs the build like a release.
@@ -282,20 +281,33 @@ alarm and keeps nothing running: a run starts a Flutter engine without a window 
 down. It is scheduled only while an account is set up. A run skips itself while the app is open (the
 app syncs on its own then), and an app started during a run waits for it before opening the database.
 
-**Linux** has no background sync yet; the app syncs while it is open.
+**While the app is closed (Linux):** no service for timed jobs or scheduled notifications works on every
+desktop, so a small program does both: `tasks_agent` (`linux/runner/agent.cc`), next to the app in the
+bundle. The app starts it and enters it in `~/.config/autostart` once there is a reminder or an account
+(`LinuxAgent`, `lib/platform/linux_agent.dart`), and leaves it notes in the `agent` folder beside the
+database. It links neither Flutter nor GTK, sleeps on a wall-clock timer until something is due, and ends
+when there is nothing to wait for. Every 15 minutes it starts `todo_app --background-sync`. Flutter on
+Linux only runs with a view and only starts at `main`, so such a run has a window that is never shown
+(`background.cc`), and `main` looks at the arguments. It skips itself while the app is open (a lock file,
+`data_lock.cc`) and while the keyring is locked, which would otherwise ask for its password out of nowhere.
 
 ### Reminders
 
 Open tasks with a due time notify at that time; tasks with only a date at a settable time (09:00 by
 default; Settings → Reminders). The system delivers them, also while the app is closed: scheduled toasts
 on Windows, exact alarms on Android (rescheduled after a reboot). `ReminderScheduler` hands the platform
-only the difference to what it holds, which is remembered in the settings, and schedules at most the
+only the difference to what it holds, which is remembered in the settings (Linux gets the whole plan,
+`NotificationBackend.settle`), and schedules at most the
 60 soonest. Clicking a reminder opens its task; its **Mark as done** button ticks it off (a repeating
 task moves on, out of sight). On Android the button runs without opening the app, in an engine the
 plugin starts (`reminderButtonInBackground` in `lib/main.dart`): it hands the tick to the app if the
 app runs, otherwise it opens the database itself and updates the reminders. The app, a background
 sync and the button never have the database open together (`DatabaseLease`, a port registered with
-`IsolateNameServer`). On Windows a running app takes the button directly; a closed one is started.
+`IsolateNameServer`). On Windows a running app takes the button directly; a closed one is started with
+its window hidden, ticks the task off and ends. On Linux `tasks_agent` shows the reminders through the
+desktop's notification service and hands a click to the running app over D-Bus, or starts one: with
+`--open-task <id>`, or without a window with `--complete-task <id>`. One that came due while the computer
+was off shows after the next sign-in.
 
 Windows specifics: `flutter_local_notifications_windows` is vendored in `packages/` because upstream
 needs ATL, which Visual Studio lacks for ARM64 (`PATCHED.md`). Windows silently drops scheduled toasts
@@ -378,6 +390,17 @@ Every UI text is a key in `lib/l10n/app_<code>.arb` (English is the template). T
 `app_<code>.arb` with every key, including `languageName` (the language's name in itself), and run
 `flutter gen-l10n`; the language setting lists it by itself. `test/l10n/arb_parity_test.dart` fails if a
 file lacks a key.
+
+### Signing in to Nextcloud
+
+Settings → Nextcloud → **Sign In with Browser** uses Nextcloud's Login Flow v2
+(`lib/features/sync/nextcloud_login.dart`): the server names a page, the app opens it in the browser and
+asks once a second whether access was granted there, for up to 20 minutes. It then gets an app password
+of its own, so two-factor and single sign-on work and the app never sees the user's password. Addresses
+the server names are only opened if they are web pages, and stay on https if the server was reached that
+way. Signing out withdraws that password on the server. An app password made by hand works too and is left
+alone. The user id in the server's paths may differ from the name someone signs in with (an email address,
+say); the connection check asks the server for it (`NextcloudAccount.userId`).
 
 ### Account storage
 

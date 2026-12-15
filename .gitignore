@@ -60,3 +60,6 @@ test/goldens/failures/
 
 # Claude Code's per-user settings
 .claude/settings.local.json
+
+# Python, for the tests in test/linux
+__pycache__/

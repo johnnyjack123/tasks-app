@@ -198,20 +198,26 @@ void main() {
     add('Call', due: DateTime(2026, 12, 11), time: const DayTime(14, 30));
     await scheduler().update();
     expect(backend.log, ['schedule Call']);
+    expect(backend.settled, {'Call'});
 
     // A restart: nothing to do.
     backend.log.clear();
+    backend.settled = null;
     await scheduler().update();
     expect(backend.log, isEmpty);
+    // Told the whole all the same, in case the platform lost it.
+    expect(backend.settled, {'Call'});
 
     settings.settings = const ReminderSettings(enabled: false);
     await scheduler().update();
     expect(backend.log, [startsWith('cancel ')]);
+    expect(backend.settled, isEmpty);
   });
 }
 
 class _RecordingBackend implements NotificationBackend {
   final log = <String>[];
+  Set<String>? settled;
 
   @override
   Future<void> schedule(Reminder reminder) async =>
@@ -219,4 +225,8 @@ class _RecordingBackend implements NotificationBackend {
 
   @override
   Future<void> cancel(int id) async => log.add('cancel $id');
+
+  @override
+  Future<void> settle(Iterable<Reminder> held) async =>
+      settled = {for (final reminder in held) reminder.title};
 }

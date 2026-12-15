@@ -9,6 +9,8 @@ project(runner LANGUAGES CXX)
 add_executable(${BINARY_NAME}
   "main.cc"
   "my_application.cc"
+  "background.cc"
+  "data_lock.cc"
   "${FLUTTER_MANAGED_DIR}/generated_plugin_registrant.cc"
 )
 
@@ -24,3 +26,9 @@ target_link_libraries(${BINARY_NAME} PRIVATE flutter)
 target_link_libraries(${BINARY_NAME} PRIVATE PkgConfig::GTK)
 
 target_include_directories(${BINARY_NAME} PRIVATE "${CMAKE_SOURCE_DIR}")
+
+# What stays while the window is closed; without Flutter and GTK, to stay
+# small. Next to the app in the bundle, where each looks for the other.
+add_executable(tasks_agent "agent.cc")
+apply_standard_settings(tasks_agent)
+target_link_libraries(tasks_agent PRIVATE PkgConfig::GIO)

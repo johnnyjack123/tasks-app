@@ -7,6 +7,9 @@
 # neither copied nor touched. The Nextcloud password goes into the desktop's
 # keyring (GNOME Keyring, KWallet), which needs libsecret; GTK 3 is needed to
 # run at all. Both come with common desktops.
+#
+# Reminders and the background sync come from a small program next to the app,
+# tasks_agent, which the app itself sets to start with the desktop.
 set -euo pipefail
 
 here=$(cd "$(dirname "$0")" && pwd)
@@ -24,6 +27,12 @@ fi
 rm -rf "$target"
 mkdir -p "$(dirname "$target")"
 cp -r "$here/app" "$target"
+
+# The reminder agent would stay on the old version until the next sign-in.
+if pkill -u "$(id -u)" -x tasks_agent 2> /dev/null; then
+  sleep 1 # Only one runs at a time.
+  setsid "$target/tasks_agent" "$data/$app_id/agent" > /dev/null 2>&1 < /dev/null &
+fi
 
 install -D -m 644 "$here/app_icon.png" "$data/icons/hicolor/256x256/apps/$app_id.png"
 # The file name matches the app id, so the window gets its icon on Wayland.

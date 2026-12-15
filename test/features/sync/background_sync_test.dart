@@ -25,6 +25,9 @@ class _Backend implements NotificationBackend {
 
   @override
   Future<void> cancel(int id) async {}
+
+  @override
+  Future<void> settle(Iterable<Reminder> held) async {}
 }
 
 void main() {

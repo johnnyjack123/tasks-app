@@ -36,6 +36,7 @@ import 'l10n/app_localizations.dart';
 import 'platform/android_background_sync.dart';
 import 'platform/database_lease.dart';
 import 'platform/desktop_window.dart';
+import 'platform/linux_agent.dart';
 import 'platform/notifications.dart';
 import 'platform/secret_cipher.dart';
 import 'platform/task_link_channel.dart';
@@ -46,6 +47,13 @@ import 'platform/wallpaper_backdrop.dart';
 const bool _demo = bool.fromEnvironment('DEMO');
 
 Future<void> main(List<String> args) async {
+  // Linux cannot start Dart anywhere but here (linux/runner/background.cc).
+  if (defaultTargetPlatform == TargetPlatform.linux) {
+    if (args case ['--background-sync']) return backgroundSync();
+    if (args case ['--complete-task', final taskId]) {
+      return _completeTask(taskId);
+    }
+  }
   WidgetsFlutterBinding.ensureInitialized();
   // Before the first frame, so glass panels never switch rims mid-way.
   await AppGlassShader.load();
@@ -89,6 +97,12 @@ Future<void> main(List<String> args) async {
           onBackground: reminderButtonInBackground,
           completeLabel: _completeLabel(languageController),
         );
+  final agent = settings == null
+      ? null
+      : await LinuxAgent.forPlatform(
+          completeLabel: _completeLabel(languageController),
+        );
+  final NotificationBackend? reminders = notifications ?? agent;
 
   if (db != null &&
       notifications != null &&
@@ -118,7 +132,7 @@ Future<void> main(List<String> args) async {
     languageController: languageController,
     accountController: accountController,
     googleClient: googleClient,
-    reminderSettings: notifications == null ? null : reminderSettings,
+    reminderSettings: reminders == null ? null : reminderSettings,
     notificationPermission: notifications?.permission,
     taskLinks: links,
     windowControls: window,
@@ -162,30 +176,34 @@ Future<void> main(List<String> args) async {
   if (accountController != null && AndroidBackgroundSync.supported) {
     AndroidBackgroundSync.follow(accountController);
   }
+  if (accountController != null) agent?.follow(accountController);
 
   final places = GeofenceScheduler.supported
       ? (GeofenceScheduler(store: store, body: reminderBody)..start())
       : null;
-  if (AndroidTaskLinks.supported) {
-    final launchedFor = await AndroidTaskLinks.listen(links.open);
+  if (TaskLinkChannel.supported) {
+    final launchedFor = await TaskLinkChannel.listen(
+      open: links.open,
+      complete: ticks.complete,
+    );
     if (launchedFor != null) links.open(launchedFor);
   }
 
-  if (notifications != null) {
+  if (reminders != null) {
     ReminderScheduler(
       store: store,
       settings: reminderSettings,
-      backend: notifications,
+      backend: reminders,
       body: reminderBody,
       loadState: () async => (await settings.load())[reminderStateKey],
       saveState: (state) => settings.save({reminderStateKey: state}),
     ).start();
-    final launched = await notifications.launchResponse();
-    if (launched != null) {
-      launched.complete
-          ? ticks.complete(launched.taskId)
-          : links.open(launched.taskId);
-    }
+  }
+  final launched = await notifications?.launchResponse();
+  if (launched != null) {
+    launched.complete
+        ? ticks.complete(launched.taskId)
+        : links.open(launched.taskId);
   }
 
   runApp(
@@ -259,8 +277,9 @@ Future<Directory> attachmentDirectory() async => Directory(
 );
 
 /// Entry of the background sync: Task Scheduler on Windows
-/// (windows/runner/main.cpp, `--background-sync`) and the job scheduler on
-/// Android (BackgroundSync.kt). Syncs once without a window, then ends the
+/// (windows/runner/main.cpp, `--background-sync`), the agent on Linux
+/// (linux/runner/agent.cc) and the job scheduler on Android
+/// (BackgroundSync.kt). Syncs once without a window, then ends the
 /// process or engine, so nothing stays in memory between runs.
 @pragma('vm:entry-point')
 Future<void> backgroundSync() async {
@@ -284,8 +303,7 @@ Future<void> backgroundSync() async {
       final result = await runBackgroundSync(
         db: db,
         cipher: cipher,
-        notifications: () =>
-            SystemNotifications.initialize(completeLabel: label),
+        notifications: () => _reminderBackend(label),
         attachmentDirectory: await attachmentDirectory(),
         afterSync: AndroidBackgroundSync.supported
             ? (store) => _updateAroundAndroid(db, store)
@@ -333,8 +351,7 @@ Future<void> reminderButtonInBackground(NotificationResponse response) async {
       await completeFromReminderInBackground(
         db: db,
         taskId: read.taskId,
-        notifications: () =>
-            SystemNotifications.initialize(completeLabel: label),
+        notifications: () => _reminderBackend(label),
         afterTick: (store) => _updateAroundAndroid(db, store),
       );
     } finally {
@@ -344,6 +361,33 @@ Future<void> reminderButtonInBackground(NotificationResponse response) async {
     return;
   }
 }
+
+/// Entry of a reminder's button on Linux while the app is closed
+/// (linux/runner/background.cc, which makes sure it is).
+Future<void> _completeTask(String taskId) async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final db = TaskDatabase.open();
+  var code = 0;
+  try {
+    final label = await _completeLabelFrom(db);
+    await completeFromReminderInBackground(
+      db: db,
+      taskId: taskId,
+      notifications: () => _reminderBackend(label),
+    );
+  } on Object catch (error) {
+    stderr.writeln('Ticking off: $error');
+    code = 2;
+  } finally {
+    await db.close();
+  }
+  exit(code);
+}
+
+/// Where runs without the app hand the reminders to.
+Future<NotificationBackend?> _reminderBackend(String Function() label) async =>
+    await SystemNotifications.initialize(completeLabel: label) ??
+    await LinuxAgent.forPlatform(completeLabel: label);
 
 /// The label of a reminder's button, in the language the app is set to.
 String Function() _completeLabel(LanguageController language) =>

@@ -144,6 +144,9 @@ class SystemNotifications implements NotificationBackend {
   @override
   Future<void> cancel(int id) => _plugin.cancel(id: id);
 
+  @override
+  Future<void> settle(Iterable<Reminder> held) async {}
+
   /// What a reminder that started the app asked for, if one did.
   Future<ReminderResponse?> launchResponse() async {
     final launch = await _plugin.getNotificationAppLaunchDetails();

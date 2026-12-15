@@ -418,7 +418,9 @@ class GoogleImportPlan {
 /// Google hides are left out.
 ///
 /// Task ids derive from Google's, so importing twice adds nothing twice,
-/// and a hidden task an earlier import added can be found again.
+/// and a hidden task an earlier import added can be found again. A repeating
+/// task is found through any occurrence of its series: it moves on under one
+/// id here, while Google gives each date a task of its own.
 GoogleImportPlan planGoogleImport(
   TaskStore store,
   List<GoogleTaskList> source, {
@@ -439,7 +441,10 @@ GoogleImportPlan planGoogleImport(
       if (!task.hidden) continue;
       hiddenCount++;
       final id = _localId('task', task.id);
-      if (store.taskById(id) case final earlier? when !earlier.isCompleted) {
+      // One that repeats here stands for the whole series, not for the
+      // date Google hides.
+      if (store.taskById(id) case final earlier?
+          when !earlier.isCompleted && !earlier.repeats) {
         staleIds.add(id);
       }
     }
@@ -463,7 +468,7 @@ GoogleImportPlan planGoogleImport(
       nextOrder += sortOrderStep;
       newLists.add(list);
     }
-    tasks.addAll(_tasksOf(googleList, list.id, now));
+    tasks.addAll(_tasksOf(googleList, list.id, now, store));
   }
   return GoogleImportPlan(
     newLists: newLists,
@@ -484,9 +489,31 @@ GoogleImportPlan planGoogleImport(
 /// The tasks of [list]: its occurrences as Google shows them, except that
 /// the open occurrence of a series that still runs repeats, as one task
 /// does here. A running series without an open occurrence comes in as a
-/// task due on its next date.
-List<Task> _tasksOf(GoogleTaskList list, String listId, DateTime now) {
+/// task due on its next date. A series an earlier import brought into
+/// [store] keeps the id it has there.
+List<Task> _tasksOf(
+  GoogleTaskList list,
+  String listId,
+  DateTime now,
+  TaskStore store,
+) {
   final today = dateOnly(now);
+
+  /// The task that repeats for [seriesId] in [store], under the id of the
+  /// occurrence it was once imported as; [id] if there is none.
+  String idInSeries(String seriesId, String id) {
+    if (store.taskById(id) != null) return id;
+    return [
+          _localId('series', seriesId),
+          for (final task in list.tasks)
+            if (task.seriesId == seriesId) _localId('task', task.id),
+        ].where((known) {
+          final task = store.taskById(known);
+          return task != null && !task.isCompleted && task.repeats;
+        }).firstOrNull ??
+        id;
+  }
+
   final shown = [
     for (final task in list.tasks)
       if (!task.hidden) task,
@@ -508,6 +535,12 @@ List<Task> _tasksOf(GoogleTaskList list, String listId, DateTime now) {
       carriers[seriesId] = task;
     }
   }
+  final carried = {
+    for (final MapEntry(key: seriesId, value: task) in carriers.entries)
+      task.id: idInSeries(seriesId, _localId('task', task.id)),
+  };
+  String localId(String googleId) =>
+      carried[googleId] ?? _localId('task', googleId);
   final known = {for (final task in shown) task.id};
   final siblings = <String?, List<GoogleTask>>{};
   for (final task in shown) {
@@ -526,9 +559,9 @@ List<Task> _tasksOf(GoogleTaskList list, String listId, DateTime now) {
       final due = google.dueDate ?? series?.nextOn(today);
       result.add(
         Task(
-          id: _localId('task', google.id),
+          id: localId(google.id),
           listId: listId,
-          parentId: parent == null ? null : _localId('task', parent),
+          parentId: parent == null ? null : localId(parent),
           title: title,
           notes: notes,
           dueDate: due,
@@ -556,7 +589,7 @@ List<Task> _tasksOf(GoogleTaskList list, String listId, DateTime now) {
     final time = occurrences.firstOrNull?.dueTime;
     result.add(
       Task(
-        id: _localId('series', series.id),
+        id: idInSeries(series.id, _localId('series', series.id)),
         listId: listId,
         title: series.title,
         dueDate: due,

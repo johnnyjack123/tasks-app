@@ -428,6 +428,66 @@ void main() {
         );
       });
 
+      for (final (name, past) in [
+        ('ticked off in Google', (done: true, hidden: true)),
+        ('missed in Google', (done: false, hidden: true)),
+      ]) {
+        test('importing again does not add a repeating task a second time '
+            'once it moved on, its first date $name', () {
+          final store = storeWith([mine]);
+          final daily = [
+            series('R1', {'daily': <String, Object?>{}}),
+          ];
+          planGoogleImport(
+            store,
+            export([
+              occurrence(
+                'first',
+                done: false,
+                hidden: false,
+                start: '2026-12-10T17:00:00Z',
+              ),
+            ], recurrences: daily),
+            now: now,
+          ).apply(store, includeCompleted: true);
+          final task = store.tasksOf('mine').single;
+          store.updateTask(task.id, notes: 'Only a little');
+          store.setCompleted(task.id, true);
+
+          List<GoogleTaskList> later({required bool open}) => export([
+            occurrence(
+              'first',
+              done: past.done,
+              hidden: past.hidden,
+              start: '2026-12-10T17:00:00Z',
+            ),
+            if (open)
+              occurrence(
+                'second',
+                done: false,
+                hidden: false,
+                start: '2026-12-11T17:00:00Z',
+              ),
+          ], recurrences: daily);
+          // Also while Google shows no open occurrence.
+          for (final open in [true, false]) {
+            final plan = planGoogleImport(
+              store,
+              later(open: open),
+              now: now.add(const Duration(days: 1)),
+            );
+            expect(plan.staleIds, isEmpty);
+            plan.apply(store, includeCompleted: true);
+            final repeating = store
+                .tasksOf('mine')
+                .where((t) => !t.isCompleted)
+                .single;
+            expect(repeating.id, task.id);
+            expect(repeating.notes, 'Only a little');
+          }
+        });
+      }
+
       test('missed occurrences Google hides are left out, done ones '
           'stay as history', () {
         final store = storeWith([mine]);

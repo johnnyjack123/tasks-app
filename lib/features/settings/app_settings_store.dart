@@ -1,3 +1,6 @@
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
 import '../../design/design.dart';
@@ -10,6 +13,8 @@ import '../reminders/reminder_scheduler.dart';
 import '../tasks/domain/models.dart';
 import '../sync/nextcloud_account.dart';
 import '../tasks/data/task_database.dart';
+import '../tasks/data/task_store.dart';
+import '../tasks/ui/task_view_controller.dart';
 import 'language_controller.dart';
 
 /// Reads and writes app preferences in the database's settings table.
@@ -101,6 +106,43 @@ class AppSettingsStore {
         _remindersAllDay: settings.allDayAt?.toString() ?? _never,
       });
     });
+  }
+
+  /// Like [bindTheme], for the tasks whose subtasks are folded away. Tasks
+  /// that are gone from [store] are forgotten here, so the record does not
+  /// grow forever.
+  Future<void> bindCollapsed(
+    TaskViewController controller,
+    TaskStore store,
+  ) async {
+    var saved = {
+      for (final id in collapsedFromSettings(await load()))
+        if (store.taskById(id) != null) id,
+    };
+    controller.collapsed = saved;
+    controller.addListener(() {
+      final collapsed = controller.collapsed;
+      // The controller also reports each selection.
+      if (setEquals(collapsed, saved)) return;
+      saved = collapsed;
+      save({_collapsed: jsonEncode(collapsed.toList())});
+    });
+  }
+}
+
+const _collapsed = 'view.collapsed';
+
+/// The stored ids of tasks with folded subtasks; none for anything else.
+@visibleForTesting
+Set<String> collapsedFromSettings(Map<String, String> values) {
+  try {
+    return {
+      ...(jsonDecode(values[_collapsed] ?? '[]') as List<Object?>)
+          .whereType<String>(),
+    };
+  } on Object {
+    // Worth no more than unfolded subtasks.
+    return {};
   }
 }
 

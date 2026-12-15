@@ -30,6 +30,7 @@ import 'features/tasks/data/task_database.dart';
 import 'features/tasks/data/task_persistence.dart';
 import 'features/tasks/data/task_store.dart';
 import 'features/tasks/domain/models.dart';
+import 'features/tasks/ui/task_view_controller.dart';
 import 'l10n/app_localizations.dart';
 import 'platform/android_background_sync.dart';
 import 'platform/database_lease.dart';
@@ -95,8 +96,11 @@ Future<void> main() async {
   );
   final wallpaper = window == null ? null : WindowsWallpaperBackdrop.create();
 
+  final view = TaskViewController();
+
   TodoApp app(TaskStore store, {SyncController? sync}) => TodoApp(
     store: store,
+    view: view,
     syncController: sync,
     themeController: themeController,
     languageController: languageController,
@@ -123,6 +127,7 @@ Future<void> main() async {
     );
     store.addList(name: l10n.defaultListName, color: ListColor.blue);
   }
+  await settings.bindCollapsed(view, store);
   DayTicker(store).start();
   ticks.attach(store);
   lease?.onComplete = ticks.complete;

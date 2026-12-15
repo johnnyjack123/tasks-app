@@ -11,6 +11,7 @@ import 'features/shell/app_shell.dart';
 import 'features/sync/nextcloud_account.dart';
 import 'features/sync/sync_controller.dart';
 import 'features/tasks/data/task_store.dart';
+import 'features/tasks/ui/task_view_controller.dart';
 import 'features/widget/home_widget.dart';
 import 'l10n/app_localizations.dart';
 import 'platform/open_url.dart';
@@ -33,6 +34,7 @@ class TodoApp extends StatelessWidget {
     this.reminderSettings,
     this.notificationPermission,
     this.taskLinks,
+    this.view,
     this.windowControls,
     this.systemBackdropAvailable = false,
     this.wallpaper,
@@ -52,6 +54,9 @@ class TodoApp extends StatelessWidget {
   final ReminderSettingsController? reminderSettings;
   final NotificationPermission? notificationPermission;
   final TaskLinks? taskLinks;
+
+  /// See [AppShell.view].
+  final TaskViewController? view;
 
   /// Set when the app draws its own title bar.
   final WindowControls? windowControls;
@@ -145,6 +150,7 @@ class TodoApp extends StatelessWidget {
               reminderSettings: reminderSettings,
               notificationPermission: notificationPermission,
               taskLinks: taskLinks,
+              view: view,
               systemBackdropAvailable: systemBackdropAvailable,
             ),
           );

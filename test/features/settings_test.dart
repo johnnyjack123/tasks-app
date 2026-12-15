@@ -10,6 +10,7 @@ import 'package:todo_app/features/settings/language_controller.dart';
 import 'package:todo_app/features/tasks/data/task_database.dart';
 import 'package:todo_app/features/tasks/data/task_persistence.dart';
 import 'package:todo_app/features/tasks/domain/models.dart';
+import 'package:todo_app/features/tasks/ui/task_view_controller.dart';
 
 import '../helpers/test_app.dart';
 
@@ -51,6 +52,26 @@ void main() {
 
       second.locale = null;
       expect(await AppSettingsStore(db).load(), {'language': 'system'});
+    });
+
+    test('folded subtasks survive a restart, those of deleted tasks are '
+        'forgotten', () async {
+      final store = testStore();
+      final tasks = store.tasksOf(store.lists.first.id);
+      final first = TaskViewController();
+      await AppSettingsStore(db).bindCollapsed(first, store);
+      first
+        ..setCollapsed(tasks[0].id, true)
+        ..setCollapsed(tasks[1].id, true)
+        ..setCollapsed('gone', true)
+        ..setCollapsed(tasks[1].id, false);
+      await AppSettingsStore(db).load();
+
+      final second = TaskViewController();
+      await AppSettingsStore(db).bindCollapsed(second, store);
+      expect(second.collapsed, {tasks[0].id});
+
+      expect(collapsedFromSettings({'view.collapsed': 'junk'}), isEmpty);
     });
 
     test('a language without a translation follows the system', () {

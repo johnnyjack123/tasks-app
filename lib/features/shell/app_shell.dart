@@ -39,6 +39,7 @@ class AppShell extends StatefulWidget {
     this.reminderSettings,
     this.notificationPermission,
     this.taskLinks,
+    this.view,
     this.systemBackdropAvailable = false,
   });
 
@@ -61,6 +62,10 @@ class AppShell extends StatefulWidget {
 
   /// Tasks to show on request from outside, e.g. a clicked reminder.
   final TaskLinks? taskLinks;
+
+  /// Selection and folded subtasks, kept by the caller to remember the
+  /// latter; the shell's own when null.
+  final TaskViewController? view;
   final bool systemBackdropAvailable;
 
   @override
@@ -74,7 +79,7 @@ class _AppShellState extends State<AppShell> {
   Destination _destination = const SmartDestination(SmartList.today);
   bool _narrowShowsContent = false;
 
-  final TaskViewController _view = TaskViewController();
+  late final TaskViewController _view = widget.view ?? TaskViewController();
   final TextEditingController _search = TextEditingController();
   final FocusNode _searchFocus = FocusNode(debugLabel: 'search');
   final FocusNode _newTaskFocus = FocusNode(debugLabel: 'new task');
@@ -100,7 +105,7 @@ class _AppShellState extends State<AppShell> {
   @override
   void dispose() {
     widget.taskLinks?.removeListener(_openLinkedTask);
-    _view.dispose();
+    if (widget.view == null) _view.dispose();
     _search.dispose();
     _searchFocus.dispose();
     _newTaskFocus.dispose();

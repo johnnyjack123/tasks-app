@@ -26,6 +26,18 @@ class TaskViewController extends ChangeNotifier {
 
   bool isCollapsed(String taskId) => _collapsed.contains(taskId);
 
+  /// Tasks whose subtasks are folded away. Remembered between runs
+  /// (`AppSettingsStore.bindCollapsed`).
+  Set<String> get collapsed => Set.unmodifiable(_collapsed);
+
+  set collapsed(Set<String> taskIds) {
+    if (setEquals(taskIds, _collapsed)) return;
+    _collapsed
+      ..clear()
+      ..addAll(taskIds);
+    notifyListeners();
+  }
+
   /// Selects [taskId]; an open details panel follows the selection, like a
   /// macOS inspector.
   void select(String? taskId) {

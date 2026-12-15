@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: 2026-12-15 · v0.10.1: settings keep the rubber band while held past their end_
+_Last updated: 2026-12-15 · v0.11.0: reminders and background sync on Linux, Nextcloud sign-in in the browser_
 
 ## Where we are
 
@@ -12,8 +12,9 @@ subtasks, details, drag & drop, Mica/Glass and CalDAV sync it has:
 - repeating tasks (RRULE, Apple-style completion with a done copy), schema v6; ticked ones hidden
   until their next date (synced) except in Scheduled; undone ones move on to the latest date that
   came, their reminder replaced in place;
-- time reminders on Windows and Android (also with the app closed) with a Mark as done button;
-- background sync on Windows (Task Scheduler) and Android (WorkManager), none on Linux yet;
+- time reminders (also with the app closed) with a Mark as done button, on Windows, Android and Linux;
+- background sync on Windows (Task Scheduler), Android (WorkManager) and Linux (`tasks_agent`);
+- Nextcloud sign-in in the browser (Login Flow v2) or with an app password;
 - attachments uploaded to Nextcloud, location reminders on Android, an Android home-screen widget;
 - settings, Nextcloud sign-in and Google import as pages with grouped rows; links clickable; an undo
   toast after ticking; flagged tasks first;
@@ -27,11 +28,11 @@ subtasks, details, drag & drop, Mica/Glass and CalDAV sync it has:
 
 ## Next step
 
-Nothing requested. The user confirmed 0.10.1 on the laptop (2026-12-15: touchpad pull in the settings
-no longer jumps, "looks really good") and ticked repeats in Scheduled; from their side everything is
-done. Unconfirmed on devices: haptic strength, the flag glide, the notification icon, an undone
-repeat's notification moving to the next date. Candidates if the user wants more: see Known issues
-(Linux reminders/sync, Login Flow v2).
+Nothing requested beyond 0.11.0, which the user asked for after confirming 0.10.1. Wait for their
+feedback: the browser sign-in against their real Nextcloud, Mark as done on a Windows toast with the app
+closed (no window may show), the widget right after a tick from the notification, Linux on a real
+desktop. Still unconfirmed from before: haptic strength, the flag glide, the notification icon, an
+undone repeat's notification moving to the next date.
 
 ## In flight / half-finished
 
@@ -39,6 +40,18 @@ Nothing.
 
 ## Decisions made this session
 
+- **Linux: `tasks_agent` instead of systemd timers.** Started from `~/.config/autostart`, because
+  notification buttons only reach a process that is still there, which a timer's would have to be anyway,
+  and not every distribution has a systemd user session. It gets the whole plan
+  (`NotificationBackend.settle`), not changes, so a lost file repairs itself. Dart only starts at `main`
+  and with a view there (`fl_engine_start` is private), hence the never shown window in `background.cc`.
+- **Login name and user id are two things** (`NextcloudAccount.user` / `.userId`): an app password only
+  works with the name it was made for, paths need the id. Passwords from the browser are withdrawn at
+  sign-out (`fromBrowser`), typed ones never.
+- **`-Embedding` marks a start by a toast on Windows**; the window stays hidden until the click says what
+  it wants. If ticking off fails, the app opens, as a hidden process would block every later start.
+- **`packages/engine_channels`** (Android, Java): Flutter registers plugins with every engine, the only
+  way into the one flutter_local_notifications starts.
 - **Double tap flags, a long press holds** (user, 2026-12-14): a single tap waits
   `TaskRow.doubleTapWindow` (250 ms; Android counts 300) for a second one, then opens the title for
   editing. A long press lifts nothing until the finger moves (`_HoldThenDrag`, own recognizer in
@@ -115,30 +128,18 @@ None blocking.
 - **Not tested against a real Nextcloud** (only `test/helpers/fake_caldav.dart`), and nothing Android
   ran on a device yet: reminders, geofences, widget, file opening are built but unverified there.
 - **Toast click while the app is closed** (Windows): COM registration checked, the click itself not.
-- **Linux has no reminders and no background sync** (flutter_local_notifications cannot schedule on
-  Linux; a systemd user timer plus a headless runner mode would do the sync).
-- **Login Flow v2** would be friendlier than an app password.
+- **Linux**: tested on GitHub under Xvfb with a stand-in notification service, not on a real GNOME or
+  KDE. A background sync with an account there is untested (without one it is).
 - **Glass on Windows/Linux** stays an imitation, by the user's choice (see the decision above).
-- Per-monitor wallpapers, snap layouts, persisting collapsed subtasks; gallery entries for
-  `AppDragFlight`, `AppPageTurn` and `AppSwipeDismiss` are missing.
-- `AppSwipeActions` is no longer used by the task list (kept in the design system and gallery).
-- A task ticked from a reminder in the background (Android): the home-screen widget and a geofence of
-  that task are updated only when the app or a background sync next runs (their channels exist only
-  in those engines).
-- On Windows, Mark as done on a toast while the app is closed starts the app with its window.
-- A re-imported Takeout whose series moved on to a newer open occurrence would add that occurrence as a
-  second repeating task (ids follow Google's occurrences).
+- Per-monitor wallpapers, snap layouts.
 - **Goldens** only compare on Windows ARM64.
 
 ## Verification state (2026-12-15)
 
-- `flutter analyze`: no issues. `flutter test`: 400 passed, 2 skipped. New in 0.10.1: a page held
-  past its end while rows light up under the pointer (fails on `SingleChildScrollView`: 136 → 116 px).
-  0.10.0: flag linger and glide
-  frame by frame, haptics per gesture (mocked channel), touchpad step braking, fling landing and swipe
-  pile-up on a short page (all three fail on the old physics), Scheduled showing ticked repeats with
-  details, catch-up (daily, weekly at midnight, COUNT, on opening the database), follow-up reminders;
-  gallery goldens updated for the popping flag.
+- `flutter analyze`: no issues. `flutter test`: 429 passed, 2 skipped. New in 0.11.0: folded subtasks
+  across runs, Google re-import of a moved-on series (fails on the old code), the widget snapshot without
+  a widget tree, the sign-in against a local stand-in server and on the page, what the app writes for
+  the agent. `test/linux/agent_test.py`: 10 passed in WSL (Ubuntu 24.04), gcc and clang without warnings.
 - v0.10.1 released by run 49528562792 (7 assets; the Android job was re-run once after Maven Central
   answered 429 Too Many Requests), CI on main green. Earlier: v0.10.0 run 49378704609, v0.9.0 run 49336878970, v0.8.0 run 49127578478, v0.7.0 run 48842294840.
 - Repo public since 2026-12-11 (history audited: noreply identity only, no keys or personal data).
@@ -152,6 +153,8 @@ None blocking.
 ## Log
 
 ### 2026-12-15
+- v0.11.0: Linux reminders, background sync and single instance; browser sign-in; Mark as done without a
+  window (Windows) and with the widget following (Android); folded subtasks kept; gallery complete.
 - v0.10.1: pages (settings, account, Google import, details) keep the rubber band while held.
 
 ### 2026-12-14

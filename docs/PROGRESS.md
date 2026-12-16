@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: 2026-12-16 · v0.11.1: the Linux install script no longer misses libsecret; Debian 12 works_
+_Last updated: 2026-12-16 · v0.11.2: the Linux install script no longer misses libsecret; Debian 12 works_
 
 ## Where we are
 
@@ -139,8 +139,11 @@ None blocking.
 
 ## Verification state (2026-12-16)
 
-- 0.11.1: `test/linux/install_test.sh` fails on the old script and passes on the new one (run on the
-  laptop, whose library list of 260 KB showed the bug).
+- 0.11.2: `test/linux/install_test.sh` fails on the old script and passes on the new one (run on the
+  laptop, whose library list of 260 KB showed the bug). The builds need glibc 2.34.
+- v0.11.1 was tagged but never published: two migration tests used the real clock, and from 2026-12-16
+  on their weekly task moved on by itself. Fixed; the suite also passed with the date shifted by 1, 45
+  and 400 days.
 - `flutter analyze`: no issues. `flutter test`: 429 passed, 2 skipped. New in 0.11.0: folded subtasks
   across runs, Google re-import of a moved-on series (fails on the old code), the widget snapshot without
   a widget tree, the sign-in against a local stand-in server and on the page, what the app writes for
@@ -162,7 +165,7 @@ None blocking.
 ## Log
 
 ### 2026-12-16
-- v0.11.1: false "libsecret is missing" (`ldconfig | grep -q` under pipefail; ldconfig off Debian's
+- v0.11.2: false "libsecret is missing" (`ldconfig | grep -q` under pipefail; ldconfig off Debian's
   PATH); the agent needed glibc 2.38 through `atoi`, the release job now checks for 2.35.
 
 ### 2026-12-15

@@ -465,7 +465,7 @@ void main() {
     final file = File('${folder.path}/tasks.sqlite');
     var db = TaskDatabase(NativeDatabase(file));
     var persistence = await TaskPersistence.open(db);
-    var s = persistence.createStore();
+    var s = persistence.createStore(clock: () => now);
     final list = s.addList(name: 'Privat');
     final added = s.addTask(listId: list.id, title: 'Müll', dueDate: today);
     await persistence.flush();
@@ -484,12 +484,14 @@ void main() {
     db = TaskDatabase(NativeDatabase(file));
     addTearDown(db.close);
     persistence = await TaskPersistence.open(db);
-    s = persistence.createStore();
+    s = persistence.createStore(clock: () => now);
     expect(s.taskById(added.id)?.title, 'Müll');
 
     s.updateTask(added.id, recurrence: weekly);
     await persistence.flush();
-    final reopened = (await TaskPersistence.open(db)).createStore();
+    final reopened = (await TaskPersistence.open(
+      db,
+    )).createStore(clock: () => now);
     expect(reopened.taskById(added.id)?.recurrence, weekly);
   });
 
@@ -499,7 +501,7 @@ void main() {
     final file = File('${folder.path}/tasks.sqlite');
     var db = TaskDatabase(NativeDatabase(file));
     var persistence = await TaskPersistence.open(db);
-    var s = persistence.createStore();
+    var s = persistence.createStore(clock: () => now);
     final list = s.addList(name: 'Privat');
     final added = s.addTask(listId: list.id, title: 'Müll', dueDate: today);
     s.updateTask(added.id, recurrence: weekly);
@@ -519,12 +521,14 @@ void main() {
     db = TaskDatabase(NativeDatabase(file));
     addTearDown(db.close);
     persistence = await TaskPersistence.open(db);
-    s = persistence.createStore();
+    s = persistence.createStore(clock: () => now);
     expect(s.taskById(added.id)?.recurrence, weekly);
 
     s.setCompleted(added.id, true);
     await persistence.flush();
-    final reopened = (await TaskPersistence.open(db)).createStore();
+    final reopened = (await TaskPersistence.open(
+      db,
+    )).createStore(clock: () => now);
     expect(reopened.taskById(added.id)?.hiddenUntilDue, isTrue);
   });
 

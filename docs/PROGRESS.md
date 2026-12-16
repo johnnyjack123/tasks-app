@@ -151,6 +151,7 @@ None blocking.
 - `test/linux/app_test.py` on both architectures: the built app planned a reminder, it showed on the
   minute with the app closed, its button ticked the task off without a window; second launch, a background
   sync without an account and ticking off through the open app worked too.
+- v0.11.2 released by run 49888505679 (7 assets), CI on main green.
 - v0.11.0 released by run 49563527434 (7 assets), CI on main green. The test job was re-run once: the
   stand-in server of the sign-in test failed on a cut-off request, about one run in twenty (fixed after
   the tag, 0932edf). Earlier: v0.10.1 run 49528562792, v0.10.0 run 49378704609.

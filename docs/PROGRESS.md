@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: 2026-12-15 · v0.11.0: reminders and background sync on Linux, Nextcloud sign-in in the browser_
+_Last updated: 2026-12-16 · v0.11.1: the Linux install script no longer misses libsecret; Debian 12 works_
 
 ## Where we are
 
@@ -30,8 +30,8 @@ subtasks, details, drag & drop, Mica/Glass and CalDAV sync it has:
 
 Nothing requested beyond 0.11.0, which the user asked for after confirming 0.10.1. Wait for their
 feedback: the browser sign-in against their real Nextcloud, Mark as done on a Windows toast with the app
-closed (no window may show), the widget right after a tick from the notification, Linux on a real
-desktop. Still unconfirmed from before: haptic strength, the flag glide, the notification icon, an
+closed (no window may show), the widget right after a tick from the notification, reminders on their
+Linux laptop (below). Still unconfirmed from before: haptic strength, the flag glide, the notification icon, an
 undone repeat's notification moving to the next date.
 
 ## In flight / half-finished
@@ -129,13 +129,18 @@ None blocking.
   ran on a device yet: reminders, geofences, widget, file opening are built but unverified there.
 - **Toast click while the app is closed** (Windows): COM registration checked, the click itself not.
 - **Linux**: tested on GitHub under Xvfb with a stand-in notification service, not on a real GNOME or
-  KDE. A background sync with an account there is untested (without one it is).
+  KDE. A background sync with an account there is untested (without one it is). On the user's laptop
+  (CachyOS, Hyprland with DankMaterialShell, gnome-keyring; `ssh linux-laptop`, login shell fish) the app
+  ran once without a window; no reminder was shown there yet. That session runs no XDG autostart, so the
+  agent needs a line in its Hyprland configuration (README, Install on Linux).
 - **Glass on Windows/Linux** stays an imitation, by the user's choice (see the decision above).
 - Per-monitor wallpapers, snap layouts.
 - **Goldens** only compare on Windows ARM64.
 
-## Verification state (2026-12-15)
+## Verification state (2026-12-16)
 
+- 0.11.1: `test/linux/install_test.sh` fails on the old script and passes on the new one (run on the
+  laptop, whose library list of 260 KB showed the bug).
 - `flutter analyze`: no issues. `flutter test`: 429 passed, 2 skipped. New in 0.11.0: folded subtasks
   across runs, Google re-import of a moved-on series (fails on the old code), the widget snapshot without
   a widget tree, the sign-in against a local stand-in server and on the page, what the app writes for
@@ -155,6 +160,10 @@ None blocking.
 ---
 
 ## Log
+
+### 2026-12-16
+- v0.11.1: false "libsecret is missing" (`ldconfig | grep -q` under pipefail; ldconfig off Debian's
+  PATH); the agent needed glibc 2.38 through `atoi`, the release job now checks for 2.35.
 
 ### 2026-12-15
 - v0.11.0: Linux reminders, background sync and single instance; browser sign-in; Mark as done without a

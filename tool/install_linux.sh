@@ -53,8 +53,13 @@ ENTRY
 update-desktop-database "$data/applications" > /dev/null 2>&1 || true
 gtk-update-icon-cache -q "$data/icons/hicolor" > /dev/null 2>&1 || true
 
-if ! ldconfig -p 2> /dev/null | grep -q libsecret-1.so.0; then
-  echo "Note: libsecret is missing; install it (e.g. libsecret-1-0) to sync with Nextcloud."
+# Read in full before searching: `grep -q` closes the pipe at its first match,
+# and pipefail takes ldconfig's broken pipe for "not found" once the list is
+# longer than a pipe holds. Debian keeps ldconfig off a user's PATH.
+libraries=$(PATH=$PATH:/usr/sbin:/sbin ldconfig -p 2> /dev/null || true)
+if [[ -n $libraries && $libraries != *libsecret-1.so.0* ]]; then
+  echo "Note: libsecret is missing; install it to sync with Nextcloud"
+  echo "  (Arch: libsecret, Debian and Ubuntu: libsecret-1-0)."
 fi
 echo "Installed Tasks in $target"
 echo "  Menu entry: $data/applications/$app_id.desktop"

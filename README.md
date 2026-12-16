@@ -87,7 +87,16 @@ From a release: download `Tasks-<version>-linux-<x64|arm64>.tar.gz`, unpack it a
 It copies the app to `~/.local/opt/tasks` and adds "Tasks" to the applications menu; no root needed.
 `uninstall.sh` removes both. Data lives in `~/.local/share/dev.todoapp.todo_app`. The app needs GTK 3,
 and libsecret for the Nextcloud password; desktops have both. Reminders and background sync come from
-`tasks_agent` next to the app, which starts with the desktop (see [Sync](#sync)).
+`tasks_agent` next to the app, which starts with the desktop (see [Sync](#sync)). The builds
+need glibc 2.35: Arch, Debian 12, Ubuntu 22.04 or newer.
+
+Window managers such as Hyprland, Sway or i3 need a notification service (`mako`, `dunst` or a shell that
+brings one) and do not read `~/.config/autostart`; have them start the agent themselves, or reminders
+only come once the app was opened after signing in:
+
+```sh
+~/.local/opt/tasks/tasks_agent ~/.local/share/dev.todoapp.todo_app/agent
+```
 
 To build it yourself (`flutter build linux --release`), see the packages the workflow installs in
 `.github/workflows/release.yml`; `tool/package_linux.sh` packs the build like a release.

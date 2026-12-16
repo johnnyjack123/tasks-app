@@ -460,7 +460,10 @@ int main(int argc, char** argv) {
 
   agent.directory = argv[1];
   // Tests do not wait for it.
-  if (argc == 3) agent.first_sync = atoi(argv[2]) * kSecond;
+  // Not atoi: built against a new glibc it needs 2.38, and Debian 12 has 2.36.
+  if (argc == 3) {
+    agent.first_sync = g_ascii_strtoll(argv[2], nullptr, 10) * kSecond;
+  }
   g_autofree gchar* self = g_file_read_link("/proc/self/exe", nullptr);
   g_autofree gchar* folder = g_path_get_dirname(self ? self : argv[0]);
   g_autofree gchar* app = g_build_filename(folder, "todo_app", nullptr);

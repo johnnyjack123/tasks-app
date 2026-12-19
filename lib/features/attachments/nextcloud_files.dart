@@ -36,16 +36,7 @@ class NextcloudFiles {
 
   /// The WebDAV URL of [path], a path in the user's files such as
   /// `Tasks/abc/report.pdf`.
-  Uri urlOf(String path) => account.server.replace(
-    pathSegments: [
-      ...account.server.pathSegments.where((s) => s.isNotEmpty),
-      'remote.php',
-      'dav',
-      'files',
-      account.pathUser,
-      ...path.split('/').where((s) => s.isNotEmpty),
-    ],
-  );
+  Uri urlOf(String path) => nextcloudFileUrl(account, path);
 
   /// Whether [url] points into this account's files, so it may be fetched
   /// with its credentials.
@@ -156,6 +147,20 @@ class NextcloudFiles {
     throw DavException(SyncFailure.server, '$method $url: HTTP $status');
   }
 }
+
+/// The WebDAV URL of [path] in [account]'s files, such as
+/// `Tasks/abc/report.pdf`.
+Uri nextcloudFileUrl(NextcloudAccount account, String path) =>
+    account.server.replace(
+      pathSegments: [
+        ...account.server.pathSegments.where((s) => s.isNotEmpty),
+        'remote.php',
+        'dav',
+        'files',
+        account.pathUser,
+        ...path.split('/').where((s) => s.isNotEmpty),
+      ],
+    );
 
 /// "report.pdf" as the [n]th candidate: report.pdf, report (2).pdf, …
 String _numbered(String name, int n) {

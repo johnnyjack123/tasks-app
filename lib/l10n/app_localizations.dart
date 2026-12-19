@@ -1601,7 +1601,7 @@ abstract class AppLocalizations {
   /// No description provided for @placesFooter.
   ///
   /// In en, this message translates to:
-  /// **'Tap a place to rename it. Saved places stay on this device; tasks keep their place either way.'**
+  /// **'Tap a place to rename it. With Nextcloud, saved places sync through “Tasks/data/places” in your files.'**
   String get placesFooter;
 
   /// No description provided for @placeRename.

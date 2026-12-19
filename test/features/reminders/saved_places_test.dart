@@ -33,7 +33,7 @@ void main() {
   test('a place a few metres off is the saved one; farther, it is not', () {
     final places = SavedPlacesController([home, work]);
     // About 30 m north: a geocoder's address of the same house.
-    expect(places.placeOf(at(51.05067, 13.7373)), home);
+    expect(places.placeOf(at(51.05067, 13.7373))?.name, 'Zuhause');
     // About 110 m north: the neighbours.
     expect(places.placeOf(at(51.0514, 13.7373)), isNull);
     expect(
@@ -49,9 +49,12 @@ void main() {
     var told = 0;
     places.addListener(() => told++);
 
+    final workId = places.places.last.id;
     places.save(home.copyWith(name: 'Arbeit'));
     expect(places.places.map((p) => p.name), ['Zuhause', 'Arbeit']);
     expect(places.places.last.latitude, home.latitude);
+    // The same place to other devices, changed.
+    expect(places.places.last.id, workId);
 
     places.rename(places.places.first, 'Daheim');
     expect(places.places.map((p) => p.name), ['Daheim', 'Arbeit']);
@@ -79,10 +82,15 @@ void main() {
 
     final again = SavedPlacesController();
     await settings.bindPlaces(again);
-    expect(again.places, [home, work]);
+    expect(again.places, places.places);
+    expect(again.places.map((p) => (p.name, p.latitude)), [
+      ('Zuhause', home.latitude),
+      ('Arbeit', work.latitude),
+    ]);
+    expect(again.state, places.state);
 
-    expect(SavedPlacesController.decode('not json'), isEmpty);
-    expect(SavedPlacesController.decode(null), isEmpty);
+    expect(PlacesState.decode('not json').places, isEmpty);
+    expect(PlacesState.decode(null).places, isEmpty);
   });
 
   testWidgets('a row shows its place, under its saved name, and its files', (

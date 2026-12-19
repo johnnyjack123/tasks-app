@@ -986,7 +986,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get placesFooter =>
-      'Tap a place to rename it. Saved places stay on this device; tasks keep their place either way.';
+      'Tap a place to rename it. With Nextcloud, saved places sync through “Tasks/data/places” in your files.';
 
   @override
   String placeRename(String name) {

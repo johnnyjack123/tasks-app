@@ -124,8 +124,8 @@ class AppSettingsStore {
 
   /// Like [bindTheme], for the places saved under a name.
   Future<void> bindPlaces(SavedPlacesController controller) async {
-    controller.places = SavedPlacesController.decode((await load())[_places]);
-    controller.addListener(() => save({_places: controller.encode()}));
+    controller.state = PlacesState.decode((await load())[savedPlacesKey]);
+    controller.addListener(() => save({savedPlacesKey: controller.encode()}));
   }
 
   /// Like [bindTheme], for the tasks whose subtasks are folded away. Tasks
@@ -151,7 +151,8 @@ class AppSettingsStore {
 }
 
 const _collapsed = 'view.collapsed';
-const _places = 'places.saved';
+/// The saved places and their sync state ([PlacesState.encode]).
+const savedPlacesKey = 'places.saved';
 
 /// The stored ids of tasks with folded subtasks; none for anything else.
 @visibleForTesting

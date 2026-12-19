@@ -325,17 +325,28 @@ class DavClient {
   }
 
   /// Uploads [ics] to [href]: as a new resource without an [etag], else
-  /// only if the server still has version [etag].
+  /// only if the server still has version [etag]; over whatever is there
+  /// with [force].
   ///
   /// Returns the new ETag, which servers may leave out when they changed
   /// the data on the way in (RFC 4791 §5.3.4).
-  Future<String?> put(String href, String ics, {String? etag}) async {
+  Future<String?> put(
+    String href,
+    String ics, {
+    String? etag,
+    bool force = false,
+    String contentType = 'text/calendar; charset=utf-8',
+  }) async {
     final response = await send(
       'PUT',
       uriOf(href),
       body: ics,
-      contentType: 'text/calendar; charset=utf-8',
-      headers: etag == null ? {'If-None-Match': '*'} : {'If-Match': etag},
+      contentType: contentType,
+      headers: force
+          ? const {}
+          : etag == null
+          ? {'If-None-Match': '*'}
+          : {'If-Match': etag},
     );
     if (response.status == 412) throw const PreconditionFailed();
     _expectOk(response, 'PUT $href');
@@ -353,6 +364,63 @@ class DavClient {
     if (response.status == 412) throw const PreconditionFailed();
     if (response.status == 404 || response.status == 410) return;
     _expectOk(response, 'DELETE $href');
+  }
+
+  /// Renames [from] to [to] in one step (RFC 4918 §9.9), only if it still
+  /// is version [etag] when one is given, and never over another resource.
+  ///
+  /// Throws [PreconditionFailed] when [from] changed or is gone, or [to] is
+  /// taken.
+  Future<void> move(String from, String to, {String? etag}) async {
+    final response = await send(
+      'MOVE',
+      uriOf(from),
+      headers: {
+        'Destination': uriOf(to).toString(),
+        'Overwrite': 'F',
+        'If-Match': ?etag,
+      },
+    );
+    if (const {404, 409, 412}.contains(response.status)) {
+      throw const PreconditionFailed();
+    }
+    _expectOk(response, 'MOVE $from');
+  }
+
+  /// The ETags of the files directly in the folder [href], by name; null if
+  /// the folder does not exist.
+  Future<Map<String, String>?> fileEtags(String href) async {
+    final response = await send(
+      'PROPFIND',
+      uriOf(href),
+      body: _xml(
+        '<d:propfind $_namespaces><d:prop><d:getetag/><d:resourcetype/>'
+        '</d:prop></d:propfind>',
+      ),
+      headers: {'Depth': '1'},
+    );
+    if (response.status == 404) return null;
+    final folder = canonical(href);
+    final etags = <String, String>{};
+    for (final entry in _entries(response, 'PROPFIND $href')) {
+      final etag = entry.props['{$_dav}getetag']?.innerText.trim();
+      final folderType = entry.props['{$_dav}resourcetype']?.getElement(
+        'collection',
+        namespaceUri: _dav,
+      );
+      if (etag == null || folderType != null) continue;
+      if (_trimSlash(entry.href) == _trimSlash(folder)) continue;
+      etags[_lastSegment(entry.href)] = etag;
+    }
+    return etags;
+  }
+
+  /// Creates the folder [href]; one that exists counts as made.
+  Future<void> makeFolder(String href) async {
+    final response = await send('MKCOL', uriOf(href));
+    // 405: there is something at the path already.
+    if (response.status == 405) return;
+    _expectOk(response, 'MKCOL $href');
   }
 
   /// Creates a calendar for tasks in [home] and returns its href.
@@ -432,17 +500,19 @@ class DavClient {
       body: body,
       headers: {'Depth': depth},
     );
+    return _entries(response, '$method $uri');
+  }
+
+  /// The responses of a multistatus answer (RFC 4918 §13).
+  List<_Entry> _entries(DavResponse response, String what) {
     if (response.status != 207) {
-      throw DavException(
-        SyncFailure.server,
-        '$method $uri: HTTP ${response.status}',
-      );
+      throw DavException(SyncFailure.server, '$what: HTTP ${response.status}');
     }
     final XmlDocument document;
     try {
       document = XmlDocument.parse(response.body);
     } on XmlException catch (error) {
-      throw DavException(SyncFailure.server, '$method $uri: ${error.message}');
+      throw DavException(SyncFailure.server, '$what: ${error.message}');
     }
     final entries = <_Entry>[];
     for (final element in document.findAllElements(
@@ -508,6 +578,9 @@ int? _statusOf(String? line) {
   final match = RegExp(r'\s(\d{3})\b').firstMatch(line);
   return match == null ? null : int.parse(match.group(1)!);
 }
+
+String _trimSlash(String path) =>
+    path.endsWith('/') ? path.substring(0, path.length - 1) : path;
 
 String _lastSegment(String href) {
   final segments = Uri.parse(href).pathSegments.where((s) => s.isNotEmpty);

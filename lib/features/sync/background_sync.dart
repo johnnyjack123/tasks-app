@@ -3,14 +3,17 @@ import 'dart:io';
 
 import '../attachments/attachment_service.dart';
 import '../reminders/deadlines.dart';
+import '../reminders/places_sync.dart';
 import '../reminders/reminder_plan.dart';
 import '../reminders/reminder_scheduler.dart';
+import '../reminders/saved_places.dart';
 import '../settings/app_settings_store.dart';
 import '../tasks/data/task_database.dart';
 import '../tasks/data/task_persistence.dart';
 import '../tasks/data/task_store.dart';
 import '../../platform/secret_cipher.dart';
 import 'dav_client.dart';
+import 'nextcloud_account.dart';
 import 'sync_engine.dart';
 
 /// What a background run did, for the next look into the settings.
@@ -49,6 +52,7 @@ Future<BackgroundSyncResult> runBackgroundSync({
       ).uploadPendingFor(account).timeout(timeout);
     }
     await SyncEngine(local: persistence, dav: dav).sync().timeout(timeout);
+    await _syncPlaces(settings, values, account, dav).timeout(timeout);
   } on Object {
     // Offline or the server refused: the app shows why when it next syncs.
     result = BackgroundSyncResult.failed;
@@ -72,4 +76,24 @@ Future<BackgroundSyncResult> runBackgroundSync({
   await persistence.flush();
   await afterSync?.call(store);
   return result;
+}
+
+/// The saved places, from and back into the settings; the app is closed,
+/// so nothing else changes them meanwhile.
+Future<void> _syncPlaces(
+  AppSettingsStore settings,
+  Map<String, String> values,
+  NextcloudAccount account,
+  DavClient dav,
+) async {
+  final before = PlacesState.decode(values[savedPlacesKey]);
+  final PlacesState after;
+  try {
+    after = await syncPlaces(before, NextcloudPlaceFiles(dav, account));
+  } on DavException catch (error) {
+    // The tasks synced; a server without the files app is no failure.
+    if (error.failure != SyncFailure.server) rethrow;
+    return;
+  }
+  if (after != before) await settings.save({savedPlacesKey: after.encode()});
 }

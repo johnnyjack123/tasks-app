@@ -992,7 +992,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get placesFooter =>
-      'Tippe auf einen Ort, um ihn umzubenennen. Gespeicherte Orte bleiben auf diesem Gerät; Aufgaben behalten ihren Ort so oder so.';
+      'Tippe auf einen Ort, um ihn umzubenennen. Mit Nextcloud werden gespeicherte Orte über „Tasks/data/places“ in deinen Dateien abgeglichen.';
 
   @override
   String placeRename(String name) {

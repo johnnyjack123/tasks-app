@@ -39,14 +39,17 @@ class SyncController extends ChangeNotifier {
   /// Syncs [persistence] with the account's server through [SyncEngine].
   ///
   /// [beforeSync] runs first in each sync, e.g. to upload files the tasks
-  /// will link to.
+  /// will link to; [afterSync] last, e.g. for data beside the tasks, whose
+  /// edits [otherEdits] reports.
   factory SyncController.forPersistence({
     required AccountController accounts,
     required TaskPersistence persistence,
     SyncRun? beforeSync,
+    SyncRun? afterSync,
+    Listenable? otherEdits,
   }) => SyncController(
     accounts: accounts,
-    localEdits: persistence.localEdits,
+    localEdits: Listenable.merge([persistence.localEdits, ?otherEdits]),
     run: (account) async {
       await beforeSync?.call(account);
       final dav = DavClient(account);
@@ -55,6 +58,7 @@ class SyncController extends ChangeNotifier {
       } finally {
         dav.close();
       }
+      await afterSync?.call(account);
     },
   );
 

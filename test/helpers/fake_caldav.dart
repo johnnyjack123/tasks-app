@@ -104,6 +104,21 @@ class FakeCalDav {
   /// Files by path below [filesHome]; folders end in `/`.
   final files = <String, List<int>>{};
 
+  /// The ETag of each file in [files].
+  final fileEtags = <String, String>{};
+
+  /// Saves a file as another device would; returns its ETag.
+  String putFile(String path, String text) {
+    files[path] = utf8.encode(text);
+    return fileEtags[path] = _nextEtag();
+  }
+
+  /// The text of the file at [path], or null.
+  String? fileText(String path) {
+    final bytes = files[path];
+    return bytes == null ? null : utf8.decode(bytes);
+  }
+
   void _file(HttpRequest request, String path, List<int> bytes) {
     final response = request.response;
     final relative = path.substring(filesHome.length);
@@ -114,6 +129,7 @@ class FakeCalDav {
     }
 
     bool exists(String folder) => folder.isEmpty || files.containsKey(folder);
+    final ifMatch = request.headers.value('If-Match');
     switch (request.method) {
       case 'MKCOL':
         final folder = relative.endsWith('/') ? relative : '$relative/';
@@ -127,22 +143,82 @@ class FakeCalDav {
       case 'PUT':
         if (!exists(parentOf(relative))) {
           response.statusCode = 409;
-        } else if (request.headers.value('If-None-Match') == '*' &&
-            files.containsKey(relative)) {
+        } else if ((request.headers.value('If-None-Match') == '*' &&
+                files.containsKey(relative)) ||
+            (ifMatch != null && fileEtags[relative] != ifMatch)) {
           response.statusCode = 412;
         } else {
           response.statusCode = files.containsKey(relative) ? 204 : 201;
           files[relative] = bytes;
+          response.headers.set(
+            HttpHeaders.etagHeader,
+            fileEtags[relative] = _nextEtag(),
+          );
         }
       case 'GET':
         final file = files[relative];
         if (file == null) {
           response.statusCode = 404;
         } else {
+          if (fileEtags[relative] case final etag?) {
+            response.headers.set(HttpHeaders.etagHeader, etag);
+          }
           response.add(file);
         }
       case 'DELETE':
-        response.statusCode = files.remove(relative) == null ? 404 : 204;
+        if (ifMatch != null &&
+            files.containsKey(relative) &&
+            fileEtags[relative] != ifMatch) {
+          response.statusCode = 412;
+        } else {
+          fileEtags.remove(relative);
+          response.statusCode = files.remove(relative) == null ? 404 : 204;
+        }
+      case 'MOVE':
+        final destination = Uri.decodeFull(
+          Uri.parse(request.headers.value('Destination')!).path,
+        ).substring(filesHome.length);
+        if (!files.containsKey(relative)) {
+          response.statusCode = 404;
+        } else if ((ifMatch != null && fileEtags[relative] != ifMatch) ||
+            (request.headers.value('Overwrite') == 'F' &&
+                files.containsKey(destination))) {
+          response.statusCode = 412;
+        } else {
+          files[destination] = files.remove(relative)!;
+          fileEtags[destination] = fileEtags.remove(relative)!;
+          response.statusCode = 201;
+        }
+      case 'PROPFIND':
+        final folder = relative.isEmpty || relative.endsWith('/')
+            ? relative
+            : '$relative/';
+        if (!exists(folder)) {
+          response.statusCode = 404;
+          break;
+        }
+        String href(String p) => Uri(path: '$filesHome$p').toString();
+        response
+          ..statusCode = 207
+          ..write(
+            _multistatus([
+              _entry(
+                href(folder),
+                '<d:resourcetype><d:collection/></d:resourcetype>',
+              ),
+              for (final p in files.keys)
+                if (p != folder &&
+                    p.startsWith(folder) &&
+                    !p.substring(folder.length, p.length - 1).contains('/'))
+                  _entry(
+                    href(p),
+                    p.endsWith('/')
+                        ? '<d:resourcetype><d:collection/></d:resourcetype>'
+                        : '<d:resourcetype/><d:getetag>'
+                              '${_escape(fileEtags[p]!)}</d:getetag>',
+                  ),
+            ]),
+          );
       default:
         response.statusCode = 405;
     }

@@ -16,6 +16,7 @@ import 'features/attachments/file_drop.dart';
 import 'features/google/google_client_controller.dart';
 import 'features/reminders/deadlines.dart';
 import 'features/reminders/geofences.dart';
+import 'features/reminders/places_sync.dart';
 import 'features/reminders/reminder_completion.dart';
 import 'features/reminders/reminder_plan.dart';
 import 'features/reminders/reminder_scheduler.dart';
@@ -185,6 +186,8 @@ Future<void> main(List<String> args) async {
           persistence: persistence,
           // Files first, so the tasks go up with their links.
           beforeSync: attachments.uploadPendingFor,
+          afterSync: (account) => syncSavedPlaces(account, savedPlaces),
+          otherEdits: savedPlaces.edits,
         )..start());
   if (accountController != null && AndroidBackgroundSync.supported) {
     AndroidBackgroundSync.follow(accountController);

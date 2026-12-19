@@ -386,6 +386,15 @@ removal elsewhere, places saved under the same name on two devices before they s
 deleted folder makes every device upload its places again. Locally they stay offline-first in the
 settings table (`places.saved`, with what changed since the last sync).
 
+**Settings** sync the same way, in one readable file beside the places, `Tasks/data/settings.json`
+(`lib/features/settings/settings_sync.dart`): the appearance (light/dark, density, separation, corners,
+Liquid Glass), the language, folded subtasks (one entry per task, so folding on two devices merges), the
+all-day reminder time and the deadline settings. Each entry carries when it changed; a sync compares with
+the entries of the last one (`sync.settings.base`) to tell which side changed what, and of a setting changed
+on both the later change wins (`AppSettingsStore.save` notes local changes as `sync.changed.<key>`). A
+device that never synced takes on the file's settings. The account, whether a device notifies or checks
+places, the window backdrop and the Google client stay on each device.
+
 **On Windows** (Settings → Location Reminders on This PC, off by default) the app looks where the PC is
 every 5 minutes, the background task every 15 while it is closed, through a runner channel over
 `Windows.Devices.Geolocation` (`windows/runner/location.cpp`, C++/WinRT from the Windows SDK), which

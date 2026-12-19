@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: 2026-12-19 · v0.13.0: deadline reminders, saved places synced via Nextcloud files, place reminders on Windows_
+_Last updated: 2026-12-19 · v0.14.0: settings synced via Nextcloud files; v0.13.0 deadlines, places sync, Windows place reminders_
 
 ## Where we are
 
@@ -18,6 +18,8 @@ subtasks, details, drag & drop, Mica/Glass and CalDAV sync it has:
 - attachments uploaded to Nextcloud (a clip in the row); location reminders on Android and (opt-in,
   Wi-Fi, every 5/15 min) Windows, shown in the row, counting from the task's time if it has one, once
   across devices (`ACKNOWLEDGED`); places saved under names and synced as files in `Tasks/data/places`;
+- appearance, language, folded subtasks, all-day time and deadline settings synced in
+  `Tasks/data/settings.json`;
 - deadlines written into a task ("bis 24. Dezember") remind ahead, lead and frequency settable;
 - an Android home-screen widget: list chosen from its name, "+" opens the quick add sheet over the home
   screen, its circles tick tasks off;
@@ -33,10 +35,10 @@ subtasks, details, drag & drop, Mica/Glass and CalDAV sync it has:
 
 ## Next step
 
-Wait for the user's feedback on 0.13.0: a deadline in a real task reminding at the all-day time; saved
-places appearing in `Tasks/data/places` and on the other device; on Windows, "Check places on this PC"
-reminding on arrival (Settings → Privacy → Location must allow desktop apps) and the phone staying quiet
-afterwards. Then the user's choice of further things to sync through `Tasks/data/` (open questions).
+The user tests 0.13.0/0.14.0 now ("Danach teste ich alles mal"): a deadline in a real task reminding at
+the all-day time; saved places and `settings.json` appearing in `Tasks/data` and on the other device; on
+Windows, "Check places on this PC" reminding on arrival (Settings → Privacy → Location must allow desktop
+apps) and the phone staying quiet afterwards. Fix what they report.
 Still unconfirmed from 0.12.0: widget chevron/+/tick, no false arrival after airplane mode, a dated place
 reminding only after its time; from before: browser sign-in against the real Nextcloud, Mark as done on a
 Windows toast with the app closed, haptic strength, the flag glide, the notification icon.
@@ -66,6 +68,13 @@ Nothing.
   `wantedGeofences` skips reminded places unless a repeating task's next date is later. Android reports
   fired fences via `takeFired` before the background sync, so the mark syncs in the same run.
   `TaskLocation.copyWith` drops it, so a changed place reminds again.
+- **Settings sync** (user: everything suggested except the Google client id): one file, entries with
+  ISO `modified`; three-way against `sync.settings.base`; local change times noted by
+  `AppSettingsStore.save` (`sync.changed.<key>`, not for `fromSync`); a never-synced device takes the
+  file's values; collapsed = an entry per task id (ids are CalDAV UIDs, the same everywhere). Kept per
+  device: `reminders.enabled`, `theme.backdrop`, `places.watchHere`, account, Google client.
+  `ThemeController.update` applies mode and config with one notification, else the listener would store
+  the old rest in between.
 - **0.12.0, in short**: a place with a date counts only from then (`placeCountsFrom`; gated fences
   armed by an exact alarm, `INITIAL_TRIGGER_DWELL` when fresh); arrivals need DWELL 2 min and a position
   that bears them out (fresh fix, up to 5 rechecks) against false arrivals after airplane mode. A task
@@ -86,14 +95,9 @@ Nothing.
   Glass on Windows (user, do not raise again); hidden repeats are marked (`Task.hiddenUntilDue`, synced);
   Android reminder buttons run in the plugin's engine and forward to the app's `DatabaseLease`; sheets
   complete after their exit animation (`route.completed`).
-- **Older, in short** (details in the README): Windows background sync is a Task Scheduler run
-  guarded by named mutexes; scheduled toasts need one shown toast first (`install_windows.ps1`);
-  attachments are copied in and uploaded before the next sync, never overwrite, never deleted remotely;
-  places use Apple's `X-APPLE-STRUCTURED-LOCATION`; held place reminders re-check with a non-waking
-  alarm every 3 s; the widget gets pushed JSON snapshots; Android background sync is WorkManager; the
-  Windows setup is IExpress; CI builds on native runners; Linux keeps the password in the Secret
-  Service; compileSdk 37 / AGP 9.1.1 / Gradle 9.3.1; no Windows widgets (user declined); Takeout's
-  `PAST_HIDDEN` open tasks are skipped and cleaned up on re-import.
+- **Older, in short** (README): Task Scheduler background sync behind named mutexes; attachments copied
+  in, uploaded before the sync, never overwritten or deleted remotely; Apple's location alarm format;
+  WorkManager on Android; IExpress setup; Secret Service on Linux; no Windows widgets (user declined).
 - **Touch rows**: the check circle takes taps over gutter and gap (`AppPressable.hitPadding`).
 - **Builds run on GitHub, not locally** (the user's request: the machine ran out of memory). Each job
   on a runner of its own architecture (`windows-11-arm` for arm64 and for the tests, since goldens are
@@ -108,9 +112,7 @@ Nothing.
 
 ## Open questions for the user
 
-- **What else to sync through `Tasks/data/`?** (asked 2026-12-19, suggested: reminder and deadline
-  settings first; then theme/appearance, language, collapsed lists, the Google client id). Waiting for
-  the user's choice; `places_sync.dart` is the pattern (`PlaceFiles` over `DavClient`).
+None.
 
 ## Known issues / debt
 
@@ -132,17 +134,13 @@ Nothing.
   probe got a 106 m fix with the coroutine back on the STA thread, but the runner itself is built only by
   CI; places sync only against the fake server; two devices may both remind within the sync delay.
 
-- 0.13.0: `flutter analyze` no issues; `flutter test` 485 passed, 2 skipped. New:
-  `deadlines_test.dart` (16: parsing, days, plan, restart, language, settings, details row),
-  `places_sync_test.dart` (11: two devices against `FakeCalDav` with ETags/PROPFIND/MOVE: rename, removal,
-  conflicts both ways, merge of old lists, lost folder, foreign files, edits during a sync),
-  `place_watch_test.dart` (11: ACKNOWLEDGED round trip, Android `takeFired`, inside/outside, transitions,
-  dated places, a look end to end, background run without account, the Windows sheet and setting), the
-  background run syncing places. Goldens updated: `reminder_settings_dark.png`, `saved_places_phone_dark.png`.
-  `location.cpp` and the changed runner files compiled with MSVC locally (syntax/object only).
-  Released by run 50510716629 (7 assets; Windows arm64/x64 built the runner with `runner_location`,
-  Android compiled the new Kotlin); CI on main green. `test/linux/app_test.py` failed once on Linux
-  arm64 (the reminder with the app closed never showed; x64 passed) and passed on a rerun: flaky.
+- 0.14.0: `flutter analyze` no issues; `flutter test` 493 passed, 2 skipped. New `settings_sync_test.dart`
+  (8: first upload and a new device, different settings and folding merged, later change wins either
+  order, missing/unreadable file, file or setting changed during a sync, change marks, controllers
+  without echo, against `FakeCalDav`); background run syncs settings. Golden `settings_en_light.png`
+  (footer under Nextcloud).
+- 0.13.0: 485 passed (deadlines 16, places sync 11, place watch 11); `location.cpp` compiled locally with
+  MSVC; released by run 50510716629 (Linux arm64 `app_test.py` flaky once, green on rerun).
 - 0.12.0: 446 passed; released by run 50494925950 (7 assets), CI on main green.
 - Earlier: v0.11.2 run 49888505679, v0.11.0 run 49563527434 (released, CI green); the Linux install
   test and `test/linux/agent_test.py`/`app_test.py` passed (reminder on the minute with the app closed,
@@ -158,6 +156,7 @@ Nothing.
 ## Log
 
 ### 2026-12-19
+- v0.14.0: appearance, language, folded subtasks, all-day time and deadline settings synced.
 - v0.13.0: deadline reminders from text; saved places synced through `Tasks/data/places`; place
   reminders on Windows (opt-in) and `ACKNOWLEDGED` so only one device reminds.
 - v0.12.0: places saved under names; place and attachments shown in rows; a place with a date counts

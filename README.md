@@ -15,8 +15,10 @@ calendar and times open below their buttons (`showAppPopover`).
 Tasks and lists sync with a Nextcloud account over CalDAV (see [Sync](#sync)). Custom title bar, Mica
 (drawn by the app, see below) and an optional Liquid Glass material are in. The UI is in German and
 English (Settings → Language); the app is called "Tasks" in every language. Files dropped on a task
-upload to Nextcloud ([Attachments](#attachments)); on Android, tasks can remind at a place
-([Location reminders](#location-reminders)) and a home-screen widget shows a list ([Widget](#android-widget)).
+upload to Nextcloud ([Attachments](#attachments)); on Android and Windows, tasks can remind at a place
+([Location reminders](#location-reminders)), a deadline written into a task ("bis 24. Dezember") reminds
+ahead of it ([Deadlines](#deadlines)), and on Android a home-screen widget shows a list
+([Widget](#android-widget)).
 
 ## Run
 
@@ -319,6 +321,18 @@ desktop's notification service and hands a click to the running app over D-Bus, 
 `--open-task <id>`, or without a window with `--complete-task <id>`. One that came due while the computer
 was off shows after the next sign-in.
 
+#### Deadlines
+
+A deadline written into a task's title or notes reminds ahead of it (`lib/features/reminders/deadlines.dart`):
+"Bis 24. Dezember", "Abgabe bis 20.12. um 18 Uhr", "spätestens Ende Januar", "due by March 3", ISO dates.
+It needs a word for it ("bis", "spätestens", "Frist", "fällig", "by", "until", "due", ...) followed by a
+date with a month; a day alone ("bis zum 17.") is not taken, as it would come round every month. A year-less
+date is the nearest such day. Settings → Deadlines turns it off and sets the first reminder (the day itself
+up to two weeks ahead) and how often after that (once, daily, every two days, weekly); they come at the
+all-day time, each under a key of its own (`<task>#deadline:<date>`), only for open tasks, never twice on
+the day of the task's own reminder, and only the latest past one stays shown. The details show the deadline
+found and when it reminds.
+
 Windows specifics: `flutter_local_notifications_windows` is vendored in `packages/` because upstream
 needs ATL, which Visual Studio lacks for ARM64 (`PATCHED.md`). Windows silently drops scheduled toasts
 of a sender that never showed one; `install_windows.ps1` shows one without a banner and removes it. A
@@ -339,8 +353,9 @@ never fetched with the Nextcloud password.
 
 ### Location reminders
 
-On Android a task can remind when arriving at or leaving a place (details → Location: search by address
-or take the current position). Android watches the places itself (Play services geofences,
+On Android and Windows a task can remind when arriving at or leaving a place (details → Location: on
+Android search by address or take the current position; on Windows, which has no geocoder, pick a saved
+place or take the current position). Android watches the places itself (Play services geofences,
 `GeofenceReminders.kt`), also while the app is closed and after a reboot; it needs location access
 "all the time". When a place is reached while the phone is locked or the screen is off, the reminder is
 held and shown once the phone is unlocked: a non-waking alarm re-checks only while the screen is on, so
@@ -359,13 +374,34 @@ and every arrival or departure is checked against the position behind it; one to
 checked with a fresh high-accuracy fix, then up to five more times two minutes apart, before it reminds.
 
 **Saved places:** a place found or taken from the current position can be saved under a name such as
-"Home" (in the place sheet, "Save Place"); saved places are listed first there, renamed or removed in
-Settings → Saved Places, and stay on the device (`places.saved` in the settings table). A task picked
-from one takes its name, and any place within 50 m of a saved one shows under the saved name.
+"Home" (in the place sheet, "Save Place"); saved places are listed first there and renamed or removed in
+Settings → Saved Places. A task picked from one takes its name, and any place within 50 m of a saved one
+shows under the saved name. With a Nextcloud account they sync through the user's files
+(`lib/features/reminders/places_sync.dart`), after the tasks: one readable JSON file per place in
+`Tasks/data/places/` (`Home.json`: id, name, latitude, longitude, address, modified), named after the
+place, while the id inside says which place it is. Only files whose ETag changed are read; writes use
+`If-Match`/`If-None-Match`, a rename is a WebDAV `MOVE`, a removal a `DELETE` with `If-Match`, so nothing
+is overwritten unseen. Of a place changed on two devices the later change wins, a change wins over a
+removal elsewhere, places saved under the same name on two devices before they synced become one, and a
+deleted folder makes every device upload its places again. Locally they stay offline-first in the
+settings table (`places.saved`, with what changed since the last sync).
+
+**On Windows** (Settings → Location Reminders on This PC, off by default) the app looks where the PC is
+every 5 minutes, the background task every 15 while it is closed, through a runner channel over
+`Windows.Devices.Geolocation` (`windows/runner/location.cpp`, C++/WinRT from the Windows SDK), which
+locates by the Wi-Fi networks around, typically to about 100 m. A place reminds when the PC went in or
+out between two looks (`lib/features/reminders/place_watch.dart`); positions vaguer than 250 m or the
+place's radius decide nothing. Windows must allow "Let desktop apps access your location".
+
+**Once across devices:** a place that reminded on one device is written into the task as the location
+alarm's `ACKNOWLEDGED` (RFC 9074), and the other devices stop watching it once they sync; the next date
+of a repeating task arms it again. Android hands its fired places to Dart (`takeFired`) in the app and
+before each background sync, so the mark goes up in the same run. Within the sync delay two devices may
+still both remind.
 
 The place syncs as Apple Reminders stores it, a `VALARM` with `X-APPLE-PROXIMITY` (ARRIVE/DEPART) and
-`X-APPLE-STRUCTURED-LOCATION` (`geo:` URI, radius, title), so iPhones show the same reminder. Desktop
-shows a synced place but cannot watch it.
+`X-APPLE-STRUCTURED-LOCATION` (`geo:` URI, radius, title), so iPhones show the same reminder. Linux shows
+a synced place but cannot watch it.
 
 ### Android widget
 

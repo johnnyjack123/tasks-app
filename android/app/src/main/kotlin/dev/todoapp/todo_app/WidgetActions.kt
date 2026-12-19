@@ -122,7 +122,32 @@ class WidgetTickWorker(context: Context, params: WorkerParameters) : Worker(cont
  * the app does not come up behind it.
  */
 class QuickAddActivity : FlutterActivity() {
+    /** Whether the window has come in; the sheet waits for it. */
+    private var entered = false
+    private var windowChannel: MethodChannel? = null
+
     override fun getDartEntrypointFunctionName(): String = "widgetQuickAdd"
+
+    // Counterpart of quickAddWindowEntered in lib/features/widget/widget_quick_add.dart.
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        windowChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "todo_app/quick_add").apply {
+            setMethodCallHandler { call, result ->
+                if (call.method == "entered") result.success(entered) else result.notImplemented()
+            }
+        }
+    }
+
+    // From Android 12 on, the animation between tasks is the system's
+    // whatever the app asks for (overridePendingTransition), and this window
+    // is a task of its own. The sheet opens only after it, so its backdrop
+    // fades in place rather than moving with the window, and the keyboard
+    // is not asked for while the window is still coming in.
+    override fun onEnterAnimationComplete() {
+        super.onEnterAnimationComplete()
+        entered = true
+        windowChannel?.invokeMethod("entered", null)
+    }
 
     override fun getDartEntrypointArgs(): List<String> =
         listOf(intent.getStringExtra(EXTRA_SOURCE) ?: "")

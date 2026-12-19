@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/services.dart';
 
@@ -30,9 +32,39 @@ QuickAddTarget? widgetQuickAddTarget(TaskStore store, String source) {
   );
 }
 
+/// Completes once Android has brought in the window of the widget's quick
+/// add (QuickAddActivity.kt), or after [timeout] if it never says so.
+///
+/// The window is a task of its own, which Android 12 on animates as it
+/// likes: the sheet's dimmed backdrop moved in and out with it, and the
+/// keyboard asked for meanwhile did not come. So the window comes in
+/// empty, and the sheet opens after.
+Future<void> quickAddWindowEntered({
+  Duration timeout = const Duration(milliseconds: 800),
+}) {
+  const channel = MethodChannel('todo_app/quick_add');
+  final entered = Completer<void>();
+  void done() {
+    if (!entered.isCompleted) entered.complete();
+  }
+
+  channel.setMethodCallHandler((call) async {
+    if (call.method == 'entered') done();
+  });
+  // It may have come in already, before this engine listened.
+  channel
+      .invokeMethod<bool>('entered')
+      .then(
+        (already) => already ?? false ? done() : null,
+        onError: (_) => done(),
+      );
+  return entered.future.timeout(timeout, onTimeout: () {});
+}
+
 /// The quick add sheet alone, over the home screen: what the "+" of the
 /// home-screen widget opens (QuickAddActivity.kt, whose window is
-/// transparent). Hands the task to [onDone], or null when dismissed.
+/// transparent). Opens once [windowEntered] completes and hands the task to
+/// [onDone], or null when dismissed.
 class WidgetQuickAddApp extends StatefulWidget {
   const WidgetQuickAddApp({
     super.key,
@@ -41,7 +73,11 @@ class WidgetQuickAddApp extends StatefulWidget {
     required this.theme,
     required this.language,
     required this.onDone,
+    this.windowEntered,
   });
+
+  /// See [quickAddWindowEntered]; null opens the sheet at once.
+  final Future<void>? windowEntered;
 
   /// The tasks as they were read, to show the list's name and colour.
   final TaskStore store;
@@ -57,10 +93,11 @@ class WidgetQuickAddApp extends StatefulWidget {
 class _WidgetQuickAddAppState extends State<WidgetQuickAddApp> {
   bool _asked = false;
 
-  // The title field asks for the keyboard as the sheet opens, often before
-  // Android gave the new window focus, and Android drops a request made
-  // then: the cursor blinks, but no keyboard. Flutter reports the focus as
-  // "resumed", so the request is made again then.
+  // The title field asks for the keyboard as the sheet opens. Should the
+  // window lose its focus meanwhile, as when the notifications are pulled
+  // down, Android drops a request made then: the cursor blinks, but no
+  // keyboard. Flutter reports the focus coming back as "resumed", so the
+  // request is made again then.
   late final _focus = AppLifecycleListener(
     onResume: () =>
         SystemChannels.textInput.invokeMethod<void>('TextInput.show'),
@@ -79,12 +116,20 @@ class _WidgetQuickAddAppState extends State<WidgetQuickAddApp> {
   }
 
   Future<void> _ask(BuildContext context) async {
-    final draft = await showQuickAddDraft(
+    await widget.windowEntered;
+    if (!context.mounted) return;
+    final opened = showQuickAddDraft(
       context,
       store: widget.store,
       target: widget.target,
     );
-    widget.onDone(draft);
+    // Once more as the sheet has come up, in case the field's own request
+    // went missing all the same; a keyboard already up stays.
+    Timer(context.tokens.motion.emphasized, () {
+      if (!mounted) return;
+      SystemChannels.textInput.invokeMethod<void>('TextInput.show');
+    });
+    widget.onDone(await opened);
   }
 
   @override

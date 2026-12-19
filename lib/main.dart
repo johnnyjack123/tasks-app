@@ -499,6 +499,7 @@ Future<void> widgetQuickAdd(List<String> args) async {
       target: target,
       theme: theme,
       language: language,
+      windowEntered: quickAddWindowEntered(),
       onDone: (asked) async {
         if (asked != null) {
           final draft = asked.withId(newUid());

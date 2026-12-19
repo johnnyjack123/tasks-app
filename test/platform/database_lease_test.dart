@@ -53,4 +53,18 @@ void main() {
     expect(lease, isNotNull);
     lease!.release();
   });
+
+  test(
+    "the app's lease takes new tasks too, e.g. from the widget's +",
+    () async {
+      expect(await DatabaseLease.forwardNewTask('{}'), isFalse);
+      final app = await DatabaseLease.acquire(app: true);
+      final added = <String>[];
+      expect(await DatabaseLease.forwardNewTask('{"title":"a"}'), isTrue);
+      app!.onAdd = added.add;
+      expect(await DatabaseLease.forwardNewTask('{"title":"b"}'), isTrue);
+      expect(added, ['{"title":"a"}', '{"title":"b"}']);
+      app.release();
+    },
+  );
 }

@@ -10,8 +10,8 @@ import 'dart:ui';
 /// keeps the tasks in memory and writes them back, so two at once would
 /// overwrite each other. The holder registers a port under one name with
 /// [IsolateNameServer], which every isolate of the VM sees; the app's lease
-/// also takes reminder ticks from the others ([forwardCompletion]), since it
-/// is the only one with the tasks on screen.
+/// also takes ticks and new tasks from the others ([forwardCompletion],
+/// [forwardNewTask]), since it is the only one with the tasks on screen.
 ///
 /// Windows starts separate processes and guards the database with a named
 /// mutex instead (windows/runner/main.cpp).
@@ -31,6 +31,8 @@ class DatabaseLease {
   final bool _isApp;
   void Function(String taskId)? _onComplete;
   final _pending = <String>[];
+  void Function(String json)? _onAdd;
+  final _pendingAdds = <String>[];
 
   /// Waits until no other isolate holds the database, then holds it.
   ///
@@ -68,6 +70,23 @@ class DatabaseLease {
     return await _ask(holder, ['complete', taskId]) == true;
   }
 
+  /// Hands a new task, as JSON, to the app to add, if the app holds the
+  /// database; false otherwise, as for [forwardCompletion].
+  static Future<bool> forwardNewTask(String json) async {
+    final holder = IsolateNameServer.lookupPortByName(_name);
+    if (holder == null) return false;
+    return await _ask(holder, ['add', json]) == true;
+  }
+
+  /// Adds the tasks other isolates forward, like [onComplete].
+  set onAdd(void Function(String json) handler) {
+    _onAdd = handler;
+    for (final json in _pendingAdds) {
+      handler(json);
+    }
+    _pendingAdds.clear();
+  }
+
   /// Ticks off the tasks other isolates forward, once the app's tasks are
   /// loaded; ticks that came before wait until then.
   set onComplete(void Function(String taskId) handler) {
@@ -95,6 +114,11 @@ class DatabaseLease {
         final taskId = message[1] as String;
         final handler = _onComplete;
         handler == null ? _pending.add(taskId) : handler(taskId);
+        reply.send(true);
+      case 'add' when _isApp && message[1] is String:
+        final json = message[1] as String;
+        final handler = _onAdd;
+        handler == null ? _pendingAdds.add(json) : handler(json);
         reply.send(true);
       default:
         reply.send(false);

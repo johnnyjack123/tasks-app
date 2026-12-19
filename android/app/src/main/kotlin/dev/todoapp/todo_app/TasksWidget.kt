@@ -20,7 +20,9 @@ import org.json.JSONObject
 
 /**
  * The home-screen widget: the open tasks of one list or smart list, chosen
- * when the widget is placed (and again with a long press, Android 12+).
+ * when the widget is placed and again from its name. Its "+" adds a task
+ * ([QuickAddActivity]), the circle of a row ticks the task off
+ * ([WidgetTickWorker]), and the rest of a row opens it.
  *
  * The app writes a snapshot of every list whenever its tasks change
  * (lib/features/widget/home_widget.dart); the widget only reads it, so it
@@ -61,6 +63,31 @@ object TasksWidget {
         prefs(context).edit().remove(KEY_SOURCE + widgetId).apply()
     }
 
+    /**
+     * Ticks [taskId] off: gone from every widget at once, while an engine
+     * of the app's ticks it off in the database, which takes a moment; the
+     * snapshot it sends then is the real one.
+     */
+    fun complete(context: Context, taskId: String) {
+        val json = prefs(context).getString(KEY_SNAPSHOT, null)
+        if (json != null) {
+            val snapshot = JSONObject(json)
+            val sources = snapshot.optJSONArray("sources") ?: JSONArray()
+            for (i in 0 until sources.length()) {
+                val source = sources.getJSONObject(i)
+                val tasks = source.optJSONArray("tasks") ?: continue
+                val kept = JSONArray()
+                for (j in 0 until tasks.length()) {
+                    val task = tasks.getJSONObject(j)
+                    if (task.getString("id") != taskId) kept.put(task)
+                }
+                source.put("tasks", kept)
+            }
+            setSnapshot(context, snapshot.toString())
+        }
+        WidgetTickWorker.enqueue(context, taskId)
+    }
+
     fun update(context: Context, manager: AppWidgetManager, widgetId: Int) {
         val source = sourceOf(context, widgetId)
         val views = RemoteViews(context.packageName, R.layout.widget_tasks)
@@ -82,21 +109,52 @@ object TasksWidget {
             source?.optString("empty") ?: context.getString(R.string.widget_open_app),
         )
 
-        // A tap on a row opens its task; on the header, the app.
-        val open = Intent(context, MainActivity::class.java)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        views.setInt(R.id.widget_chevron, "setColorFilter", color(source))
+        views.setInt(R.id.widget_add, "setColorFilter", color(source))
+
+        // The rows' taps, to open or tick off, go through one activity: a
+        // list has one template for all its rows.
         views.setPendingIntentTemplate(
             R.id.widget_list,
             PendingIntent.getActivity(
-                context, widgetId, open,
-                // Mutable: each row fills in its task id.
+                context, widgetId,
+                Intent(context, WidgetClickActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                // Mutable: each row fills in what and which task.
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
             ),
         )
+        // Requests differ per widget by their data, so one widget's
+        // intent never stands in for another's.
+        val perWidget = Uri.parse("tasks-widget://$widgetId")
         views.setOnClickPendingIntent(
-            R.id.widget_header,
+            R.id.widget_choose,
             PendingIntent.getActivity(
-                context, -widgetId - 1, open,
+                context, widgetId,
+                Intent(context, TasksWidgetConfigureActivity::class.java)
+                    .setData(perWidget)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            ),
+        )
+        views.setOnClickPendingIntent(
+            R.id.widget_add,
+            PendingIntent.getActivity(
+                context, widgetId,
+                Intent(context, QuickAddActivity::class.java)
+                    .setData(perWidget)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    .putExtra(QuickAddActivity.EXTRA_SOURCE, source?.optString("id") ?: ""),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            ),
+        )
+        views.setOnClickPendingIntent(
+            R.id.widget_count,
+            PendingIntent.getActivity(
+                context, -widgetId - 1,
+                Intent(context, MainActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             ),
         )
@@ -156,9 +214,20 @@ class TasksWidgetService : RemoteViewsService() {
                 else context.getColor(R.color.widget_secondary),
             )
             row.setInt(R.id.widget_task_circle, "setColorFilter", accent)
+            val id = task.getString("id")
             row.setOnClickFillInIntent(
                 R.id.widget_task_row,
-                Intent().putExtra(GeofenceReminders.EXTRA_TASK_ID, task.getString("id")),
+                Intent().putExtra(GeofenceReminders.EXTRA_TASK_ID, id),
+            )
+            row.setOnClickFillInIntent(
+                R.id.widget_task_check,
+                Intent()
+                    .putExtra(GeofenceReminders.EXTRA_TASK_ID, id)
+                    .putExtra(WidgetClickActivity.EXTRA_COMPLETE, true),
+            )
+            row.setContentDescription(
+                R.id.widget_task_check,
+                context.getString(R.string.widget_complete, task.getString("title")),
             )
             return row
         }
@@ -172,7 +241,7 @@ class TasksWidgetService : RemoteViewsService() {
     }
 }
 
-/** Asks which list a new widget shows. */
+/** Asks which list a widget shows: when it is placed, and from its name. */
 class TasksWidgetConfigureActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -196,9 +265,13 @@ class TasksWidgetConfigureActivity : Activity() {
         val list = ListView(this)
         list.adapter = ArrayAdapter(
             this,
-            android.R.layout.simple_list_item_1,
+            android.R.layout.simple_list_item_single_choice,
             sources.map { it.getString("name") },
         )
+        list.choiceMode = ListView.CHOICE_MODE_SINGLE
+        val current = TasksWidget.sourceOf(this, widgetId)?.optString("id")
+        val index = sources.indexOfFirst { it.getString("id") == current }
+        if (index >= 0) list.setItemChecked(index, true)
         list.setOnItemClickListener { _, _, position, _ ->
             choose(widgetId, sources[position].getString("id"))
         }
@@ -207,7 +280,11 @@ class TasksWidgetConfigureActivity : Activity() {
 
     private fun choose(widgetId: Int, sourceId: String) {
         TasksWidget.choose(this, widgetId, sourceId)
-        TasksWidget.update(this, AppWidgetManager.getInstance(this), widgetId)
+        val manager = AppWidgetManager.getInstance(this)
+        TasksWidget.update(this, manager, widgetId)
+        // The rows of a widget chosen anew come from its existing adapter.
+        @Suppress("DEPRECATION")
+        manager.notifyAppWidgetViewDataChanged(widgetId, R.id.widget_list)
         setResult(RESULT_OK, Intent().putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widgetId))
         finish()
     }

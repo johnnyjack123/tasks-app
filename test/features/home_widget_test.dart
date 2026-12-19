@@ -6,7 +6,10 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:todo_app/design/design.dart';
 import 'package:todo_app/features/tasks/domain/models.dart';
+import 'package:todo_app/features/tasks/data/task_store.dart';
+import 'package:todo_app/features/tasks/ui/quick_add_sheet.dart';
 import 'package:todo_app/features/widget/home_widget.dart';
+import 'package:todo_app/features/widget/widget_quick_add.dart';
 
 import '../helpers/test_app.dart';
 
@@ -85,5 +88,72 @@ void main() {
       mode: AppThemeMode.light,
     );
     expect(sources, isEmpty);
+  });
+
+  test("the widget's + adds where the app's + would in that list", () {
+    final store = testStore();
+    final first = store.lists.first.id;
+    expect(widgetQuickAddTarget(store, 'list:list-einkauf'), (
+      listId: 'list-einkauf',
+      dueDate: null,
+      flagged: false,
+    ));
+    expect(widgetQuickAddTarget(store, 'smart:today'), (
+      listId: first,
+      dueDate: store.today,
+      flagged: false,
+    ));
+    expect(widgetQuickAddTarget(store, 'smart:flagged'), (
+      listId: first,
+      dueDate: null,
+      flagged: true,
+    ));
+    // A list deleted since the widget showed it: the first list instead.
+    expect(widgetQuickAddTarget(store, 'list:gone')?.listId, first);
+    expect(
+      widgetQuickAddTarget(
+        TaskStore(lists: const [], tasks: const []),
+        'smart:all',
+      ),
+      isNull,
+    );
+  });
+
+  test('a task from the quick add sheet comes through as JSON whole', () {
+    final store = testStore();
+    final draft = QuickAddDraft(
+      listId: 'list-einkauf',
+      title: 'Zitronen',
+      notes: 'Bio',
+      due: DateTime(2026, 12, 9),
+      time: const DayTime(17, 45),
+      flagged: true,
+    );
+    final again = QuickAddDraft.fromJson(
+      jsonDecode(jsonEncode(draft.toJson())) as Map<String, Object?>,
+    );
+    final task = again.addTo(store);
+    expect(
+      (task.title, task.notes, task.dueDate, task.dueTime, task.flagged),
+      ('Zitronen', 'Bio', DateTime(2026, 12, 9), const DayTime(17, 45), true),
+    );
+    // At the top, as in the app.
+    expect(
+      store.childrenOf('list-einkauf', includeCompleted: false).first.id,
+      task.id,
+    );
+
+    final plain = QuickAddDraft.fromJson(
+      jsonDecode(
+            jsonEncode(
+              const QuickAddDraft(listId: 'list-einkauf', title: 'x').toJson(),
+            ),
+          )
+          as Map<String, Object?>,
+    );
+    expect(
+      (plain.notes, plain.due, plain.time, plain.flagged),
+      ('', null, null, false),
+    );
   });
 }

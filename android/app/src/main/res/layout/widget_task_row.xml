@@ -6,24 +6,31 @@
     android:minHeight="40dp"
     android:gravity="center_vertical"
     android:orientation="horizontal"
-    android:paddingStart="4dp"
-    android:paddingTop="4dp"
+    android:paddingTop="2dp"
     android:paddingEnd="4dp"
-    android:paddingBottom="4dp">
+    android:paddingBottom="2dp">
 
-    <!-- Not a checkbox: completing from the home screen would need the
-         app's sync, so a tap opens the task instead. -->
-    <ImageView
-        android:id="@+id/widget_task_circle"
-        android:layout_width="18dp"
-        android:layout_height="18dp"
-        android:layout_marginEnd="10dp"
-        android:importantForAccessibility="no"
-        android:src="@drawable/widget_circle" />
+    <!-- Ticks the task off; the rest of the row opens it. Larger than the
+         circle, so a thumb hits it. -->
+    <FrameLayout
+        android:id="@+id/widget_task_check"
+        android:layout_width="36dp"
+        android:layout_height="36dp"
+        android:background="@drawable/widget_touch">
+
+        <ImageView
+            android:id="@+id/widget_task_circle"
+            android:layout_width="18dp"
+            android:layout_height="18dp"
+            android:layout_gravity="center"
+            android:importantForAccessibility="no"
+            android:src="@drawable/widget_circle" />
+    </FrameLayout>
 
     <LinearLayout
         android:layout_width="0dp"
         android:layout_height="wrap_content"
+        android:layout_marginStart="2dp"
         android:layout_weight="1"
         android:orientation="vertical">
 

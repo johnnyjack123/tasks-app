@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:ui';
 
@@ -31,8 +32,10 @@ import 'features/tasks/data/task_database.dart';
 import 'features/tasks/data/task_persistence.dart';
 import 'features/tasks/data/task_store.dart';
 import 'features/tasks/domain/models.dart';
+import 'features/tasks/ui/quick_add_sheet.dart';
 import 'features/tasks/ui/task_view_controller.dart';
 import 'features/widget/home_widget.dart';
+import 'features/widget/widget_quick_add.dart';
 import 'l10n/app_localizations.dart';
 import 'platform/android_background_sync.dart';
 import 'platform/database_lease.dart';
@@ -160,6 +163,12 @@ Future<void> main(List<String> args) async {
   DayTicker(store).start();
   ticks.attach(store);
   lease?.onComplete = ticks.complete;
+  lease?.onAdd = (json) {
+    final draft = QuickAddDraft.fromJson(
+      jsonDecode(json) as Map<String, Object?>,
+    );
+    if (store.listById(draft.listId) != null) draft.addTo(store);
+  };
 
   final attachments = AttachmentService(
     store: store,
@@ -340,11 +349,94 @@ Future<void> reminderButtonInBackground(NotificationResponse response) async {
   if (read == null || !read.complete) return;
   WidgetsFlutterBinding.ensureInitialized();
   DartPluginRegistrant.ensureInitialized();
+  await _changeBesideTheApp(
+    forward: () => DatabaseLease.forwardCompletion(read.taskId),
+    change: (store) => completeFromReminder(store, read.taskId),
+  );
+}
+
+/// Entry of a tick on the home-screen widget (TasksWidget.kt), in an engine
+/// of its own like [reminderButtonInBackground]; [taskIds] were ticked.
+@pragma('vm:entry-point')
+Future<void> widgetTickInBackground(List<String> taskIds) async {
+  WidgetsFlutterBinding.ensureInitialized();
+  DartPluginRegistrant.ensureInitialized();
+  try {
+    for (final taskId in taskIds) {
+      await _changeBesideTheApp(
+        forward: () => DatabaseLease.forwardCompletion(taskId),
+        change: (store) => completeFromReminder(store, taskId),
+      );
+    }
+  } finally {
+    // The engine is the widget's (WidgetTickWorker), which ends it now.
+    await AndroidBackgroundSync.finish();
+  }
+}
+
+/// Entry of the "+" on the home-screen widget: the quick add sheet over the
+/// home screen (QuickAddActivity.kt), for the list or smart list [args]
+/// names. The new task goes to the app if it runs, like a tick.
+@pragma('vm:entry-point')
+Future<void> widgetQuickAdd(List<String> args) async {
+  WidgetsFlutterBinding.ensureInitialized();
+  DartPluginRegistrant.ensureInitialized();
+  // Only reads, so the app may have the database open meanwhile; SQLite's
+  // write-ahead log lets both read.
+  final db = TaskDatabase.open();
+  final Map<String, String> values;
+  final TaskStore read;
+  try {
+    values = await AppSettingsStore(db).load();
+    read = (await TaskPersistence.open(db)).createStore();
+  } finally {
+    await db.close();
+  }
+  final target = widgetQuickAddTarget(read, args.firstOrNull ?? '');
+  if (target == null) {
+    await SystemNavigator.pop();
+    return;
+  }
+  final theme = ThemeController();
+  applyThemeSettings(theme, values);
+  final language = LanguageController()..locale = languageFromSettings(values);
+  runApp(
+    WidgetQuickAddApp(
+      store: read,
+      target: target,
+      theme: theme,
+      language: language,
+      onDone: (draft) async {
+        if (draft != null) {
+          final json = jsonEncode(draft.toJson());
+          await _changeBesideTheApp(
+            forward: () => DatabaseLease.forwardNewTask(json),
+            change: (store) {
+              if (store.listById(draft.listId) == null) return false;
+              draft.addTo(store);
+              return true;
+            },
+          );
+        }
+        await SystemNavigator.pop();
+      },
+    ),
+  );
+}
+
+/// Makes [change] to the tasks from an engine beside the app's: the app
+/// takes it through [forward] if it runs, so the list on screen follows;
+/// otherwise this opens the database and brings the reminders, places and
+/// widget up to date as well.
+Future<void> _changeBesideTheApp({
+  required Future<bool> Function() forward,
+  required bool Function(TaskStore store) change,
+}) async {
   // A background sync may hold the database for a while, and the app may
-  // start meanwhile; ask again until one of them takes the tick.
+  // start meanwhile; ask again until one of them takes the change.
   final deadline = DateTime.now().add(const Duration(seconds: 60));
   while (DateTime.now().isBefore(deadline)) {
-    if (await DatabaseLease.forwardCompletion(read.taskId)) return;
+    if (await forward()) return;
     final lease = await DatabaseLease.acquire(
       timeout: const Duration(seconds: 2),
     );
@@ -352,11 +444,11 @@ Future<void> reminderButtonInBackground(NotificationResponse response) async {
     final db = TaskDatabase.open();
     try {
       final label = await _completeLabelFrom(db);
-      await completeFromReminderInBackground(
+      await changeTasksInBackground(
         db: db,
-        taskId: read.taskId,
+        change: change,
         notifications: () => _reminderBackend(label),
-        afterTick: (store) => _updateAroundAndroid(db, store),
+        afterChange: (store) => _updateAroundAndroid(db, store),
       );
     } finally {
       await db.close();

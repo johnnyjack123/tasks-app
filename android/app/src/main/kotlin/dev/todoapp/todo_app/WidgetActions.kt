@@ -1,0 +1,137 @@
+package dev.todoapp.todo_app
+
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import androidx.work.Data
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.Worker
+import androidx.work.WorkerParameters
+import io.flutter.FlutterInjector
+import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.android.FlutterActivityLaunchConfigs
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.embedding.engine.dart.DartExecutor
+import io.flutter.plugin.common.MethodChannel
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+
+/**
+ * Where a tap on a row of the home-screen widget goes. A widget's list has
+ * a single tap template for all its rows, so both taps, open and tick off,
+ * start this activity, which shows nothing (Theme.NoDisplay) and passes on.
+ */
+class WidgetClickActivity : Activity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val taskId = intent.getStringExtra(GeofenceReminders.EXTRA_TASK_ID)
+        if (taskId != null) {
+            if (intent.getBooleanExtra(EXTRA_COMPLETE, false)) {
+                TasksWidget.complete(this, taskId)
+            } else {
+                startActivity(
+                    Intent(this, MainActivity::class.java)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                        .putExtra(GeofenceReminders.EXTRA_TASK_ID, taskId),
+                )
+            }
+        }
+        finish()
+    }
+
+    companion object {
+        const val EXTRA_COMPLETE = "dev.todoapp.todo_app.COMPLETE"
+    }
+}
+
+/**
+ * Ticks off a task from the widget in a windowless engine at the Dart entry
+ * `widgetTickInBackground` (lib/main.dart), which hands the tick to the app
+ * if it runs, as a reminder's button does.
+ */
+class WidgetTickWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
+    override fun doWork(): Result {
+        val taskIds = inputData.getStringArray(KEY_TASKS)?.toList() ?: return Result.success()
+        val main = Handler(Looper.getMainLooper())
+        val done = CountDownLatch(1)
+        var engine: FlutterEngine? = null
+        try {
+            // An engine must be created and driven on the main thread.
+            main.post {
+                try {
+                    engine = FlutterEngine(applicationContext).also { start(it, taskIds, done) }
+                } catch (error: RuntimeException) {
+                    done.countDown()
+                }
+            }
+            // The Dart side gives up after a minute per task; this only
+            // catches an engine that never answers.
+            done.await(3, TimeUnit.MINUTES)
+        } finally {
+            main.post { engine?.destroy() }
+        }
+        return Result.success()
+    }
+
+    private fun start(engine: FlutterEngine, taskIds: List<String>, done: CountDownLatch) {
+        // The same "done" as a background sync's (AndroidBackgroundSync.finish).
+        MethodChannel(engine.dartExecutor.binaryMessenger, "todo_app/background")
+            .setMethodCallHandler { call, result ->
+                if (call.method == "done") {
+                    result.success(null)
+                    done.countDown()
+                } else {
+                    result.notImplemented()
+                }
+            }
+        engine.dartExecutor.executeDartEntrypoint(
+            DartExecutor.DartEntrypoint(
+                FlutterInjector.instance().flutterLoader().findAppBundlePath(),
+                "widgetTickInBackground",
+            ),
+            taskIds,
+        )
+    }
+
+    companion object {
+        private const val KEY_TASKS = "tasks"
+
+        /**
+         * One after the other: each takes the database in turn anyway, and
+         * a tap was made just now, so Android runs it right away.
+         */
+        fun enqueue(context: Context, taskId: String) {
+            val request = OneTimeWorkRequestBuilder<WidgetTickWorker>()
+                .setInputData(Data.Builder().putStringArray(KEY_TASKS, arrayOf(taskId)).build())
+                .build()
+            WorkManager.getInstance(context)
+                .enqueueUniqueWork("widget-tick", ExistingWorkPolicy.APPEND_OR_REPLACE, request)
+        }
+    }
+}
+
+/**
+ * The "+" of the home-screen widget: the app's quick add sheet over the
+ * home screen, in an engine of its own at the Dart entry `widgetQuickAdd`
+ * (lib/main.dart). Its window is transparent and in a task of its own, so
+ * the app does not come up behind it.
+ */
+class QuickAddActivity : FlutterActivity() {
+    override fun getDartEntrypointFunctionName(): String = "widgetQuickAdd"
+
+    override fun getDartEntrypointArgs(): List<String> =
+        listOf(intent.getStringExtra(EXTRA_SOURCE) ?: "")
+
+    override fun getBackgroundMode(): FlutterActivityLaunchConfigs.BackgroundMode =
+        FlutterActivityLaunchConfigs.BackgroundMode.transparent
+
+    companion object {
+        /** The widget's list or smart list, as in its snapshot ("list:…"). */
+        const val EXTRA_SOURCE = "dev.todoapp.todo_app.SOURCE"
+    }
+}

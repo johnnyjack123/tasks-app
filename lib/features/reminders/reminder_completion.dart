@@ -57,11 +57,30 @@ Future<void> completeFromReminderInBackground({
   required String taskId,
   required Future<NotificationBackend?> Function() notifications,
   Future<void> Function(TaskStore store)? afterTick,
+}) => changeTasksInBackground(
+  db: db,
+  change: (store) => completeFromReminder(store, taskId),
+  notifications: notifications,
+  afterChange: afterTick,
+);
+
+/// Makes [change] to the tasks while the app is closed, e.g. from a reminder's
+/// button or the home-screen widget: loads the tasks, changes them, writes
+/// that back and, if [change] says anything changed, brings the reminders
+/// and [afterChange] up to date.
+///
+/// The caller holds the database alone (`DatabaseLease`, or the runner's
+/// lock on desktops).
+Future<void> changeTasksInBackground({
+  required TaskDatabase db,
+  required bool Function(TaskStore store) change,
+  required Future<NotificationBackend?> Function() notifications,
+  Future<void> Function(TaskStore store)? afterChange,
 }) async {
   final persistence = await TaskPersistence.open(db);
   final store = persistence.createStore();
-  final changed = completeFromReminder(store, taskId);
-  // Before anything that may fail: the tick is what was asked for.
+  final changed = change(store);
+  // Before anything that may fail: the change is what was asked for.
   await persistence.flush();
   if (!changed) return;
   final settings = AppSettingsStore(db);
@@ -77,5 +96,5 @@ Future<void> completeFromReminderInBackground({
       saveState: (state) => settings.save({reminderStateKey: state}),
     ).update();
   }
-  await afterTick?.call(store);
+  await afterChange?.call(store);
 }

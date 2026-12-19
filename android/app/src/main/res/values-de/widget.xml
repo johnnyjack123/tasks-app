@@ -3,5 +3,7 @@
     <string name="widget_description">Offene Aufgaben einer Liste</string>
     <string name="widget_choose_list">Welche Liste anzeigen?</string>
     <string name="widget_open_app">Öffne Tasks einmal, um dieses Widget zu füllen.</string>
+    <string name="widget_add">Neue Aufgabe</string>
+    <string name="widget_complete">„%1$s“ als erledigt markieren</string>
     <string name="places_channel">Orte</string>
 </resources>

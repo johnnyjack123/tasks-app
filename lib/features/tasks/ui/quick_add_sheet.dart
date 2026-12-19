@@ -20,42 +20,91 @@ Future<Task?> showQuickAdd(
   required TaskStore store,
   required QuickAddTarget target,
 }) async {
+  final draft = await showQuickAddDraft(context, store: store, target: target);
+  return draft?.addTo(store);
+}
+
+/// Asks for a new task like [showQuickAdd], but leaves adding it to the
+/// caller, e.g. to hand it to the app from the home-screen widget.
+Future<QuickAddDraft?> showQuickAddDraft(
+  BuildContext context, {
+  required TaskStore store,
+  required QuickAddTarget target,
+}) async {
   final tokens = context.tokens;
   final spacing = tokens.spacing;
   final form = _QuickAddSheet(store: store, target: target);
-  final draft = tokens.isTouchPlatform
-      ? await showAppSheet<_Draft>(
+  return tokens.isTouchPlatform
+      ? await showAppSheet<QuickAddDraft>(
           context: context,
           builder: (_) => SingleChildScrollView(
             padding: EdgeInsets.fromLTRB(spacing.lg, spacing.sm, spacing.md, 0),
             child: form,
           ),
         )
-      : await showAppModal<_Draft>(
+      : await showAppModal<QuickAddDraft>(
           context: context,
           dismissLabel: AppLocalizations.of(context).cancel,
           builder: (_) =>
               AppModalPanel(width: tokens.metrics.inspectorWidth, child: form),
         );
-  if (draft == null) return null;
-  return store.addTask(
-    listId: target.listId,
-    title: draft.title,
-    notes: draft.notes,
-    dueDate: draft.due,
-    dueTime: draft.time,
-    flagged: draft.flagged,
-    atTop: true,
-  );
 }
 
-typedef _Draft = ({
-  String title,
-  String notes,
-  DateTime? due,
-  DayTime? time,
-  bool flagged,
-});
+/// A task asked for in the quick add sheet, not added yet.
+@immutable
+class QuickAddDraft {
+  const QuickAddDraft({
+    required this.listId,
+    required this.title,
+    this.notes = '',
+    this.due,
+    this.time,
+    this.flagged = false,
+  });
+
+  factory QuickAddDraft.fromJson(Map<String, Object?> json) => QuickAddDraft(
+    listId: json['list'] as String,
+    title: json['title'] as String,
+    notes: json['notes'] as String? ?? '',
+    due: switch (json['due']) {
+      final String due => DateTime.parse(due),
+      _ => null,
+    },
+    time: switch (json['time']) {
+      final int minutes => DayTime.fromMinutes(minutes),
+      _ => null,
+    },
+    flagged: json['flagged'] == true,
+  );
+
+  final String listId;
+  final String title;
+  final String notes;
+  final DateTime? due;
+  final DayTime? time;
+  final bool flagged;
+
+  /// Adds the task at the top of its list.
+  Task addTo(TaskStore store) => store.addTask(
+    listId: listId,
+    title: title,
+    notes: notes,
+    dueDate: due,
+    dueTime: time,
+    flagged: flagged,
+    atTop: true,
+  );
+
+  Map<String, Object?> toJson() => {
+    'list': listId,
+    'title': title,
+    if (notes.isNotEmpty) 'notes': notes,
+    if (due case final due?)
+      'due': DateTime(due.year, due.month, due.day).toIso8601String(),
+    if (time case final time?) 'time': time.minutes,
+    if (flagged) 'flagged': true,
+  };
+}
 
 class _QuickAddSheet extends StatefulWidget {
   const _QuickAddSheet({required this.store, required this.target});
@@ -97,13 +146,16 @@ class _QuickAddSheetState extends State<_QuickAddSheet> {
 
   void _save() {
     if (!_canSave) return;
-    Navigator.of(context).pop<_Draft>((
-      title: _title.text,
-      notes: _showNotes ? _notes.text : '',
-      due: _due,
-      time: _due == null ? null : _time,
-      flagged: _flagged,
-    ));
+    Navigator.of(context).pop(
+      QuickAddDraft(
+        listId: widget.target.listId,
+        title: _title.text,
+        notes: _showNotes ? _notes.text : '',
+        due: _due,
+        time: _due == null ? null : _time,
+        flagged: _flagged,
+      ),
+    );
   }
 
   AppAccent _accent(BuildContext context) {

@@ -6,7 +6,16 @@
     <string name="widget_description">Open tasks of one list</string>
     <string name="widget_choose_list">Show which list?</string>
     <string name="widget_open_app">Open Tasks once to fill this widget.</string>
+    <string name="widget_add">New Task</string>
+    <string name="widget_complete">Mark \"%1$s\" as done</string>
     <string name="places_channel">Places</string>
-    <!-- The list choice when a widget is placed. -->
+    <!-- The list choice when a widget is placed, and from its name. -->
     <style name="WidgetConfigureTheme" parent="@android:style/Theme.Material.Light.Dialog.Alert" />
+    <!-- The quick add sheet over the home screen (QuickAddActivity.kt). -->
+    <style name="QuickAddTheme" parent="@android:style/Theme.Translucent.NoTitleBar">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:windowAnimationStyle">@null</item>
+    </style>
 </resources>

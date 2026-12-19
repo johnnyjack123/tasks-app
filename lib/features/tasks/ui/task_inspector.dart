@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/widgets.dart';
 
 import '../../../design/design.dart';
@@ -115,6 +113,17 @@ class _TaskInspectorState extends State<TaskInspector> {
     );
     _newSubtask.clear();
     _newSubtaskFocus.requestFocus();
+    // The new subtask pushes the field down, maybe under the keyboard.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final field = _newSubtaskFocus.context;
+      if (field == null || !field.mounted) return;
+      Scrollable.ensureVisible(
+        field,
+        alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+        duration: context.tokens.motion.standard,
+        curve: context.tokens.motion.enterCurve,
+      );
+    });
   }
 
   @override
@@ -143,20 +152,24 @@ class _TaskInspectorState extends State<TaskInspector> {
           children: [
             header,
             Expanded(
-              child: AppScrollView(
-                padding: EdgeInsets.fromLTRB(
-                  spacing.md,
-                  spacing.xs,
-                  spacing.md,
-                  spacing.xl +
-                      (asPage
-                          ? math.max(
-                              media.viewInsets.bottom,
-                              media.padding.bottom,
-                            )
-                          : 0),
+              // The keyboard shortens the page rather than covering its
+              // end, so the field being typed in scrolls into view.
+              child: Padding(
+                padding: EdgeInsets.only(
+                  bottom: asPage ? media.viewInsets.bottom : 0,
                 ),
-                child: _content(context, task),
+                child: AppScrollView(
+                  padding: EdgeInsets.fromLTRB(
+                    spacing.md,
+                    spacing.xs,
+                    spacing.md,
+                    spacing.xl +
+                        (asPage && media.viewInsets.bottom == 0
+                            ? media.padding.bottom
+                            : 0),
+                  ),
+                  child: _content(context, task),
+                ),
               ),
             ),
           ],

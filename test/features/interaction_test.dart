@@ -674,6 +674,37 @@ void main() {
         expect(find.bySemanticsLabel('Zurück, Einkaufen'), findsOneWidget);
       }, variant: touch);
 
+      testWidgets('subtasks typed one after another stay above the '
+          'keyboard', (tester) async {
+        await pumpTestApp(tester, size: phone);
+        await tapSidebar(tester, 'Einkaufen');
+        await fling(tester, tester.getCenter(find.text('Tomaten')), -250);
+        final field = find.widgetWithText(
+          CupertinoTextField,
+          'Neue Unteraufgabe',
+        );
+        await tester.ensureVisible(field);
+        await tester.tap(field);
+        await tester.pump();
+        // The keyboard takes the lower part of the screen.
+        const keyboard = 330.0;
+        tester.view.viewInsets = const FakeViewPadding(bottom: keyboard);
+        addTearDown(tester.view.resetViewInsets);
+        await tester.pumpAndSettle();
+
+        for (var i = 1; i <= 8; i++) {
+          await tester.enterText(field, 'Schritt $i');
+          await tester.testTextInput.receiveAction(TextInputAction.done);
+          await tester.pumpAndSettle();
+          expect(find.text('Schritt $i'), findsOneWidget);
+          expect(
+            tester.getRect(field).bottom,
+            lessThanOrEqualTo(phone.height - keyboard),
+            reason: 'after subtask $i',
+          );
+        }
+      }, variant: touch);
+
       testWidgets('the details go with a swipe toward the end, and the list '
           'stays', (tester) async {
         await pumpTestApp(tester, size: phone);

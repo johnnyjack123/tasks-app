@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -179,62 +177,66 @@ class _ShellPageState extends State<ShellPage> {
               SizedBox(height: media.padding.top),
               bar,
               Expanded(
-                child: AppScrollView(
-                  controller: _scroll,
-                  padding: EdgeInsets.only(
-                    bottom:
-                        math.max(
-                          media.viewInsets.bottom,
-                          media.padding.bottom,
-                        ) +
-                        spacing.xl,
-                  ),
-                  child: Center(
-                    child: ConstrainedBox(
-                      constraints: BoxConstraints(
-                        maxWidth: metrics.pageMaxWidth + 2 * gutter,
-                      ),
-                      child: Padding(
-                        padding: EdgeInsets.symmetric(horizontal: gutter),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Padding(
-                              key: _largeTitle,
-                              padding: EdgeInsetsDirectional.only(
-                                start: spacing.xs,
-                                bottom: spacing.lg,
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Semantics(
-                                    header: true,
-                                    child: Text(
-                                      widget.title,
-                                      style: typography.largeTitle.copyWith(
-                                        color: colors.textPrimary,
+                // The keyboard shortens the page rather than covering its
+                // end, so the field being typed in scrolls into view.
+                child: Padding(
+                  padding: EdgeInsets.only(bottom: media.viewInsets.bottom),
+                  child: AppScrollView(
+                    controller: _scroll,
+                    padding: EdgeInsets.only(
+                      bottom:
+                          (media.viewInsets.bottom == 0
+                              ? media.padding.bottom
+                              : 0) +
+                          spacing.xl,
+                    ),
+                    child: Center(
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: metrics.pageMaxWidth + 2 * gutter,
+                        ),
+                        child: Padding(
+                          padding: EdgeInsets.symmetric(horizontal: gutter),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Padding(
+                                key: _largeTitle,
+                                padding: EdgeInsetsDirectional.only(
+                                  start: spacing.xs,
+                                  bottom: spacing.lg,
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Semantics(
+                                      header: true,
+                                      child: Text(
+                                        widget.title,
+                                        style: typography.largeTitle.copyWith(
+                                          color: colors.textPrimary,
+                                        ),
                                       ),
                                     ),
-                                  ),
-                                  if (widget.intro case final intro?) ...[
-                                    SizedBox(height: spacing.xs),
-                                    Text(
-                                      intro,
-                                      style: typography.body.copyWith(
-                                        color: colors.textSecondary,
+                                    if (widget.intro case final intro?) ...[
+                                      SizedBox(height: spacing.xs),
+                                      Text(
+                                        intro,
+                                        style: typography.body.copyWith(
+                                          color: colors.textSecondary,
+                                        ),
                                       ),
-                                    ),
+                                    ],
                                   ],
-                                ],
+                                ),
                               ),
-                            ),
-                            for (final (index, child)
-                                in widget.children.indexed) ...[
-                              if (index > 0) SizedBox(height: spacing.xl),
-                              child,
+                              for (final (index, child)
+                                  in widget.children.indexed) ...[
+                                if (index > 0) SizedBox(height: spacing.xl),
+                                child,
+                              ],
                             ],
-                          ],
+                          ),
                         ),
                       ),
                     ),

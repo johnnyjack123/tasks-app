@@ -82,7 +82,7 @@ Nothing.
 - **Widget and keyboard (0.12.0)**: both row taps go through `WidgetClickActivity`; ticks run in
   `WidgetTickWorker`; "+" is the transparent `QuickAddActivity` handing tasks on like a tick. Pages end
   above the keyboard (outer `Padding`), so `showOnScreen` scrolls fields into view.
-- **Earlier sessions, in short** (README has the details): Linux uses `tasks_agent` from XDG autostart
+- **Earlier sessions, in short** (docs/DEVELOPMENT.md has the details): Linux uses `tasks_agent` from XDG autostart
   (whole plan via `NotificationBackend.settle`), not systemd timers; login name and user id are separate
   (`NextcloudAccount.user`/`.userId`), browser passwords are withdrawn at sign-out; `-Embedding` marks a
   toast start on Windows (window hidden until the click says what it wants); `packages/engine_channels`
@@ -95,7 +95,7 @@ Nothing.
   Glass on Windows (user, do not raise again); hidden repeats are marked (`Task.hiddenUntilDue`, synced);
   Android reminder buttons run in the plugin's engine and forward to the app's `DatabaseLease`; sheets
   complete after their exit animation (`route.completed`).
-- **Older, in short** (README): Task Scheduler background sync behind named mutexes; attachments copied
+- **Older, in short** (docs/DEVELOPMENT.md): Task Scheduler background sync behind named mutexes; attachments copied
   in, uploaded before the sync, never overwritten or deleted remotely; Apple's location alarm format;
   WorkManager on Android; IExpress setup; Secret Service on Linux; no Windows widgets (user declined).
 - **Touch rows**: the check circle takes taps over gutter and gap (`AppPressable.hitPadding`).

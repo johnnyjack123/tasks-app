@@ -1,0 +1,531 @@
+# Developing Tasks
+
+How the app is built, run, released and put together; the [README](../README.md) introduces it.
+Flutter, Windows first, Android second; macOS, Linux and iOS from the same code base.
+
+Status: lists, subtasks, due dates with optional times, details panel, drag & drop (mouse and touch)
+and keyboard control work and are stored in SQLite. Backups go to a JSON file, and Google Tasks can be
+imported (Settings → Data). Completed tasks move into a collapsible "Completed" section at the end of each list,
+flagged tasks lead their list, and a ticked task shows a toast with **Undo**. Links in titles and notes
+open in the browser. New tasks go to the top, right under the "New task" field above the list. A row
+shows at most two lines of title and of notes, the end of the second fading out (`AppTextEndFade`);
+the title opened for editing shows all of it. On desktops a time is picked from a list of quarter hours
+below the time field (`AppTimeField`, `AppTimeList`), which also takes a typed time, and the + button's
+calendar and times open below their buttons (`showAppPopover`).
+Tasks and lists sync with a Nextcloud account over CalDAV (see [Sync](#sync)). Custom title bar, Mica
+(drawn by the app, see below) and an optional Liquid Glass material are in. The UI is in German and
+English (Settings → Language); the app is called "Tasks" in every language. Files dropped on a task
+upload to Nextcloud ([Attachments](#attachments)); on Android and Windows, tasks can remind at a place
+([Location reminders](#location-reminders)), a deadline written into a task ("bis 24. Dezember") reminds
+ahead of it ([Deadlines](#deadlines)), and on Android a home-screen widget shows a list
+([Widget](#android-widget)).
+
+## Run
+
+```sh
+flutter run -d windows                    # debug, hot reload; empty database plus one list
+flutter run -d windows --dart-define=DEMO=true  # built-in sample data, nothing is saved
+flutter build windows --release           # build/windows/arm64/runner/Release/todo_app.exe on ARM64
+flutter build apk --release --target-platform android-arm64  # build/app/outputs/flutter-apk/app-release.apk
+```
+
+The release APK is signed with the debug key: fine for installing on your own phone, not for a store.
+
+### Releases
+
+Every version people use is a GitHub release with all builds attached. Nothing is built locally:
+
+```sh
+# bump version: in pubspec.yaml, commit, then
+powershell -ExecutionPolicy Bypass -File tool\release.ps1 [-NotesFile notes.md]
+```
+
+The script pushes, tags the commit `v<version>` with the notes as the tag message, and pushes the tag.
+That starts `.github/workflows/release.yml`, whose jobs run in parallel, each on a runner of its own
+architecture (nothing emulated): tests and analysis on Windows on ARM (where the goldens are made),
+Windows arm64 and x64, Linux x64 and arm64 (with the keyring test against a real gnome-keyring), and
+the arm64 APK. When all are green it publishes the release. Started by hand from the Actions tab, it
+builds a branch and keeps the files as run artifacts instead. `.github/workflows/ci.yml` runs analysis
+and tests on every push to `main`.
+
+The Windows build is packed (`tool/package_windows.ps1`) twice: a zip with `install.ps1` and a
+double-clickable `Install.cmd`, and `Tasks-<version>-windows-<arch>-setup.exe`, the same as a
+self-extracting IExpress package that installs and starts the app. A Flutter app is an exe plus its
+engine DLL and data folder, so the exe alone cannot run; the setup is the one file to download.
+
+The APK is signed with the debug key the earlier releases were built with, so it installs over them.
+The workflow takes that key from the repository secret `ANDROID_DEBUG_KEYSTORE` (the base64 of
+`~/.android/debug.keystore`), hands its path to Gradle in `TASKS_SIGNING_KEYSTORE` (the plugin's own
+default location differs on the runner, where it quietly made a new key), and checks the APK's
+certificate against `EXPECTED_SIGNER` before the release. Without the secret it refuses to release:
+
+```powershell
+[Convert]::ToBase64String([IO.File]::ReadAllBytes("$HOME\.android\debug.keystore")) |
+    gh secret set ANDROID_DEBUG_KEYSTORE --repo johnnyjack123/tasks-app
+```
+
+### Install on Windows
+
+```sh
+flutter build windows --release
+powershell -ExecutionPolicy Bypass -File tool\install_windows.ps1
+```
+
+Copies the build to `%LOCALAPPDATA%\Programs\Tasks`, adds "Tasks" to the Start menu and an entry
+under Settings → Apps (which uninstalls it). No administrator rights. Run it again after a new build to
+update; it closes a running copy first. `-Name` changes the Start menu name.
+
+It also registers the task **"Tasks Sync"** in Task Scheduler (every 15 minutes and at sign-in, only
+with a network) and the app as a notification sender; `uninstall_windows.ps1` removes both.
+
+Only one copy of the app runs at a time: starting it again brings the open window to the front.
+
+Data lives in `%APPDATA%\dev.todoapp\todo_app\tasks.sqlite` (tasks, lists, settings; WAL mode).
+`CompanyName` and `ProductName` in `windows/runner/Runner.rc` determine that path; do not change them casually.
+
+### Install on Linux
+
+From a release: download `Tasks-<version>-linux-<x64|arm64>.tar.gz`, unpack it and run `./install.sh`.
+It copies the app to `~/.local/opt/tasks` and adds "Tasks" to the applications menu; no root needed.
+`uninstall.sh` removes both. Data lives in `~/.local/share/dev.todoapp.todo_app`. The app needs GTK 3,
+and libsecret for the Nextcloud password; desktops have both. Reminders and background sync come from
+`tasks_agent` next to the app, which starts with the desktop (see [Sync](#sync)). The builds
+need glibc 2.35: Arch, Debian 12, Ubuntu 22.04 or newer.
+
+Window managers such as Hyprland, Sway or i3 need a notification service (`mako`, `dunst` or a shell that
+brings one) and do not read `~/.config/autostart`; have them start the agent themselves, or reminders
+only come once the app was opened after signing in:
+
+```sh
+~/.local/opt/tasks/tasks_agent ~/.local/share/dev.todoapp.todo_app/agent
+```
+
+To build it yourself (`flutter build linux --release`), see the packages the workflow installs in
+`.github/workflows/release.yml`; `tool/package_linux.sh` packs the build like a release.
+
+### Shortcuts
+
+| Keys | Action |
+|---|---|
+| `Ctrl+N` / `Ctrl+F` / `Ctrl+,` | new task / search / settings |
+| `↑` `↓` | select task; `Ctrl+↑` `Ctrl+↓` move it |
+| `Space` / `Enter` | complete / edit title |
+| `Ctrl+I` | details panel |
+| `Ctrl+Shift+F` / `Ctrl+T` | flag / due today |
+| `Del` | delete (with undo) |
+| `Tab` / `Shift+Tab` | indent / outdent (list views) |
+| `→` `←` | expand / collapse subtasks |
+| `Esc` | close details, deselect, clear search |
+
+On touch screens, a tap on a task opens its title for editing, with the keyboard; a double tap flags
+or unflags it (`TaskRow.doubleTapWindow`, 250 ms, which a single tap waits out). A long press holds a
+task or list: let go without moving and its menu opens; move on and it lifts to be dragged
+(`AppDraggable`). Menus and dialogs open as bottom sheets.
+Android's back button closes the details, then returns from a list to the sidebar.
+
+A flag pops on with a tilt, or dips as it goes off (`AppIconButton.pops`), and the task stays in its
+place for half a second (`AppMotion.flagLinger`) before it glides to its new one, lifted and landed as in
+a drag; flagged back within that time, it stays. Phones tap back (`AppHaptics`): firmly for a flag and
+for ticking a task off, heavily as a long press holds, lightly as a held row lifts, with a click as a
+drag's gap opens, the swipe actions snap open or a button is pressed, and a tick per step of the time
+wheel. Desktops have no haptics.
+
+The settings are a page of their own (`pushAppPage`, `ShellPage`) with grouped rows as on iOS
+(`AppFormSection`): the Nextcloud account, language and display options chosen from menus, reminders,
+backups, the Google import and the app's version. Connecting Nextcloud and the Google import are pages
+too. Escape, the back button and, on touch, a swipe toward the end go back.
+
+Pages run past their ends and spring back, as on iOS. On desktops the band is stiffer
+(`DesktopBouncingScrollPhysics`) and built for a touchpad, which Windows reports in steps of 30 to 60
+pixels: each step is braked as a finger's many small ones would be, a fling lands at an end with a small
+bump, and a swipe let go past an end snaps back before the next one. A short page such as the settings,
+which meets its end on nearly every swipe, so neither jumps out nor rocks further with each swipe.
+Pages scroll in a sliver viewport (`AppScrollView`), never a `SingleChildScrollView`, which puts a page
+held past its end back in range whenever it lays out: on a desktop the row sliding under the resting
+pointer lights up and does that, so the band let go under the fingers.
+
+On a phone (the narrow layout) the sidebar and the list are two pages (`AppPageTurn`): the list slides
+in over the sidebar, and a sideways swipe anywhere turns the page with the finger, toward the end back to
+the sidebar, toward the start forward to the last list; let go past halfway or flung, it turns, else it
+springs back.
+
+Swiping a task toward the start pulls its **details page** in under the finger, the same page turn one
+level deeper (`AppPageTurn.maybeOf(context).startForward()`); a swipe toward the end, the back button or
+Android's back sends it away. The details page has compact pickers for date and time, Android's month
+grid without its header and a pair of wheels (`showAppDatePicker`, `showAppTimePicker`), and
+**Delete task** at its end. A swipe toward the end over a
+row turns the page instead: a drag recognizer that knows its direction (`AppDirectionalDrag`) passes it
+on. Rows show only the flag button, no info button. With touch, task rows are one finger target (44 px)
+tall: title and circle are centred in that first line, and the circle takes taps across the gutter and the
+gap to the title.
+
+The round **+** at the bottom end adds a task at the top of the list from a sheet in the style of Google
+Tasks (`showQuickAdd`): title, notes, date and time, flag, **Save**. Smart lists fill in what they show
+(Today and Scheduled a date, Flagged the flag). The task is added once the sheet has slid away. Desktops
+have the + button too, opening the same form as a dialog, next to the inline "New task" field; their
+details stay a docked or floating panel.
+
+Touch platforms get their own type scale and sizes (`AppTypography.forPlatform`, `AppMetrics.of(…,
+touch: true)`): iOS's 17 pt body and 34 pt large title in heavier weights, a 24 px circle, larger badges
+and rows. Dark mode on a phone is black, as on iOS; light mode has a darker grouped grey behind the
+sidebar tiles, with secondary text darkened to keep its contrast.
+
+In debug builds the brush icon at the bottom of the sidebar opens the **design gallery**.
+
+### Native ARM64 on Windows on ARM
+
+`flutter build windows` targets the architecture of the Dart SDK that runs it. The SDK zip ships an x64
+Dart, which runs emulated and therefore builds x64. To switch an existing SDK to native ARM64, delete
+`bin\cache\engine-dart-sdk.stamp` and `bin\cache\flutter_tools.stamp` in the Flutter folder and run
+`flutter --version`; it downloads the ARM64 Dart and engine. `dart --version` should then say `windows_arm64`.
+
+## Tests
+
+```sh
+flutter test --exclude-tags golden          # logic, widgets, persistence, WCAG contrast of all tokens
+flutter test --tags golden                  # compare visual goldens (Windows on ARM64 only)
+flutter test --tags golden --update-goldens # regenerate after intended visual changes
+flutter test --enable-impeller test/design/glass_shader_test.dart  # the Liquid Glass shader (skipped otherwise)
+```
+
+The README's screenshots are rendered, not taken: `flutter test tool/screenshots/readme_screenshots_test.dart`
+draws the app as on Windows, in English with sample tasks of its own, over a wallpaper, into
+`docs/screenshots/`. It lives outside `test/`, so the suite never runs it; run it after a visible change.
+
+HTTP tests (the CalDAV client and sync against `test/helpers/fake_caldav.dart`) live in files without
+`testWidgets`: the widget test binding answers every HTTP request with 400.
+
+## Structure
+
+```
+lib/
+  design/               design system; feature code imports only design.dart
+    tokens/             colours, typography, spacing/metrics/radii, motion, elevation, glass, icons
+    theme/              AppThemeData (resolves tokens per brightness, density, separation, shape,
+                        material, window backdrop)
+    components/         primitives built only from semantic tokens
+    gallery/            every component in every state, light and dark side by side
+  features/
+    tasks/domain/       Task and TaskList, shaped after iCalendar VTODO
+    tasks/data/         TaskStore (in-memory source of truth), Drift database, TaskPersistence
+                        (writes changes with per-field dirty bits for the sync)
+    tasks/ui/           task list, rows, details panel/page, quick add sheet, list editor, drag & drop
+    settings/           settings page, language choice, and their storage
+    attachments/        files of tasks: Nextcloud WebDAV upload/download, drop targets, details section
+    reminders/          time reminders, location reminders (geofences) and the place picker
+    widget/             the snapshot the Android home-screen widget shows
+    sync/               Nextcloud account and page; ics/ (lossless iCalendar, VTODO mapping),
+                        dav_client, merge, sync_engine, sync_controller (when to sync), sync_button
+    shell/              sidebar, layout, navigation, shortcuts, ShellPage (frame of a page)
+  platform/             window chrome (title bar, caption buttons) behind an interface; the
+                        wallpaper source for Mica and the password cipher (DPAPI via dart:ffi,
+                        Android Keystore via a method channel)
+  l10n/                 ARB files (de, en); generated by `flutter gen-l10n`
+shaders/                liquid_glass.frag, the rim refraction on Impeller
+tool/                   install scripts; app_icon/ draws the icon in Dart and writes .ico and
+                        Android mipmaps: `flutter test tool/app_icon/generate_app_icon_test.dart`
+```
+
+After changing tables in `task_database.dart`, run `dart run build_runner build`, bump `schemaVersion`
+and add a step to `onUpgrade`: databases from earlier versions exist on users' machines.
+
+### Why Mica is drawn by the app
+
+Windows composes its Mica material only where a window is transparent to DWM, and the Flutter
+surface reaches DWM opaque: with Mica (`DWMWA_SYSTEMBACKDROP_TYPE`) set on the window it stays black.
+So the app paints Mica itself, the way Windows builds it: the desktop wallpaper
+(`%APPDATA%\Microsoft\Windows\Themes\TranscodedWallpaper`), heavily blurred, luminosity-blended
+with the theme tint and veiled by it, cut to the window's position on its monitor
+(`lib/platform/wallpaper_backdrop.dart`, `AppWallpaperBackdrop`). The runner reports every move and
+resize on the `todo_app/window_events` channel. An inactive window shows the plain tint, as Mica does.
+Other windows never show through; nothing in Flutter can see behind its own window.
+
+### Sync
+
+`SyncEngine.sync()` (`lib/features/sync/sync_engine.dart`) runs one round against the account's CalDAV home:
+
+- **Lists ↔ calendars** that hold VTODOs. A new local list first claims an existing calendar of the same
+  name, otherwise gets a new one (MKCALENDAR). Name and colour sync; icon and order stay local.
+- **Tasks ↔ VTODO resources.** Unchanged calendars are skipped by their sync token (or ctag). Otherwise
+  the etags are listed (calendar-query) and only changed resources fetched (calendar-multiget).
+- **No merge conflicts:** every local change marks its fields dirty (`TaskPersistence`). Pulling, the
+  server's version is taken except for the fields changed here, which win. Pushing uses `If-Match`; a 412
+  means the server changed meanwhile, so the task is pulled, merged the same way and pushed again.
+- **Unknown properties survive:** each task keeps the server's ICS, and writing only replaces the
+  properties the app owns, so alarms, categories or attachments set elsewhere are kept.
+- **Deletions** go both ways. Exception: a task deleted on the server but edited here is uploaded again,
+  so the edit is not lost. Moving a task to another list is a PUT in the new calendar plus a DELETE.
+- **Failures:** offline, wrong password or an untrusted certificate end the round; any other error skips
+  that item and is retried next round.
+- **Repeating tasks** (**Repeat** in the details: daily, weekdays, weekly, every 2 weeks, monthly,
+  yearly; a repeat needs a due date and sets today's if there is none, and clearing the date stops it)
+  are an `RRULE` with `DTSTART` on the due date, as Apple Reminders writes them.
+  Ticking one off works like Apple's: a completed copy (new UID) keeps the occurrence, and the task
+  moves on to its next date, the first one after both its due date and today, so a daily task done three
+  days late does not come back three times. `DTSTART` moves with it, and `COUNT` goes down by the
+  occurrences used. The app follows daily, weekly, monthly and yearly rules with `INTERVAL`, `BYDAY`
+  (also "2nd Tuesday"), `BYMONTHDAY`, `BYMONTH`, `COUNT` and `UNTIL` (`Recurrence`,
+  `lib/features/tasks/domain/recurrence.dart`). Other rules from other apps (`BYSETPOS`, hourly …) are
+  kept as they are and shown as "Custom", but ticking such a task off completes it.
+  A task moved on by a tick stays **out of sight until its next date** (as in Google Tasks): it leaves
+  every list, count and search except **Scheduled**, which shows it at that date and opens its details,
+  and comes back on its day (`DayTicker` tells the store at midnight and when the app returns). It still
+  reminds on that day. The mark goes with the due date as `X-TASKS-HIDDEN-UNTIL-DUE:TRUE`, so other
+  devices with this app hide it too; other apps ignore it. A future date picked by hand stays in sight.
+  A repeating task **left undone** moves on as its dates come (`TaskStore.catchUpRepeats`, at start, at
+  midnight and when the app returns): it shows the latest date that has come rather than the first it
+  missed, and nothing is added for the dates passed. Its reminder goes along: the notification of the
+  missed date stays up until the next date's replaces it under the same id (`Reminder.follows`), also
+  while the app is closed, so the task never shows two.
+
+`SyncController` decides when: at start, 2 s after the last local edit, every 5 minutes, when the app
+returns to the foreground, and from the button in the sidebar footer, which also shows the state.
+Signing in to another account resets the sync state, so the new server is filled from the local data.
+
+**While the app is closed (Windows):** Task Scheduler starts `todo_app.exe --background-sync`. The
+runner (`windows/runner/main.cpp`) then starts a Flutter engine without a window on the Dart entry
+`backgroundSync` (`lib/main.dart`), which syncs once, updates the reminders and ends the process: about
+half a second and 50 MB, nothing resident in between. A named mutex held by the open app makes the
+background run skip itself, since both keep the tasks in memory and would overwrite each other's edits.
+
+**While the app is closed (Android):** WorkManager hands `SyncWorker` (`BackgroundSync.kt`) to Android's
+job scheduler, about every 15 minutes (the shortest period Android allows) and only with a network.
+Android batches it with other apps' jobs and defers it while the phone sleeps (Doze), so it is not an
+alarm and keeps nothing running: a run starts a Flutter engine without a window on the same
+`backgroundSync`, which also updates the watched places, then reports back and the engine is shut
+down. It is scheduled only while an account is set up. A run skips itself while the app is open (the
+app syncs on its own then), and an app started during a run waits for it before opening the database.
+
+**While the app is closed (Linux):** no service for timed jobs or scheduled notifications works on every
+desktop, so a small program does both: `tasks_agent` (`linux/runner/agent.cc`), next to the app in the
+bundle. The app starts it and enters it in `~/.config/autostart` once there is a reminder or an account
+(`LinuxAgent`, `lib/platform/linux_agent.dart`), and leaves it notes in the `agent` folder beside the
+database. It links neither Flutter nor GTK, sleeps on a wall-clock timer until something is due, and ends
+when there is nothing to wait for. Every 15 minutes it starts `todo_app --background-sync`. Flutter on
+Linux only runs with a view and only starts at `main`, so such a run has a window that is never shown
+(`background.cc`), and `main` looks at the arguments. It skips itself while the app is open (a lock file,
+`data_lock.cc`) and while the keyring is locked, which would otherwise ask for its password out of nowhere.
+
+### Reminders
+
+Open tasks with a due time notify at that time; tasks with only a date at a settable time (09:00 by
+default; Settings → Reminders). A task with a place reminds there instead ([Location
+reminders](#location-reminders)). The system delivers them, also while the app is closed: scheduled toasts
+on Windows, exact alarms on Android (rescheduled after a reboot). `ReminderScheduler` hands the platform
+only the difference to what it holds, which is remembered in the settings (Linux gets the whole plan,
+`NotificationBackend.settle`), and schedules at most the
+60 soonest. Clicking a reminder opens its task; its **Mark as done** button ticks it off (a repeating
+task moves on, out of sight). On Android the button runs without opening the app, in an engine the
+plugin starts (`reminderButtonInBackground` in `lib/main.dart`): it hands the tick to the app if the
+app runs, otherwise it opens the database itself and updates the reminders. The app, a background
+sync and the button never have the database open together (`DatabaseLease`, a port registered with
+`IsolateNameServer`). On Windows a running app takes the button directly; a closed one is started with
+its window hidden, ticks the task off and ends. On Linux `tasks_agent` shows the reminders through the
+desktop's notification service and hands a click to the running app over D-Bus, or starts one: with
+`--open-task <id>`, or without a window with `--complete-task <id>`. One that came due while the computer
+was off shows after the next sign-in.
+
+#### Deadlines
+
+A deadline written into a task's title or notes reminds ahead of it (`lib/features/reminders/deadlines.dart`):
+"Bis 24. Dezember", "Abgabe bis 20.12. um 18 Uhr", "spätestens Ende Januar", "due by March 3", ISO dates.
+It needs a word for it ("bis", "spätestens", "Frist", "fällig", "by", "until", "due", ...) followed by a
+date with a month; a day alone ("bis zum 17.") is not taken, as it would come round every month. A year-less
+date is the nearest such day. Settings → Deadlines turns it off and sets the first reminder (the day itself
+up to two weeks ahead) and how often after that (once, daily, every two days, weekly); they come at the
+all-day time, each under a key of its own (`<task>#deadline:<date>`), only for open tasks, never twice on
+the day of the task's own reminder, and only the latest past one stays shown. The details show the deadline
+found and when it reminds.
+
+Windows specifics: `flutter_local_notifications_windows` is vendored in `packages/` because upstream
+needs ATL, which Visual Studio lacks for ARM64 (`PATCHED.md`). Windows silently drops scheduled toasts
+of a sender that never showed one; `install_windows.ps1` shows one without a banner and removes it. A
+clicked toast starts the app through a COM class the runner registers on every start.
+
+### Attachments
+
+Drop files from Explorer onto a task row or its details, or use "Add File" in the details. The file is
+copied into the app's folder at once, so it is safe offline and the original may move; the next sync
+uploads it to `Tasks/<task title> (<id>)/` in the user's Nextcloud files (WebDAV, never overwriting: a
+name that exists gets " (2)") and the task keeps only the link, as an iCalendar `ATTACH` with `FILENAME`,
+`FMTTYPE` and `SIZE` (RFC 8607 parameters, as Nextcloud and Apple write them). Other devices download a
+file when it is shown, into a cache; images preview in the details, decoded at display size. A click
+opens the file in its app, the arrow saves a copy, and on Windows a file can be dragged out of the
+details into Explorer (`windows/runner/file_drag.cpp`, OLE drag and drop). Removing an attachment
+removes the link only; the file stays in Nextcloud. Links to other servers open in the browser and are
+never fetched with the Nextcloud password.
+
+### Location reminders
+
+On Android and Windows a task can remind when arriving at or leaving a place (details → Location: on
+Android search by address or take the current position; on Windows, which has no geocoder, pick a saved
+place or take the current position). Android watches the places itself (Play services geofences,
+`GeofenceReminders.kt`), also while the app is closed and after a reboot; it needs location access
+"all the time". When a place is reached while the phone is locked or the screen is off, the reminder is
+held and shown once the phone is unlocked: a non-waking alarm re-checks only while the screen is on, so
+holding costs nothing while the phone sleeps. Each place reminds once until it is changed. Task rows
+show the place and whether arriving or leaving reminds.
+
+**With a date**, the place counts only from then: from the due time, or the start of the day for a
+date alone, and the task gets no time reminder. Android registers the place when that time comes, from
+an exact alarm, so this works with the app closed; a repeating task waiting for its next date is
+registered ahead the same way.
+
+**Against false arrivals:** Android counts a position as inside a place when the place lies within the
+position's uncertainty, so a coarse fix from cell towers, as after a night in airplane mode, can
+"arrive" kilometres away. An arrival therefore needs two minutes inside (`GEOFENCE_TRANSITION_DWELL`),
+and every arrival or departure is checked against the position behind it; one too vague to tell is
+checked with a fresh high-accuracy fix, then up to five more times two minutes apart, before it reminds.
+
+**Saved places:** a place found or taken from the current position can be saved under a name such as
+"Home" (in the place sheet, "Save Place"); saved places are listed first there and renamed or removed in
+Settings → Saved Places. A task picked from one takes its name, and any place within 50 m of a saved one
+shows under the saved name. With a Nextcloud account they sync through the user's files
+(`lib/features/reminders/places_sync.dart`), after the tasks: one readable JSON file per place in
+`Tasks/data/places/` (`Home.json`: id, name, latitude, longitude, address, modified), named after the
+place, while the id inside says which place it is. Only files whose ETag changed are read; writes use
+`If-Match`/`If-None-Match`, a rename is a WebDAV `MOVE`, a removal a `DELETE` with `If-Match`, so nothing
+is overwritten unseen. Of a place changed on two devices the later change wins, a change wins over a
+removal elsewhere, places saved under the same name on two devices before they synced become one, and a
+deleted folder makes every device upload its places again. Locally they stay offline-first in the
+settings table (`places.saved`, with what changed since the last sync).
+
+**Settings** sync the same way, in one readable file beside the places, `Tasks/data/settings.json`
+(`lib/features/settings/settings_sync.dart`): the appearance (light/dark, density, separation, corners,
+Liquid Glass), the language, folded subtasks (one entry per task, so folding on two devices merges), the
+all-day reminder time and the deadline settings. Each entry carries when it changed; a sync compares with
+the entries of the last one (`sync.settings.base`) to tell which side changed what, and of a setting changed
+on both the later change wins (`AppSettingsStore.save` notes local changes as `sync.changed.<key>`). A
+device that never synced takes on the file's settings. The account, whether a device notifies or checks
+places, the window backdrop and the Google client stay on each device.
+
+**On Windows** (Settings → Location Reminders on This PC, off by default) the app looks where the PC is
+every 5 minutes, the background task every 15 while it is closed, through a runner channel over
+`Windows.Devices.Geolocation` (`windows/runner/location.cpp`, C++/WinRT from the Windows SDK), which
+locates by the Wi-Fi networks around, typically to about 100 m. A place reminds when the PC went in or
+out between two looks (`lib/features/reminders/place_watch.dart`); positions vaguer than 250 m or the
+place's radius decide nothing. Windows must allow "Let desktop apps access your location".
+
+**Once across devices:** a place that reminded on one device is written into the task as the location
+alarm's `ACKNOWLEDGED` (RFC 9074), and the other devices stop watching it once they sync; the next date
+of a repeating task arms it again. Android hands its fired places to Dart (`takeFired`) in the app and
+before each background sync, so the mark goes up in the same run. Within the sync delay two devices may
+still both remind.
+
+The place syncs as Apple Reminders stores it, a `VALARM` with `X-APPLE-PROXIMITY` (ARRIVE/DEPART) and
+`X-APPLE-STRUCTURED-LOCATION` (`geo:` URI, radius, title), so iPhones show the same reminder. Linux shows
+a synced place but cannot watch it.
+
+### Android widget
+
+Long-press the home screen → Widgets → Tasks, then choose a list or smart list; the name at the top
+chooses again. The widget shows its open tasks with due dates; a tap opens the task, a tap on its
+circle ticks it off, and "+" opens the app's quick add sheet over the home screen (`QuickAddActivity`,
+a transparent activity running the Dart entry `widgetQuickAdd`), adding where the app's "+" would in
+that list. From Android 12 on, a ticked row fills its circle with the app's spring, stays checked for the
+app's 800 ms (a second tap takes it back) and then fades while the rows below move up: the rows are the
+widget's own views (`layout-v31/widget_tasks_rows.xml`, kept by stable ids, `animateLayoutChanges`), so
+they do not scroll. Before Android 12 the widget is a scrolling list the tick leaves at once. Then a
+short-lived engine (`WidgetTickWorker`, Dart entry `widgetTickInBackground`) completes the task; like a new task from the sheet, it goes to the app if the
+app holds the database (`DatabaseLease`), otherwise into the database directly. The app writes a snapshot of every list whenever tasks
+change (`lib/features/widget/home_widget.dart`), so the widget needs no process of its own and never
+wakes the phone. Windows has no equivalent for an unpackaged app: its widgets board only takes apps with
+package identity (MSIX).
+
+### Backups and imports
+
+Settings → Data:
+
+- **Export backup** writes every list and task to a JSON file (`lib/features/backup/backup.dart`), with
+  attachment links and places; files not uploaded yet exist on this device only and are left out.
+- **Import backup** adds what the file has and the app does not, by id. Nothing is changed or deleted, so
+  importing an old backup never undoes later edits, and importing twice adds nothing twice.
+- **Import from Google Tasks** works the same way, only adding. Google lists whose name exists here (any
+  case) fill that list; others become new lists. Two sources:
+  - **Takeout** (no setup): at [takeout.google.com](https://takeout.google.com) select only "Tasks",
+    unzip, and choose `Takeout/Tasks/Tasks.json`.
+  - **Google account**: needs a one-time OAuth client of your own, since an app cannot ship one:
+    1. In the [Google Cloud Console](https://console.cloud.google.com/) create a project.
+    2. APIs & Services → Library → **Google Tasks API** → Enable.
+    3. Google Auth Platform → Branding: app name and your e-mail. Audience: External, and add your own
+       Google account as a test user (the app can stay in "Testing").
+    4. Clients → Create client → type **Desktop app**. Copy the client ID and secret into the import
+       dialog; they are remembered.
+    5. Sign in. Google warns that the app is not verified; it is your own, so continue.
+
+  The sign-in uses the system browser and a redirect to a local port with PKCE; the token is kept in
+  memory for the one read (`tasks.readonly`) and never stored.
+
+  The Tasks API gives due dates without a time of day
+  ([reference](https://developers.google.com/workspace/tasks/reference/rest/v1/tasks)); Takeout may
+  carry times (`scheduled_time`), which the import uses when present.
+
+  Takeout also keeps every past occurrence of a repeating task, including the ones never done, which
+  Google hides (`visibility: PAST_HIDDEN`); a daily series leaves hundreds. The import leaves those out,
+  and importing again removes the ones an earlier version added if they are still open. The series
+  themselves are in the list's `recurrences` (daily, weekly on given days, monthly on the nth weekday,
+  an end date, `stopped`); the API has none of this. A series that still runs becomes one repeating
+  task: its open occurrence, or, without one, a task due on its next date at the time the latest
+  occurrence had. Done occurrences stay as history; stopped and ended series bring no repeat.
+
+### Languages
+
+Every UI text is a key in `lib/l10n/app_<code>.arb` (English is the template). To add a language, add
+`app_<code>.arb` with every key, including `languageName` (the language's name in itself), and run
+`flutter gen-l10n`; the language setting lists it by itself. `test/l10n/arb_parity_test.dart` fails if a
+file lacks a key.
+
+### Signing in to Nextcloud
+
+Settings → Nextcloud → **Sign In with Browser** uses Nextcloud's Login Flow v2
+(`lib/features/sync/nextcloud_login.dart`): the server names a page, the app opens it in the browser and
+asks once a second whether access was granted there, for up to 20 minutes. It then gets an app password
+of its own, so two-factor and single sign-on work and the app never sees the user's password. Addresses
+the server names are only opened if they are web pages, and stay on https if the server was reached that
+way. Signing out withdraws that password on the server. An app password made by hand works too and is left
+alone. The user id in the server's paths may differ from the name someone signs in with (an email address,
+say); the connection check asks the server for it (`NextcloudAccount.userId`).
+
+### Account storage
+
+The Nextcloud address and user name are stored in the settings table. The app password is sealed
+(`lib/platform/secret_cipher.dart`), so a copied database does not reveal it:
+
+- **Windows:** DPAPI, bound to the Windows user account; the same protection the Windows credential
+  manager uses for its entries.
+- **Android:** AES-GCM with a key in the Android Keystore (`android/.../SecretBox.kt`), which never leaves
+  the device. A backup restored on another phone cannot open it; the app then asks for the password again.
+
+- **Linux:** the desktop's keyring (GNOME Keyring, KWallet) through libsecret and the Secret Service
+  (`lib/platform/secret_service_cipher.dart`); the password lives there, encrypted with the login
+  password, and the database only names the keyring item.
+
+macOS and iOS need their own `SecretCipher` (Keychain) before the account settings show there.
+
+### Liquid Glass
+
+`AppSurface` builds the material from backdrop filters: blur, saturation, tint and sheen, plus a rim that
+bends what lies beyond the panel's edge into it, like the lip of a lens.
+
+- **Android and iOS (Impeller):** the rim is a fragment shader (`shaders/liquid_glass.frag`, passed to
+  `ImageFilter.shader`). It moves every pixel smoothly along the edge's normal and bends red, green and
+  blue slightly differently, the faint colour fringe of real glass.
+- **Windows and Linux (Skia):** shader filters on the backdrop need Impeller, which Flutter does not use
+  there yet. The rim is imitated with a few scaled copies of the backdrop, each clipped to a ring.
+
+Only what the app itself draws can be refracted: Flutter cannot see behind its own window. Native code
+would not change that on Windows: the compositor lends an app what lies behind its window only through
+`HostBackdropBrush`, whose effect graph takes blur, tint, saturation and lighting but no displacement or
+pixel shader ([Win2D: `DisplacementMapEffect` is NoComposition](https://microsoft.github.io/Win2D/WinUI2/html/T_Microsoft_Graphics_Canvas_Effects_DisplacementMapEffect.htm)),
+so it can blur the desktop behind the window but not bend it.
+
+### Design-token rules
+
+- Components use semantic tokens only (`colors.textSecondary`, `spacing.md`, `motion.quick`), never literal values.
+- Every theme axis is a token switch: light/dark, density (comfortable/compact), separation (shadow/hairline),
+  shape (rounded/subtle), material (solid/Liquid Glass), window backdrop (solid/Mica), motion
+  (standard/reduced, following the OS setting).
+- Floating surfaces go through `AppSurface`, the one place where the material changes.
+- `test/design/contrast_test.dart` enforces WCAG contrast for every foreground/background pairing, including
+  text on glass over the app's own surfaces.
+- New or changed components get an entry in the design gallery, checked in light and dark.

@@ -80,7 +80,7 @@ jobs:
             echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/signing.keystore"
             echo "TASKS_SIGNING_KEYSTORE=$RUNNER_TEMP/signing.keystore" >> "$GITHUB_ENV"
           elif [ "$RELEASING" = true ]; then
-            echo "::error::Secret ANDROID_DEBUG_KEYSTORE is missing; see README, Releases."
+            echo "::error::Secret ANDROID_DEBUG_KEYSTORE is missing; see docs/DEVELOPMENT.md, Releases."
             exit 1
           else
             echo "::warning::No ANDROID_DEBUG_KEYSTORE; this APK will not install over released ones."

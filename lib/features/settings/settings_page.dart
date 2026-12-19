@@ -9,7 +9,9 @@ import '../google/google_client_controller.dart';
 import '../google/google_import_page.dart';
 import '../reminders/reminder_scheduler.dart';
 import '../reminders/reminder_settings_section.dart';
+import '../reminders/place_watch_section.dart';
 import '../reminders/saved_places_section.dart';
+import '../reminders/windows_places.dart';
 import '../shell/shell_page.dart';
 import '../shell/task_services.dart';
 import '../sync/account_page.dart';
@@ -211,6 +213,9 @@ class _SettingsPage extends StatelessWidget {
               :final places,
             ) when places != null || savedPlaces.places.isNotEmpty)
               SavedPlacesSection(controller: savedPlaces),
+            if (TaskServices.maybeOf(context)?.places
+                case final WindowsPlaces places)
+              PlaceWatchSection(places: places),
             _DataSection(store: store),
             AppFormSection(
               footer: l10n.googleImportIntro,

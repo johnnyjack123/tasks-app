@@ -951,6 +951,38 @@ class AppLocalizationsDe extends AppLocalizations {
       'Dein Handy erinnert dich, wenn du ankommst oder gehst, auch wenn Tasks geschlossen ist. Ist es gesperrt, wartet die Erinnerung, bis du es entsperrst.';
 
   @override
+  String get locationIntroPc =>
+      'Dieser PC schaut alle paar Minuten, wo er ist, und erinnert dich beim Ankommen oder Gehen, dein Handy ebenso. Hat dich eins erinnert, bleiben die anderen still.';
+
+  @override
+  String get locationIntroPcOff =>
+      'Dein Handy erinnert dich beim Ankommen oder Gehen. Damit auch dieser PC erinnert, schalte in den Einstellungen „Orte auf diesem PC prüfen“ ein.';
+
+  @override
+  String get locationPermissionPc =>
+      'Windows lässt Tasks den Standort nicht lesen. Schalte in den Einstellungen die Ortungsdienste und „Desktop-Apps Zugriff auf deinen Standort erlauben“ ein.';
+
+  @override
+  String get locationOpenSettings => 'Einstellungen öffnen';
+
+  @override
+  String get placesWatchSection => 'Orts-Erinnerungen auf diesem PC';
+
+  @override
+  String get placesWatch => 'Orte auf diesem PC prüfen';
+
+  @override
+  String get placesWatchHint => 'Anhand der WLANs in der Nähe';
+
+  @override
+  String get placesWatchFooter =>
+      'Tasks schaut alle 5 Minuten, wo dieser PC ist, bei geschlossener App alle 15, und erinnert dich, wenn du am Ort einer Aufgabe ankommst oder ihn verlässt. Was auf einem Gerät erinnert hat, bleibt auf den anderen still, sobald sie abgeglichen haben.';
+
+  @override
+  String get placesWatchDenied =>
+      'Windows lässt Tasks den Standort nicht lesen.';
+
+  @override
   String get locationPermissionNeeded =>
       'Tasks braucht deinen Standort „immer“, um Ankünfte zu bemerken, während es geschlossen ist.';
 

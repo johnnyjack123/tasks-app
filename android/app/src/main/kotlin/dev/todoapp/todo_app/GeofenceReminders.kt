@@ -49,6 +49,7 @@ object GeofenceReminders {
     private const val KEY_HELD = "held"
     private const val KEY_ARMED = "armed"
     private const val KEY_CHECKS = "checks"
+    private const val KEY_TO_REPORT = "toReport"
     private const val CHANNEL = "places"
     const val EXTRA_TASK_ID = "dev.todoapp.todo_app.TASK_ID"
 
@@ -278,12 +279,25 @@ object GeofenceReminders {
         )
     }
 
+    /**
+     * The fences that went off since the last call, each with the time
+     * ("at"), as a JSON list: Dart marks their tasks as reminded, so other
+     * devices stay quiet (GeofenceScheduler.update).
+     */
+    @Synchronized
+    fun takeFired(context: Context): String {
+        val fired = prefs(context).getString(KEY_TO_REPORT, "[]")!!
+        prefs(context).edit().remove(KEY_TO_REPORT).commit()
+        return fired
+    }
+
     /** Fences went off: notify now, or once the phone is unlocked. */
     private fun onTriggered(context: Context, triggered: List<JSONObject>) {
         if (triggered.isEmpty()) return
         // Each place reminds once; changing the place arms it again.
         val fired = firedKeys(context) + triggered.map { key(it) }
         prefs(context).edit().putStringSet(KEY_FIRED, fired.toSet()).apply()
+        report(context, triggered)
         val held = held(context).apply { triggered.forEach { put(it) } }
         prefs(context).edit().putString(KEY_HELD, held.toString()).apply()
         deliverIfUnlocked(context)
@@ -316,6 +330,24 @@ object GeofenceReminders {
         }
         for (i in 0 until held.length()) notify(context, held.getJSONObject(i))
         prefs(context).edit().remove(KEY_HELD).apply()
+    }
+
+    @Synchronized
+    private fun report(context: Context, triggered: List<JSONObject>) {
+        val now = System.currentTimeMillis()
+        val list = JSONArray(prefs(context).getString(KEY_TO_REPORT, "[]"))
+        for (fence in triggered) {
+            list.put(
+                JSONObject()
+                    .put("id", fence.getString("id"))
+                    .put("latitude", fence.getDouble("latitude"))
+                    .put("longitude", fence.getDouble("longitude"))
+                    .put("leaving", fence.getBoolean("leaving"))
+                    .put("notBefore", fence.optLong("notBefore", 0L))
+                    .put("at", now),
+            )
+        }
+        prefs(context).edit().putString(KEY_TO_REPORT, list.toString()).commit()
     }
 
     private fun notify(context: Context, fence: JSONObject) {

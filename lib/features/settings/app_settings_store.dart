@@ -131,6 +131,11 @@ class AppSettingsStore {
   /// Like [bindTheme], for the tasks whose subtasks are folded away. Tasks
   /// that are gone from [store] are forgotten here, so the record does not
   /// grow forever.
+  Future<void> bindPlaceWatch(ValueNotifier<bool> watching) async {
+    watching.value = (await load())[placeWatchKey] == 'true';
+    watching.addListener(() => save({placeWatchKey: '${watching.value}'}));
+  }
+
   Future<void> bindCollapsed(
     TaskViewController controller,
     TaskStore store,
@@ -151,8 +156,14 @@ class AppSettingsStore {
 }
 
 const _collapsed = 'view.collapsed';
+
 /// The saved places and their sync state ([PlacesState.encode]).
 const savedPlacesKey = 'places.saved';
+
+/// Whether this PC checks places itself ('true'), and what the last look
+/// found (`encodeSides`).
+const placeWatchKey = 'places.watchHere';
+const placeSidesKey = 'places.sides';
 
 /// The stored ids of tasks with folded subtasks; none for anything else.
 @visibleForTesting

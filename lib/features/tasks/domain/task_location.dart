@@ -13,6 +13,7 @@ class TaskLocation {
     required this.longitude,
     this.radius = defaultRadius,
     this.trigger = LocationTrigger.arriving,
+    this.acknowledged,
   });
 
   factory TaskLocation.fromJson(Map<String, Object?> json) => TaskLocation(
@@ -23,6 +24,10 @@ class TaskLocation {
     trigger: json['trigger'] == 'leaving'
         ? LocationTrigger.leaving
         : LocationTrigger.arriving,
+    acknowledged: switch (json['ack']) {
+      final int ms => DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true),
+      _ => null,
+    },
   );
 
   /// In metres. Below about 100 m, Android's geofences get unreliable.
@@ -36,6 +41,11 @@ class TaskLocation {
   final double radius;
   final LocationTrigger trigger;
 
+  /// When the reminder went off on some device, UTC; synced as the alarm's
+  /// ACKNOWLEDGED (RFC 9074 §6), so the others stay quiet.
+  final DateTime? acknowledged;
+
+  /// A changed place reminds again: the copy is not [acknowledged].
   TaskLocation copyWith({double? radius, LocationTrigger? trigger}) =>
       TaskLocation(
         title: title,
@@ -45,12 +55,34 @@ class TaskLocation {
         trigger: trigger ?? this.trigger,
       );
 
+  /// This place, its reminder gone off at [at]; whole seconds, as iCalendar
+  /// keeps it.
+  TaskLocation acknowledgedAt(DateTime at) => TaskLocation(
+    title: title,
+    latitude: latitude,
+    longitude: longitude,
+    radius: radius,
+    trigger: trigger,
+    acknowledged: DateTime.fromMillisecondsSinceEpoch(
+      at.millisecondsSinceEpoch ~/ 1000 * 1000,
+      isUtc: true,
+    ),
+  );
+
+  /// Whether this is [other], however its reminder went.
+  bool samePlaceAs(TaskLocation other) =>
+      other.latitude == latitude &&
+      other.longitude == longitude &&
+      other.radius == radius &&
+      other.trigger == trigger;
+
   Map<String, Object?> toJson() => {
     'title': title,
     'lat': latitude,
     'lon': longitude,
     'radius': radius,
     'trigger': trigger.name,
+    if (acknowledged case final at?) 'ack': at.millisecondsSinceEpoch,
   };
 
   @override
@@ -60,8 +92,10 @@ class TaskLocation {
       other.latitude == latitude &&
       other.longitude == longitude &&
       other.radius == radius &&
-      other.trigger == trigger;
+      other.trigger == trigger &&
+      other.acknowledged == acknowledged;
 
   @override
-  int get hashCode => Object.hash(title, latitude, longitude, radius, trigger);
+  int get hashCode =>
+      Object.hash(title, latitude, longitude, radius, trigger, acknowledged);
 }

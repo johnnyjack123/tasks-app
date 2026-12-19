@@ -16,6 +16,9 @@ import 'features/attachments/file_drop.dart';
 import 'features/google/google_client_controller.dart';
 import 'features/reminders/deadlines.dart';
 import 'features/reminders/geofences.dart';
+import 'features/reminders/place_finder.dart';
+import 'features/reminders/place_watch.dart';
+import 'features/reminders/windows_places.dart';
 import 'features/reminders/places_sync.dart';
 import 'features/reminders/reminder_completion.dart';
 import 'features/reminders/reminder_plan.dart';
@@ -194,9 +197,20 @@ Future<void> main(List<String> args) async {
   }
   if (accountController != null) agent?.follow(accountController);
 
-  final places = GeofenceScheduler.supported
-      ? (GeofenceScheduler(store: store, body: reminderBody)..start())
-      : null;
+  final PlaceFinder? places;
+  if (GeofenceScheduler.supported) {
+    places = GeofenceScheduler(store: store, body: reminderBody)..start();
+  } else if (WindowsPlaces.supported) {
+    final watching = ValueNotifier(false);
+    await settings.bindPlaceWatch(watching);
+    final pc = places = WindowsPlaces(watching: watching);
+    PlaceWatchTimer(
+      watch: _pcPlaceWatch(store, settings, pc, () async => notifications),
+      enabled: watching,
+    ).start();
+  } else {
+    places = null;
+  }
   if (TaskLinkChannel.supported) {
     final launchedFor = await TaskLinkChannel.listen(
       open: links.open,
@@ -293,6 +307,49 @@ Future<void> _updateAroundAndroid(TaskDatabase db, TaskStore store) async {
   );
 }
 
+/// Checks where the PC is for location reminders while the app is closed,
+/// if the user turned that on.
+Future<void> _checkPcPlaces(
+  TaskDatabase db,
+  TaskStore store,
+  Future<NotificationBackend?> Function() notifications,
+) async {
+  final settings = AppSettingsStore(db);
+  if ((await settings.load())[placeWatchKey] != 'true') return;
+  await _pcPlaceWatch(
+    store,
+    settings,
+    WindowsPlaces(watching: ValueNotifier(true)),
+    notifications,
+  ).check();
+}
+
+/// [PlaceWatch] on a PC, in the app and in the background run.
+PlaceWatch _pcPlaceWatch(
+  TaskStore store,
+  AppSettingsStore settings,
+  WindowsPlaces places,
+  Future<NotificationBackend?> Function() notifications,
+) => PlaceWatch(
+  store: store,
+  body: reminderBody,
+  position: places.position,
+  notify: (fence) async {
+    if (await notifications() case final SystemNotifications shown) {
+      await shown.showNow(
+        Reminder(
+          taskId: fence.taskId,
+          at: DateTime.now(),
+          title: fence.title,
+          body: fence.body,
+        ),
+      );
+    }
+  },
+  loadSides: () async => (await settings.load())[placeSidesKey],
+  saveSides: (sides) => settings.save({placeSidesKey: sides}),
+);
+
 /// Where task files are kept on this device: copies waiting for their
 /// upload, and downloaded files for previews.
 Future<Directory> attachmentDirectory() async => Directory(
@@ -329,6 +386,14 @@ Future<void> backgroundSync() async {
         cipher: cipher,
         notifications: () => _reminderBackend(label),
         attachmentDirectory: await attachmentDirectory(),
+        beforeSync: AndroidBackgroundSync.supported
+            ? (store, _) => GeofenceScheduler(
+                store: store,
+                body: reminderBody,
+              ).takeFired()
+            : WindowsPlaces.supported
+            ? (store, notifications) => _checkPcPlaces(db, store, notifications)
+            : null,
         afterSync: AndroidBackgroundSync.supported
             ? (store) => _updateAroundAndroid(db, store)
             : null,

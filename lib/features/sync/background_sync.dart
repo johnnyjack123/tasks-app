@@ -19,28 +19,55 @@ import 'sync_engine.dart';
 /// What a background run did, for the next look into the settings.
 enum BackgroundSyncResult { synced, noAccount, failed }
 
+/// A step of [runBackgroundSync] on the tasks; [notifications] gives the
+/// run's notifications, if the platform has them.
+typedef BackgroundStep =
+    Future<void> Function(
+      TaskStore store,
+      Future<NotificationBackend?> Function() notifications,
+    );
+
 /// Syncs once without a window, then brings the reminders up to date, so
 /// edits from other devices notify even while the app is closed.
 ///
 /// The caller (Task Scheduler on Windows, the job scheduler on Android)
 /// guarantees the app itself is not running: both keep the tasks in memory
-/// and would overwrite each other. [afterSync] brings further state of the
-/// tasks up to date, such as Android's watched places and widget.
+/// and would overwrite each other. [beforeSync] changes the tasks first, so
+/// the changes go up in this run, also without an account: it marks the
+/// places that reminded meanwhile, or checks them on a PC. [afterSync]
+/// brings further state of the tasks up to date, such as Android's watched
+/// places and widget.
 Future<BackgroundSyncResult> runBackgroundSync({
   required TaskDatabase db,
   required SecretCipher cipher,
   required Future<NotificationBackend?> Function() notifications,
   Directory? attachmentDirectory,
+  BackgroundStep? beforeSync,
   Future<void> Function(TaskStore store)? afterSync,
   Duration timeout = const Duration(minutes: 2),
 }) async {
   final settings = AppSettingsStore(db);
   final values = await settings.load();
   final account = await accountFromSettings(values, cipher);
-  if (account == null) return BackgroundSyncResult.noAccount;
+  if (account == null && beforeSync == null) {
+    return BackgroundSyncResult.noAccount;
+  }
 
   final persistence = await TaskPersistence.open(db);
   final store = persistence.createStore();
+  Future<NotificationBackend?>? backend;
+  Future<NotificationBackend?> notifier() => backend ??= notifications();
+  if (beforeSync != null) {
+    try {
+      await beforeSync(store, notifier).timeout(timeout);
+    } on Object {
+      // The tasks still sync; the next run tries again.
+    }
+  }
+  if (account == null) {
+    await persistence.flush();
+    return BackgroundSyncResult.noAccount;
+  }
   var result = BackgroundSyncResult.synced;
   final dav = DavClient(account);
   try {
@@ -60,8 +87,7 @@ Future<BackgroundSyncResult> runBackgroundSync({
     dav.close();
   }
 
-  final backend = await notifications();
-  if (backend != null) {
+  if (await notifier() case final backend?) {
     final reminders = ReminderScheduler(
       store: store,
       settings: ReminderSettingsController(reminderSettingsFrom(values)),
@@ -74,7 +100,12 @@ Future<BackgroundSyncResult> runBackgroundSync({
     await reminders.update();
   }
   await persistence.flush();
-  await afterSync?.call(store);
+  if (afterSync != null) {
+    await afterSync(store);
+    // E.g. a place that reminded during the run, marked by the update of
+    // Android's watched places; it goes up with the next run.
+    await persistence.flush();
+  }
   return result;
 }
 

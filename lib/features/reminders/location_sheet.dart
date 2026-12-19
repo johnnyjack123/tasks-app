@@ -6,7 +6,7 @@ import 'package:flutter/widgets.dart';
 import '../../design/design.dart';
 import '../../l10n/app_localizations.dart';
 import '../tasks/domain/models.dart';
-import 'geofences.dart';
+import 'place_finder.dart';
 import 'saved_places.dart';
 
 /// Lets the user pick a place for a location reminder: one saved under a
@@ -14,7 +14,7 @@ import 'saved_places.dart';
 /// under a name on the way. Returns the place, or null when cancelled.
 Future<TaskLocation?> showLocationPicker(
   BuildContext context, {
-  required GeofenceScheduler places,
+  required PlaceFinder places,
   SavedPlacesController? saved,
   TaskLocation? initial,
 }) {
@@ -29,7 +29,7 @@ Future<TaskLocation?> showLocationPicker(
 class _LocationSheet extends StatefulWidget {
   const _LocationSheet({required this.places, this.saved, this.initial});
 
-  final GeofenceScheduler places;
+  final PlaceFinder places;
   final SavedPlacesController? saved;
   final TaskLocation? initial;
 
@@ -143,6 +143,18 @@ class _LocationSheetState extends State<_LocationSheet> {
     });
   }
 
+  /// The place picked; the one the task had, unchanged, keeps whether it
+  /// reminded already.
+  TaskLocation _result(TaskLocation chosen) {
+    final picked = chosen.copyWith(trigger: _trigger);
+    final initial = widget.initial;
+    return initial != null &&
+            initial.title == picked.title &&
+            initial.samePlaceAs(picked)
+        ? initial
+        : picked;
+  }
+
   Future<void> _requestPermission() async {
     final granted = await widget.places.requestPermission();
     if (mounted) setState(() => _permitted = granted);
@@ -160,6 +172,7 @@ class _LocationSheetState extends State<_LocationSheet> {
     final saved = widget.saved;
     final savedPlaces = saved?.places ?? const <SavedPlace>[];
     final chosenSaved = chosen == null ? null : saved?.placeOf(chosen);
+    final search = widget.places.canSearch;
 
     return AppModalPanel(
       width: tokens.metrics.inspectorWidth,
@@ -175,18 +188,27 @@ class _LocationSheetState extends State<_LocationSheet> {
             ),
           ),
           SizedBox(height: spacing.xxs),
-          Text(l10n.locationIntro, style: caption),
+          Text(
+            search
+                ? l10n.locationIntro
+                : widget.places.remindsHere
+                ? l10n.locationIntroPc
+                : l10n.locationIntroPcOff,
+            style: caption,
+          ),
           if (!_permitted) ...[
             SizedBox(height: spacing.sm),
             Text(
-              l10n.locationPermissionNeeded,
+              search
+                  ? l10n.locationPermissionNeeded
+                  : l10n.locationPermissionPc,
               style: typography.caption.copyWith(color: colors.textDanger),
             ),
             SizedBox(height: spacing.xs),
             Align(
               alignment: AlignmentDirectional.centerStart,
               child: AppButton(
-                label: l10n.locationAllow,
+                label: search ? l10n.locationAllow : l10n.locationOpenSettings,
                 onPressed: _requestPermission,
               ),
             ),
@@ -201,15 +223,17 @@ class _LocationSheetState extends State<_LocationSheet> {
             onChanged: (value) => setState(() => _trigger = value),
           ),
           SizedBox(height: spacing.md),
-          AppTextField(
-            controller: _query,
-            label: l10n.locationSearch,
-            placeholder: l10n.locationSearchHint,
-            textInputAction: TextInputAction.search,
-            onChanged: _onQueryChanged,
-            onSubmitted: _search,
-          ),
-          SizedBox(height: spacing.xs),
+          if (search) ...[
+            AppTextField(
+              controller: _query,
+              label: l10n.locationSearch,
+              placeholder: l10n.locationSearchHint,
+              textInputAction: TextInputAction.search,
+              onChanged: _onQueryChanged,
+              onSubmitted: _search,
+            ),
+            SizedBox(height: spacing.xs),
+          ],
           Align(
             alignment: AlignmentDirectional.centerStart,
             child: AppButton(
@@ -309,9 +333,7 @@ class _LocationSheetState extends State<_LocationSheet> {
                 variant: AppButtonVariant.filled,
                 onPressed: chosen == null
                     ? null
-                    : () => Navigator.of(
-                        context,
-                      ).pop(chosen.copyWith(trigger: _trigger)),
+                    : () => Navigator.of(context).pop(_result(chosen)),
               ),
             ],
           ),

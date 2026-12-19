@@ -1526,6 +1526,60 @@ abstract class AppLocalizations {
   /// **'Your phone reminds you when you arrive or leave, also while Tasks is closed. If it is locked, the reminder waits until you unlock it.'**
   String get locationIntro;
 
+  /// No description provided for @locationIntroPc.
+  ///
+  /// In en, this message translates to:
+  /// **'This PC checks every few minutes where it is and reminds you when you arrive or leave; so does your phone. Once one has reminded you, the others stay quiet.'**
+  String get locationIntroPc;
+
+  /// No description provided for @locationIntroPcOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Your phone reminds you when you arrive or leave. To have this PC remind you too, turn on “Check places on this PC” in the settings.'**
+  String get locationIntroPcOff;
+
+  /// No description provided for @locationPermissionPc.
+  ///
+  /// In en, this message translates to:
+  /// **'Windows doesn’t let Tasks read the location. Turn on location services and “Let desktop apps access your location” in the settings.'**
+  String get locationPermissionPc;
+
+  /// No description provided for @locationOpenSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Open settings'**
+  String get locationOpenSettings;
+
+  /// No description provided for @placesWatchSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Location reminders on this PC'**
+  String get placesWatchSection;
+
+  /// No description provided for @placesWatch.
+  ///
+  /// In en, this message translates to:
+  /// **'Check places on this PC'**
+  String get placesWatch;
+
+  /// No description provided for @placesWatchHint.
+  ///
+  /// In en, this message translates to:
+  /// **'By the Wi-Fi networks around it'**
+  String get placesWatchHint;
+
+  /// No description provided for @placesWatchFooter.
+  ///
+  /// In en, this message translates to:
+  /// **'Tasks looks where this PC is every 5 minutes, and every 15 while it is closed, and reminds you when you arrive at or leave a task’s place. A reminder that went off on one device stays quiet on the others once they sync.'**
+  String get placesWatchFooter;
+
+  /// No description provided for @placesWatchDenied.
+  ///
+  /// In en, this message translates to:
+  /// **'Windows doesn’t let Tasks read the location.'**
+  String get placesWatchDenied;
+
   /// No description provided for @locationPermissionNeeded.
   ///
   /// In en, this message translates to:

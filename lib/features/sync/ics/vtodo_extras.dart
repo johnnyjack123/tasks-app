@@ -4,6 +4,7 @@ library;
 
 import '../../tasks/domain/models.dart';
 import 'ics.dart';
+import 'vtodo.dart' show formatUtc;
 
 /// The ATTACH properties that link to a file (RFC 5545 §3.8.1.1), in order.
 /// Inline (BINARY) attachments are left to [writeAttachments] to keep.
@@ -73,6 +74,7 @@ TaskLocation? locationOf(IcsComponent todo) {
       trigger: proximity.toUpperCase() == 'DEPART'
           ? LocationTrigger.leaving
           : LocationTrigger.arriving,
+      acknowledged: _utc(alarm.property('ACKNOWLEDGED')?.value),
     );
   }
   return null;
@@ -94,6 +96,8 @@ void writeLocation(IcsComponent todo, TaskLocation? location, String uid) {
         IcsProperty('TRIGGER', '19760401T005545Z', {'VALUE': 'DATE-TIME'}),
         IcsProperty('ACTION', 'DISPLAY'),
         IcsProperty('DESCRIPTION', 'Reminder'),
+        if (location.acknowledged case final at?)
+          IcsProperty('ACKNOWLEDGED', formatUtc(at)),
         IcsProperty(
           'X-APPLE-PROXIMITY',
           location.trigger == LocationTrigger.leaving ? 'DEPART' : 'ARRIVE',
@@ -117,6 +121,18 @@ void writeLocation(IcsComponent todo, TaskLocation? location, String uid) {
 String paramValue(String value) {
   final clean = value.replaceAll('"', '').replaceAll(RegExp(r'[\r\n]'), ' ');
   return RegExp('[;:,]').hasMatch(clean) ? '"$clean"' : clean;
+}
+
+/// A UTC DATE-TIME (`20261219T101500Z`), as ACKNOWLEDGED must be.
+DateTime? _utc(String? value) {
+  final match = RegExp(
+    r'^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$',
+  ).firstMatch(value?.trim() ?? '');
+  if (match == null) return null;
+  final [year, month, day, hour, minute, second] = [
+    for (var group = 1; group <= 6; group++) int.parse(match.group(group)!),
+  ];
+  return DateTime.utc(year, month, day, hour, minute, second);
 }
 
 String _number(double value) =>

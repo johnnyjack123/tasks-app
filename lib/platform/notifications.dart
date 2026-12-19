@@ -141,6 +141,15 @@ class SystemNotifications implements NotificationBackend {
     );
   }
 
+  /// Shows [reminder] at once, e.g. for a place the PC just arrived at.
+  Future<void> showNow(Reminder reminder) => _plugin.show(
+    id: reminder.id,
+    title: reminder.title,
+    body: reminder.body,
+    notificationDetails: _details(reminder),
+    payload: reminder.taskId,
+  );
+
   @override
   Future<void> cancel(int id) => _plugin.cancel(id: id);
 

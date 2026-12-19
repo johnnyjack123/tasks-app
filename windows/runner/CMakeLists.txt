@@ -38,5 +38,18 @@ target_link_libraries(${BINARY_NAME} PRIVATE "dwmapi.lib")
 target_link_libraries(${BINARY_NAME} PRIVATE "ole32.lib" "shell32.lib")
 target_include_directories(${BINARY_NAME} PRIVATE "${CMAKE_SOURCE_DIR}")
 
+# The location channel (location.cpp) uses C++/WinRT from the Windows SDK,
+# which needs C++20 coroutines and exceptions; the standard settings above
+# turn exceptions off, so it is a library of its own.
+add_library(runner_location STATIC "location.cpp")
+target_compile_features(runner_location PRIVATE cxx_std_20)
+add_dependencies(runner_location flutter_assemble)
+target_compile_options(runner_location PRIVATE /W4 /EHsc)
+target_compile_definitions(runner_location PRIVATE "NOMINMAX" "WIN32_LEAN_AND_MEAN")
+target_link_libraries(runner_location PRIVATE flutter flutter_wrapper_app)
+target_link_libraries(runner_location PUBLIC
+  "runtimeobject.lib" "ole32.lib" "oleaut32.lib" "shell32.lib")
+target_link_libraries(${BINARY_NAME} PRIVATE runner_location)
+
 # Run the Flutter tool portions of the build. This must not be removed.
 add_dependencies(${BINARY_NAME} flutter_assemble)

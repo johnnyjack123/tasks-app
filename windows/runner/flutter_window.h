@@ -9,6 +9,7 @@
 #include <memory>
 
 #include "file_drag.h"
+#include "location.h"
 #include "win32_window.h"
 
 // A window that does nothing but host a Flutter view.
@@ -39,6 +40,7 @@ class FlutterWindow : public Win32Window {
       window_events_;
 
   std::unique_ptr<FileDrag> file_drag_;
+  std::unique_ptr<Location> location_;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

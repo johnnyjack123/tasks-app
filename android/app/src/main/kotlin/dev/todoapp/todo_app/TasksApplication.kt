@@ -39,11 +39,13 @@ class TasksApplication : Application() {
         // The app's own engine replaces this one with a handler that can ask
         // for permissions too (MainActivity.kt).
         MethodChannel(messenger, "todo_app/geofences").setMethodCallHandler { call, result ->
-            if (call.method == "set") {
-                GeofenceReminders.set(context, call.arguments as String)
-                result.success(null)
-            } else {
-                result.notImplemented()
+            when (call.method) {
+                "set" -> {
+                    GeofenceReminders.set(context, call.arguments as String)
+                    result.success(null)
+                }
+                "takeFired" -> result.success(GeofenceReminders.takeFired(context))
+                else -> result.notImplemented()
             }
         }
     }

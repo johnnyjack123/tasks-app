@@ -3,9 +3,11 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 
 import '../tasks/data/task_store.dart';
 import '../tasks/domain/models.dart';
+import 'place_finder.dart';
 import 'reminder_plan.dart';
 
 /// One place to watch for a task with a location reminder.
@@ -42,7 +44,8 @@ class Geofence {
   };
 }
 
-/// The geofences [store] calls for: one per open task with a location.
+/// The geofences [store] calls for: one per open task with a location
+/// that has not reminded yet, here or on another device.
 ///
 /// Android allows 100 per app; beyond that the first ones by list order
 /// win, which is rare enough not to need anything smarter.
@@ -57,6 +60,7 @@ List<Geofence> wantedGeofences(
       // without the app; one hidden only with its parent stays quiet.
       if (!task.isCompleted &&
           task.location != null &&
+          !placeReminded(task) &&
           (!store.isWaiting(task) || task.waitsOn(store.today)))
         Geofence(
           taskId: task.id,
@@ -66,6 +70,37 @@ List<Geofence> wantedGeofences(
           notBefore: placeCountsFrom(task),
         ),
 ].take(100).toList();
+
+/// Whether the place reminder of [task] went off since its place counts:
+/// a repeating task's next date reminds again.
+bool placeReminded(Task task) {
+  final at = task.location?.acknowledged;
+  if (at == null) return false;
+  final from = placeCountsFrom(task);
+  return from == null || !at.isBefore(from);
+}
+
+/// Marks the place reminder of [taskId] as gone off at [at], if the task
+/// still has that place: synced, it keeps the user's other devices quiet
+/// ([wantedGeofences] leaves it out).
+void acknowledgePlace(
+  TaskStore store, {
+  required String taskId,
+  required double latitude,
+  required double longitude,
+  required LocationTrigger trigger,
+  required DateTime at,
+}) {
+  final task = store.taskById(taskId);
+  final place = task?.location;
+  if (task == null || place == null) return;
+  if (place.latitude != latitude ||
+      place.longitude != longitude ||
+      place.trigger != trigger) {
+    return;
+  }
+  store.updateTask(taskId, location: place.acknowledgedAt(at));
+}
 
 /// When the place of [task] starts to count: at its due time, or at the
 /// start of its day for a date alone; null without a date.
@@ -77,7 +112,7 @@ DateTime? placeCountsFrom(Task task) {
 
 /// Hands the geofences to Android (GeofenceReminders.kt), which watches
 /// them while the app is closed and notifies once the phone is unlocked.
-class GeofenceScheduler {
+class GeofenceScheduler implements PlaceFinder {
   GeofenceScheduler({
     required this.store,
     required this.body,
@@ -92,17 +127,27 @@ class GeofenceScheduler {
 
   Timer? _timer;
   String? _sent;
+  AppLifecycleListener? _lifecycle;
 
   static bool get supported =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
+  @override
+  bool get canSearch => true;
+
+  @override
+  bool get remindsHere => true;
+
   void start() {
     store.addListener(_schedule);
+    // Places that reminded while the app was away are marked on return.
+    _lifecycle = AppLifecycleListener(onResume: update);
     update();
   }
 
   void dispose() {
     _timer?.cancel();
+    _lifecycle?.dispose();
     store.removeListener(_schedule);
   }
 
@@ -111,8 +156,44 @@ class GeofenceScheduler {
     _timer = Timer(debounce, update);
   }
 
+  /// Marks the places that reminded since the last call as reminded, so
+  /// the user's other devices stay quiet once that syncs.
+  Future<void> takeFired() async {
+    final String? json;
+    try {
+      json = await _channel.invokeMethod<String>('takeFired');
+    } on MissingPluginException {
+      return;
+    }
+    for (final fired in jsonDecode(json ?? '[]') as List<Object?>) {
+      final entry = fired! as Map<String, Object?>;
+      final notBefore = entry['notBefore'] as int? ?? 0;
+      final task = store.taskById(entry['id']! as String);
+      // Reminded for an earlier date of a repeating task: that one is done.
+      if (task == null ||
+          (placeCountsFrom(task)?.millisecondsSinceEpoch ?? 0) != notBefore) {
+        continue;
+      }
+      acknowledgePlace(
+        store,
+        taskId: task.id,
+        latitude: (entry['latitude']! as num).toDouble(),
+        longitude: (entry['longitude']! as num).toDouble(),
+        trigger: entry['leaving'] == true
+            ? LocationTrigger.leaving
+            : LocationTrigger.arriving,
+        at: DateTime.fromMillisecondsSinceEpoch(entry['at']! as int),
+      );
+    }
+  }
+
   /// Sends the current geofences, unless they did not change.
   Future<void> update() async {
+    try {
+      await takeFired();
+    } on PlatformException {
+      // Nothing to mark this time; the next update asks again.
+    }
     final fences = [
       for (final fence in wantedGeofences(store, body: body)) fence.toJson(),
     ];
@@ -135,17 +216,20 @@ class GeofenceScheduler {
 
   /// Whether Android lets the app watch places in the background:
   /// "precise location, allow all the time".
+  @override
   Future<bool> hasPermission() async =>
       await _channel.invokeMethod<bool>('hasPermission') ?? false;
 
   /// Asks for location access in the steps Android requires: while in use
   /// first, then all the time (which opens the system settings on
   /// Android 11 and later).
+  @override
   Future<bool> requestPermission() async =>
       await _channel.invokeMethod<bool>('requestPermission') ?? false;
 
   /// The phone's position now, for "current location"; null without a fix
   /// or permission.
+  @override
   Future<({double latitude, double longitude})?> currentPosition() async {
     final result = await _channel.invokeMapMethod<String, Object?>(
       'currentPosition',
@@ -159,6 +243,7 @@ class GeofenceScheduler {
 
   /// Places matching [query], through Android's geocoder; names come back
   /// as addresses.
+  @override
   Future<List<TaskLocation>> search(String query) async {
     final results =
         await _channel.invokeListMethod<Map<Object?, Object?>>(
@@ -177,6 +262,7 @@ class GeofenceScheduler {
   }
 
   /// A readable address for a position, e.g. for the current location.
+  @override
   Future<String?> addressAt(double latitude, double longitude) =>
       _channel.invokeMethod<String>('address', {
         'latitude': latitude,

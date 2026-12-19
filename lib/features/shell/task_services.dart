@@ -1,7 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import '../attachments/attachment_service.dart';
-import '../reminders/geofences.dart';
+import '../reminders/place_finder.dart';
 import '../reminders/reminder_scheduler.dart';
 import '../reminders/saved_places.dart';
 
@@ -20,8 +20,8 @@ class TaskServices extends InheritedWidget {
   /// Null where files cannot be kept (tests, the design gallery).
   final AttachmentService? attachments;
 
-  /// Null where the platform cannot watch places (all but Android).
-  final GeofenceScheduler? places;
+  /// Null where places cannot be picked (all but Android and Windows).
+  final PlaceFinder? places;
 
   /// Null where nothing is stored (tests, the design gallery): tasks then
   /// show their places as they came.

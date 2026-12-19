@@ -4,14 +4,14 @@ import '../../design/design.dart';
 import '../../l10n/app_localizations.dart';
 import '../tasks/data/task_store.dart';
 import '../tasks/domain/models.dart';
-import 'geofences.dart';
 import 'location_sheet.dart';
+import 'place_finder.dart';
 import 'saved_places.dart';
 
 /// The location reminder of a task in its details.
 ///
-/// Only Android watches places; elsewhere a location that came in by sync
-/// is shown, and can be removed, but not picked.
+/// Android and Windows pick places; elsewhere a location that came in by
+/// sync is shown, and can be removed, but not picked.
 class LocationRow extends StatelessWidget {
   const LocationRow({
     super.key,
@@ -24,8 +24,8 @@ class LocationRow extends StatelessWidget {
   final TaskStore store;
   final Task task;
 
-  /// Null where the platform cannot watch places.
-  final GeofenceScheduler? places;
+  /// Null where the platform cannot pick places.
+  final PlaceFinder? places;
 
   /// Places saved under a name: to pick from, and to name this one by.
   final SavedPlacesController? saved;
@@ -70,7 +70,7 @@ class LocationRow extends StatelessWidget {
     final hint = [
       // With a date, the place only counts from then (`placeCountsFrom`).
       if (task.dueDate != null) l10n.locationFromDue,
-      if (places == null) l10n.locationAndroidOnly,
+      if (places == null || !places.remindsHere) l10n.locationAndroidOnly,
     ].join(' · ');
     final bodyStyle = typography.body.copyWith(color: colors.textPrimary);
     return Row(

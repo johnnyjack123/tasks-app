@@ -59,6 +59,7 @@ class MainActivity : FlutterActivity() {
                     GeofenceReminders.set(this, call.arguments as String)
                     result.success(null)
                 }
+                "takeFired" -> result.success(GeofenceReminders.takeFired(this))
                 "hasPermission" -> result.success(GeofenceReminders.hasPermission(this))
                 "requestPermission" -> requestLocation(result)
                 "currentPosition" -> PlaceLookup.current(this) { result.success(it) }

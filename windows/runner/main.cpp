@@ -7,6 +7,7 @@
 #include <string>
 
 #include "flutter_window.h"
+#include "location.h"
 #include "utils.h"
 
 namespace {
@@ -82,13 +83,17 @@ int RunBackgroundSync() {
     return EXIT_SUCCESS;
   }
 
+  // The location channel answers on this thread through COM.
+  ::CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+
   flutter::DartProject project(L"data");
   flutter::FlutterEngine engine(project);
   // No plugins: their native halves expect a window. The Dart code of the
-  // background sync only uses FFI.
+  // background sync uses FFI, and the location to check places by.
   if (!engine.Run("backgroundSync")) {
     return EXIT_FAILURE;
   }
+  Location location(engine.messenger());
 
   ::SetTimer(nullptr, 0, kBackgroundSyncLimitMs, nullptr);
   ::MSG msg;

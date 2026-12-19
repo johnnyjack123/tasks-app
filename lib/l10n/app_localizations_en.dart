@@ -945,6 +945,38 @@ class AppLocalizationsEn extends AppLocalizations {
       'Your phone reminds you when you arrive or leave, also while Tasks is closed. If it is locked, the reminder waits until you unlock it.';
 
   @override
+  String get locationIntroPc =>
+      'This PC checks every few minutes where it is and reminds you when you arrive or leave; so does your phone. Once one has reminded you, the others stay quiet.';
+
+  @override
+  String get locationIntroPcOff =>
+      'Your phone reminds you when you arrive or leave. To have this PC remind you too, turn on “Check places on this PC” in the settings.';
+
+  @override
+  String get locationPermissionPc =>
+      'Windows doesn’t let Tasks read the location. Turn on location services and “Let desktop apps access your location” in the settings.';
+
+  @override
+  String get locationOpenSettings => 'Open settings';
+
+  @override
+  String get placesWatchSection => 'Location reminders on this PC';
+
+  @override
+  String get placesWatch => 'Check places on this PC';
+
+  @override
+  String get placesWatchHint => 'By the Wi-Fi networks around it';
+
+  @override
+  String get placesWatchFooter =>
+      'Tasks looks where this PC is every 5 minutes, and every 15 while it is closed, and reminds you when you arrive at or leave a task’s place. A reminder that went off on one device stays quiet on the others once they sync.';
+
+  @override
+  String get placesWatchDenied =>
+      'Windows doesn’t let Tasks read the location.';
+
+  @override
   String get locationPermissionNeeded =>
       'Tasks needs your location “all the time” to notice arrivals while it is closed.';
 

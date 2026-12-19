@@ -5,7 +5,9 @@ import '../../../l10n/app_localizations.dart';
 import '../../../platform/window_chrome.dart';
 import '../../attachments/attachment_section.dart';
 import '../../attachments/file_drop.dart';
+import '../../reminders/deadlines.dart';
 import '../../reminders/location_row.dart';
+import '../../reminders/reminder_scheduler.dart';
 import '../../shell/task_services.dart';
 import '../data/task_store.dart';
 import '../domain/models.dart';
@@ -216,6 +218,7 @@ class _TaskInspectorState extends State<TaskInspector> {
     final places = services?.places;
     final repeat = task.recurrence;
     final preset = repeat?.presetFor(due ?? today);
+    final deadline = deadlineOf(task, today: today);
 
     Widget badge(IconData icon, AppHue hue) =>
         AppIconBadge(icon: icon, accent: colors.hue(hue), square: true);
@@ -419,6 +422,13 @@ class _TaskInspectorState extends State<TaskInspector> {
                 onPressed: () => pickRepeat(rowContext),
               ),
             ),
+            if (deadline != null)
+              _DeadlineRow(
+                deadline: deadline,
+                today: today,
+                reminders: services?.reminders,
+                leading: badge(AppIcons.overdue, AppHue.purple),
+              ),
           ],
         ),
         SizedBox(height: spacing.lg),
@@ -700,4 +710,60 @@ DayTime _suggestedTime(DateTime due, DateTime now) {
   return today && now.hour < 23
       ? DayTime(now.hour + 1, 0)
       : const DayTime(9, 0);
+}
+
+/// The deadline found in the task's text, and when it reminds of it, so the
+/// user sees that "bis 24. Dezember" was understood.
+class _DeadlineRow extends StatelessWidget {
+  const _DeadlineRow({
+    required this.deadline,
+    required this.today,
+    required this.reminders,
+    required this.leading,
+  });
+
+  final Deadline deadline;
+  final DateTime today;
+
+  /// Null where the platform cannot remind; then only the date shows.
+  final ReminderSettingsController? reminders;
+  final Widget leading;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final reminders = this.reminders;
+    Widget row(String? subtitle) => AppFormRow(
+      leading: leading,
+      title: l10n.deadlineFound,
+      value: shortDueLabel(context, deadline.date, today, time: deadline.time),
+      subtitle: subtitle,
+    );
+    if (reminders == null) return row(null);
+    return ListenableBuilder(
+      listenable: reminders,
+      builder: (context, _) {
+        final settings = reminders.settings;
+        final deadlines = settings.deadlines;
+        if (!settings.enabled || !deadlines.enabled) {
+          return row(l10n.deadlineRemindersOff);
+        }
+        final first = shortDueLabel(
+          context,
+          deadlineReminderDays(deadline, deadlines).first,
+          today,
+        );
+        return row(
+          deadlines.everyDays == 0
+              ? l10n.deadlineRemindsOn(first)
+              : l10n.deadlineRemindsFrom(
+                  first,
+                  deadlines.everyDays == 7
+                      ? l10n.deadlineOftenWeek
+                      : l10n.deadlineOftenDays(deadlines.everyDays),
+                ),
+        );
+      },
+    );
+  }
 }

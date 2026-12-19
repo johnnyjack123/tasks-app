@@ -760,6 +760,125 @@ class AppLocalizationsEn extends AppLocalizations {
   String get reminderComplete => 'Mark as done';
 
   @override
+  String get deadlineToday => 'Due today';
+
+  @override
+  String deadlineTodayAt(String time) {
+    return 'Due today at $time';
+  }
+
+  @override
+  String get deadlineTomorrow => 'Due tomorrow';
+
+  @override
+  String deadlineTomorrowAt(String time) {
+    return 'Due tomorrow at $time';
+  }
+
+  @override
+  String deadlineInDays(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Due in $count days',
+      one: 'Due in 1 day',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get deadlinesSection => 'Deadlines';
+
+  @override
+  String get deadlinesDetect => 'Remind Before Deadlines';
+
+  @override
+  String get deadlinesDetectHint =>
+      'Such as “by 24 December” or “due 15.01.” in a task';
+
+  @override
+  String get deadlinesLead => 'First Reminder';
+
+  @override
+  String get deadlinesEvery => 'Then';
+
+  @override
+  String get deadlinesFooter =>
+      'Deadlines are found after words such as “by”, “until”, “due” or “deadline”. Reminders come at the time for tasks without a time, up to the deadline’s day.';
+
+  @override
+  String get deadlineLeadSameDay => 'On the day';
+
+  @override
+  String deadlineLeadDays(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count days before',
+      one: '1 day before',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String deadlineLeadWeeks(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count weeks before',
+      one: '1 week before',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get deadlineEveryOnce => 'No more';
+
+  @override
+  String deadlineEveryDays(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Every $count days',
+      one: 'Every day',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get deadlineEveryWeek => 'Every week';
+
+  @override
+  String get deadlineFound => 'Deadline';
+
+  @override
+  String deadlineRemindsFrom(String date, String often) {
+    return 'Reminders from $date, $often';
+  }
+
+  @override
+  String deadlineOftenDays(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'every $count days',
+      one: 'every day',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get deadlineOftenWeek => 'every week';
+
+  @override
+  String deadlineRemindsOn(String date) {
+    return 'Reminder on $date';
+  }
+
+  @override
+  String get deadlineRemindersOff => 'Reminders for deadlines are off';
+
+  @override
   String get attachments => 'Attachments';
 
   @override

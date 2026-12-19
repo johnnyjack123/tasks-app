@@ -404,6 +404,97 @@
   "@reminderComplete": {
     "description": "The button on a reminder notification that ticks its task off."
   },
+  "deadlineToday": "Due today",
+  "deadlineTodayAt": "Due today at {time}",
+  "@deadlineTodayAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "deadlineTomorrow": "Due tomorrow",
+  "deadlineTomorrowAt": "Due tomorrow at {time}",
+  "@deadlineTomorrowAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "deadlineInDays": "{count, plural, =1{Due in 1 day} other{Due in {count} days}}",
+  "@deadlineInDays": {
+    "description": "Starts a reminder ahead of a deadline found in a task's text.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "deadlinesSection": "Deadlines",
+  "deadlinesDetect": "Remind Before Deadlines",
+  "deadlinesDetectHint": "Such as “by 24 December” or “due 15.01.” in a task",
+  "deadlinesLead": "First Reminder",
+  "deadlinesEvery": "Then",
+  "deadlinesFooter": "Deadlines are found after words such as “by”, “until”, “due” or “deadline”. Reminders come at the time for tasks without a time, up to the deadline’s day.",
+  "deadlineLeadSameDay": "On the day",
+  "deadlineLeadDays": "{count, plural, =1{1 day before} other{{count} days before}}",
+  "@deadlineLeadDays": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "deadlineLeadWeeks": "{count, plural, =1{1 week before} other{{count} weeks before}}",
+  "@deadlineLeadWeeks": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "deadlineEveryOnce": "No more",
+  "deadlineEveryDays": "{count, plural, =1{Every day} other{Every {count} days}}",
+  "@deadlineEveryDays": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "deadlineEveryWeek": "Every week",
+  "deadlineFound": "Deadline",
+  "deadlineRemindsFrom": "Reminders from {date}, {often}",
+  "@deadlineRemindsFrom": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      },
+      "often": {
+        "type": "String"
+      }
+    }
+  },
+  "deadlineOftenDays": "{count, plural, =1{every day} other{every {count} days}}",
+  "@deadlineOftenDays": {
+    "description": "Ends “Reminders from {date}, …” in a task's details.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "deadlineOftenWeek": "every week",
+  "deadlineRemindsOn": "Reminder on {date}",
+  "@deadlineRemindsOn": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      }
+    }
+  },
+  "deadlineRemindersOff": "Reminders for deadlines are off",
   "attachments": "Attachments",
   "attachmentsDropHint": "Drop files on a task to attach them. They are uploaded to your Nextcloud.",
   "attachmentAdd": "Add File",

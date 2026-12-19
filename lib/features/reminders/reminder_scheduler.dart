@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 
 import '../tasks/data/task_store.dart';
 import '../tasks/domain/models.dart';
+import 'deadlines.dart';
 import 'reminder_plan.dart';
 
 /// The platform's notification service, as far as reminders need it.
@@ -29,10 +30,7 @@ class ReminderSettingsController extends ChangeNotifier {
   ReminderSettings _settings;
   ReminderSettings get settings => _settings;
   set settings(ReminderSettings value) {
-    if (value.enabled == _settings.enabled &&
-        value.allDayAt == _settings.allDayAt) {
-      return;
-    }
+    if (value == _settings) return;
     _settings = value;
     notifyListeners();
   }
@@ -51,6 +49,7 @@ class ReminderScheduler {
     required this.body,
     required this.loadState,
     required this.saveState,
+    this.deadlineLine,
     this.debounce = const Duration(seconds: 1),
   });
 
@@ -60,6 +59,10 @@ class ReminderScheduler {
 
   /// The text under the task's title in a notification.
   final String Function(TaskList list, Task task) body;
+
+  /// How a reminder ahead of a deadline starts; without it, deadlines in the
+  /// tasks' text do not remind.
+  final DeadlineLine? deadlineLine;
   final Duration debounce;
 
   /// Read and write what was handed to the platform, as encoded by
@@ -101,7 +104,12 @@ class ReminderScheduler {
     final state = _state ??= decodeReminderState(await loadState());
     final changes = diffReminders(
       state,
-      wantedReminders(store, settings.settings, body: body),
+      wantedReminders(
+        store,
+        settings.settings,
+        body: body,
+        deadlineLine: deadlineLine,
+      ),
       now: store.now(),
     );
     if (changes.isEmpty && _settled) return;

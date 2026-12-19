@@ -198,11 +198,13 @@ class _SettingsPage extends StatelessWidget {
                   ),
               ],
             ),
-            if (reminders != null)
+            if (reminders != null) ...[
               ReminderSettingsSection(
                 controller: reminders,
                 permission: notificationPermission,
               ),
+              DeadlineSettingsSection(controller: reminders),
+            ],
             // Where places can be picked, or some were saved there.
             if (TaskServices.maybeOf(context) case TaskServices(
               :final savedPlaces?,
@@ -263,27 +265,13 @@ class _ChoiceRow<T extends Object> extends StatelessWidget {
   final ValueChanged<T> onChanged;
 
   @override
-  Widget build(BuildContext context) {
-    final tokens = context.tokens;
-    return AppFormRow(
-      leading: _badge(icon, hue),
-      title: title,
-      value: options[value],
-      trailing: Icon(
-        AppIcons.choose,
-        size: tokens.metrics.disclosureSize,
-        color: tokens.colors.textPlaceholder,
-      ),
-      onPressed: () => showAppMenuBelow(context, [
-        for (final MapEntry(key: option, value: label) in options.entries)
-          AppMenuItem(
-            label: label,
-            checked: option == value,
-            onSelected: () => onChanged(option),
-          ),
-      ], alignEnd: true),
-    );
-  }
+  Widget build(BuildContext context) => AppFormChoiceRow<T>(
+    leading: _badge(icon, hue),
+    title: title,
+    value: value,
+    options: options,
+    onChanged: onChanged,
+  );
 }
 
 class _SwitchRow extends StatelessWidget {

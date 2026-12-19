@@ -2,6 +2,7 @@ import 'package:flutter/widgets.dart';
 
 import '../attachments/attachment_service.dart';
 import '../reminders/geofences.dart';
+import '../reminders/reminder_scheduler.dart';
 import '../reminders/saved_places.dart';
 
 /// Services the task details use beyond the store, provided once for the
@@ -12,6 +13,7 @@ class TaskServices extends InheritedWidget {
     this.attachments,
     this.places,
     this.savedPlaces,
+    this.reminders,
     required super.child,
   });
 
@@ -25,6 +27,10 @@ class TaskServices extends InheritedWidget {
   /// show their places as they came.
   final SavedPlacesController? savedPlaces;
 
+  /// Null where the platform cannot remind: the details then do not say
+  /// when a deadline reminds.
+  final ReminderSettingsController? reminders;
+
   static TaskServices? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<TaskServices>();
 
@@ -32,5 +38,6 @@ class TaskServices extends InheritedWidget {
   bool updateShouldNotify(TaskServices old) =>
       old.attachments != attachments ||
       old.places != places ||
-      old.savedPlaces != savedPlaces;
+      old.savedPlaces != savedPlaces ||
+      old.reminders != reminders;
 }

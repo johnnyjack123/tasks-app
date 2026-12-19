@@ -1280,6 +1280,144 @@ abstract class AppLocalizations {
   /// **'Mark as done'**
   String get reminderComplete;
 
+  /// No description provided for @deadlineToday.
+  ///
+  /// In en, this message translates to:
+  /// **'Due today'**
+  String get deadlineToday;
+
+  /// No description provided for @deadlineTodayAt.
+  ///
+  /// In en, this message translates to:
+  /// **'Due today at {time}'**
+  String deadlineTodayAt(String time);
+
+  /// No description provided for @deadlineTomorrow.
+  ///
+  /// In en, this message translates to:
+  /// **'Due tomorrow'**
+  String get deadlineTomorrow;
+
+  /// No description provided for @deadlineTomorrowAt.
+  ///
+  /// In en, this message translates to:
+  /// **'Due tomorrow at {time}'**
+  String deadlineTomorrowAt(String time);
+
+  /// Starts a reminder ahead of a deadline found in a task's text.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Due in 1 day} other{Due in {count} days}}'**
+  String deadlineInDays(int count);
+
+  /// No description provided for @deadlinesSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Deadlines'**
+  String get deadlinesSection;
+
+  /// No description provided for @deadlinesDetect.
+  ///
+  /// In en, this message translates to:
+  /// **'Remind Before Deadlines'**
+  String get deadlinesDetect;
+
+  /// No description provided for @deadlinesDetectHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Such as “by 24 December” or “due 15.01.” in a task'**
+  String get deadlinesDetectHint;
+
+  /// No description provided for @deadlinesLead.
+  ///
+  /// In en, this message translates to:
+  /// **'First Reminder'**
+  String get deadlinesLead;
+
+  /// No description provided for @deadlinesEvery.
+  ///
+  /// In en, this message translates to:
+  /// **'Then'**
+  String get deadlinesEvery;
+
+  /// No description provided for @deadlinesFooter.
+  ///
+  /// In en, this message translates to:
+  /// **'Deadlines are found after words such as “by”, “until”, “due” or “deadline”. Reminders come at the time for tasks without a time, up to the deadline’s day.'**
+  String get deadlinesFooter;
+
+  /// No description provided for @deadlineLeadSameDay.
+  ///
+  /// In en, this message translates to:
+  /// **'On the day'**
+  String get deadlineLeadSameDay;
+
+  /// No description provided for @deadlineLeadDays.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 day before} other{{count} days before}}'**
+  String deadlineLeadDays(int count);
+
+  /// No description provided for @deadlineLeadWeeks.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 week before} other{{count} weeks before}}'**
+  String deadlineLeadWeeks(int count);
+
+  /// No description provided for @deadlineEveryOnce.
+  ///
+  /// In en, this message translates to:
+  /// **'No more'**
+  String get deadlineEveryOnce;
+
+  /// No description provided for @deadlineEveryDays.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{Every day} other{Every {count} days}}'**
+  String deadlineEveryDays(int count);
+
+  /// No description provided for @deadlineEveryWeek.
+  ///
+  /// In en, this message translates to:
+  /// **'Every week'**
+  String get deadlineEveryWeek;
+
+  /// No description provided for @deadlineFound.
+  ///
+  /// In en, this message translates to:
+  /// **'Deadline'**
+  String get deadlineFound;
+
+  /// No description provided for @deadlineRemindsFrom.
+  ///
+  /// In en, this message translates to:
+  /// **'Reminders from {date}, {often}'**
+  String deadlineRemindsFrom(String date, String often);
+
+  /// Ends “Reminders from {date}, …” in a task's details.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{every day} other{every {count} days}}'**
+  String deadlineOftenDays(int count);
+
+  /// No description provided for @deadlineOftenWeek.
+  ///
+  /// In en, this message translates to:
+  /// **'every week'**
+  String get deadlineOftenWeek;
+
+  /// No description provided for @deadlineRemindsOn.
+  ///
+  /// In en, this message translates to:
+  /// **'Reminder on {date}'**
+  String deadlineRemindsOn(String date);
+
+  /// No description provided for @deadlineRemindersOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Reminders for deadlines are off'**
+  String get deadlineRemindersOff;
+
   /// No description provided for @attachments.
   ///
   /// In en, this message translates to:

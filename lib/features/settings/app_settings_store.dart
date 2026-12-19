@@ -8,6 +8,7 @@ import '../../l10n/app_localizations.dart';
 import '../../platform/secret_cipher.dart';
 import '../google/google_client_controller.dart';
 import '../google/google_sign_in.dart';
+import '../reminders/deadlines.dart';
 import '../reminders/reminder_plan.dart';
 import '../reminders/reminder_scheduler.dart';
 import '../reminders/saved_places.dart';
@@ -110,9 +111,13 @@ class AppSettingsStore {
     controller.settings = reminderSettingsFrom(await load());
     controller.addListener(() {
       final settings = controller.settings;
+      final deadlines = settings.deadlines;
       save({
         _remindersEnabled: '${settings.enabled}',
         _remindersAllDay: settings.allDayAt?.toString() ?? _never,
+        _deadlinesEnabled: '${deadlines.enabled}',
+        _deadlinesLead: '${deadlines.leadDays}',
+        _deadlinesEvery: '${deadlines.everyDays}',
       });
     });
   }
@@ -170,13 +175,24 @@ Set<String> collapsedFromSettings(Map<String, String> values) {
 const reminderStateKey = 'reminders.scheduled.v2';
 const _remindersEnabled = 'reminders.enabled';
 const _remindersAllDay = 'reminders.allDayAt';
+const _deadlinesEnabled = 'reminders.deadlines';
+const _deadlinesLead = 'reminders.deadlineLead';
+const _deadlinesEvery = 'reminders.deadlineEvery';
 const _never = 'never';
 
-/// The stored reminder settings: on, with all-day tasks at 09:00, unless
-/// changed.
+/// The stored reminder settings: on, with all-day tasks at 09:00 and
+/// deadlines from three days ahead, daily, unless changed.
 ReminderSettings reminderSettingsFrom(Map<String, String> values) {
   final allDay = values[_remindersAllDay];
   final time = allDay == null ? null : parseTimeOfDay(allDay);
+  const defaults = DeadlineSettings();
+  // Only the offered choices: a value from elsewhere would show no choice
+  // as picked.
+  int choice(String key, List<int> choices, int fallback) {
+    final value = int.tryParse(values[key] ?? '');
+    return choices.contains(value) ? value! : fallback;
+  }
+
   return ReminderSettings(
     enabled: values[_remindersEnabled] != 'false',
     allDayAt: allDay == _never
@@ -184,8 +200,30 @@ ReminderSettings reminderSettingsFrom(Map<String, String> values) {
         : time == null
         ? const DayTime(9, 0)
         : DayTime.fromMinutes(time.inMinutes),
+    deadlines: DeadlineSettings(
+      enabled: values[_deadlinesEnabled] != 'false',
+      leadDays: choice(
+        _deadlinesLead,
+        DeadlineSettings.leadChoices,
+        defaults.leadDays,
+      ),
+      everyDays: choice(
+        _deadlinesEvery,
+        DeadlineSettings.everyChoices,
+        defaults.everyDays,
+      ),
+    ),
   );
 }
+
+/// The app's texts in the language stored in [values], for runs without
+/// the app such as the background sync.
+AppLocalizations localizationsFrom(Map<String, String> values) =>
+    lookupAppLocalizations(
+      LanguageController(
+        locale: languageFromSettings(values),
+      ).resolve(PlatformDispatcher.instance.locales),
+    );
 
 const _googleClientId = 'google.clientId';
 const _googleClientSecret = 'google.clientSecret';

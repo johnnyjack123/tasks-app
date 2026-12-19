@@ -2,6 +2,7 @@ import '../settings/app_settings_store.dart';
 import '../tasks/data/task_database.dart';
 import '../tasks/data/task_persistence.dart';
 import '../tasks/data/task_store.dart';
+import 'deadlines.dart';
 import 'reminder_plan.dart';
 import 'reminder_scheduler.dart';
 
@@ -92,6 +93,7 @@ Future<void> changeTasksInBackground({
       settings: ReminderSettingsController(reminderSettingsFrom(values)),
       backend: backend,
       body: reminderBody,
+      deadlineLine: deadlineLineOf(localizationsFrom(values)),
       loadState: () async => values[reminderStateKey],
       saveState: (state) => settings.save({reminderStateKey: state}),
     ).update();

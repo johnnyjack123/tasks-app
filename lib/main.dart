@@ -14,6 +14,7 @@ import 'design/design.dart';
 import 'features/attachments/attachment_service.dart';
 import 'features/attachments/file_drop.dart';
 import 'features/google/google_client_controller.dart';
+import 'features/reminders/deadlines.dart';
 import 'features/reminders/geofences.dart';
 import 'features/reminders/reminder_completion.dart';
 import 'features/reminders/reminder_plan.dart';
@@ -207,6 +208,12 @@ Future<void> main(List<String> args) async {
       settings: reminderSettings,
       backend: reminders,
       body: reminderBody,
+      // Read on each run, so a change of language reaches the next ones.
+      deadlineLine: (days, time) => deadlineLineOf(
+        lookupAppLocalizations(
+          languageController.resolve(PlatformDispatcher.instance.locales),
+        ),
+      )(days, time),
       loadState: () async => (await settings.load())[reminderStateKey],
       saveState: (state) => settings.save({reminderStateKey: state}),
     ).start();
@@ -225,6 +232,7 @@ Future<void> main(List<String> args) async {
         attachments: attachments,
         places: places,
         savedPlaces: savedPlaces,
+        reminders: reminders == null ? null : reminderSettings,
         child: FileDropScope(
           onDrop: attachments.addFiles,
           child: app(store, sync: sync),

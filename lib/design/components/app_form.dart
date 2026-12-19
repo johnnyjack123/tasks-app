@@ -3,6 +3,7 @@ import 'package:flutter/cupertino.dart';
 import '../theme/app_theme.dart';
 import '../tokens/app_icons.dart';
 import 'app_icon_badge.dart';
+import 'app_menu.dart';
 import 'app_pressable.dart';
 import 'app_structure.dart';
 
@@ -295,6 +296,57 @@ class AppFormRow extends StatelessWidget {
         opacity: state.enabled ? 1 : colors.disabledOpacity,
         child: content(state),
       ),
+    );
+  }
+}
+
+/// A setting with a few options as a row of an [AppFormSection]: the
+/// chosen option shown by name, the others in a menu.
+class AppFormChoiceRow<T extends Object> extends StatelessWidget {
+  const AppFormChoiceRow({
+    super.key,
+    required this.title,
+    required this.value,
+    required this.options,
+    required this.onChanged,
+    this.leading,
+    this.enabled = true,
+  });
+
+  final String title;
+  final T value;
+
+  /// The options in menu order, each with its label.
+  final Map<T, String> options;
+  final ValueChanged<T> onChanged;
+
+  /// Usually an [AppIconBadge] with [AppIconBadge.square].
+  final Widget? leading;
+
+  /// False dims the row and keeps the menu closed.
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    return AppFormRow(
+      leading: leading,
+      title: title,
+      value: options[value],
+      enabled: enabled,
+      trailing: Icon(
+        AppIcons.choose,
+        size: tokens.metrics.disclosureSize,
+        color: tokens.colors.textPlaceholder,
+      ),
+      onPressed: () => showAppMenuBelow(context, [
+        for (final MapEntry(key: option, value: label) in options.entries)
+          AppMenuItem(
+            label: label,
+            checked: option == value,
+            onSelected: () => onChanged(option),
+          ),
+      ], alignEnd: true),
     );
   }
 }

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import '../attachments/attachment_service.dart';
+import '../reminders/deadlines.dart';
 import '../reminders/reminder_plan.dart';
 import '../reminders/reminder_scheduler.dart';
 import '../settings/app_settings_store.dart';
@@ -62,6 +63,7 @@ Future<BackgroundSyncResult> runBackgroundSync({
       settings: ReminderSettingsController(reminderSettingsFrom(values)),
       backend: backend,
       body: reminderBody,
+      deadlineLine: deadlineLineOf(localizationsFrom(values)),
       loadState: () async => values[reminderStateKey],
       saveState: (state) => settings.save({reminderStateKey: state}),
     );

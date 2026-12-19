@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: 2026-12-16 · v0.11.2: the Linux install script no longer misses libsecret; Debian 12 works_
+_Last updated: 2026-12-19 · v0.12.0: saved places, places from the task's time, checked arrivals, widget +/tick/list choice_
 
 ## Where we are
 
@@ -15,7 +15,10 @@ subtasks, details, drag & drop, Mica/Glass and CalDAV sync it has:
 - time reminders (also with the app closed) with a Mark as done button, on Windows, Android and Linux;
 - background sync on Windows (Task Scheduler), Android (WorkManager) and Linux (`tasks_agent`);
 - Nextcloud sign-in in the browser (Login Flow v2) or with an app password;
-- attachments uploaded to Nextcloud, location reminders on Android, an Android home-screen widget;
+- attachments uploaded to Nextcloud (a clip in the row); location reminders on Android, shown in the
+  row with their action, counting from the task's time if it has one, places saved under names;
+- an Android home-screen widget: list chosen from its name, "+" opens the quick add sheet over the home
+  screen, its circles tick tasks off;
 - settings, Nextcloud sign-in and Google import as pages with grouped rows; links clickable; an undo
   toast after ticking; flagged tasks first;
 - new tasks at the top (inline field above the list, + button on every platform); rows cut after two
@@ -28,11 +31,11 @@ subtasks, details, drag & drop, Mica/Glass and CalDAV sync it has:
 
 ## Next step
 
-Nothing requested beyond 0.11.0, which the user asked for after confirming 0.10.1. Wait for their
-feedback: the browser sign-in against their real Nextcloud, Mark as done on a Windows toast with the app
-closed (no window may show), the widget right after a tick from the notification, reminders on their
-Linux laptop (below). Still unconfirmed from before: haptic strength, the flag glide, the notification icon, an
-undone repeat's notification moving to the next date.
+Wait for the user's feedback on 0.12.0 on the phone: the widget's chevron, "+" (sheet over the home
+screen, keyboard, task arriving in the app) and ticking; no false arrival after airplane mode; a place
+with a date reminding only after it; subtasks staying above the keyboard. Then the hyprshell push (open
+question below). Still unconfirmed from before: the browser sign-in against their real Nextcloud, Mark as
+done on a Windows toast with the app closed, haptic strength, the flag glide, the notification icon.
 
 ## In flight / half-finished
 
@@ -40,56 +43,43 @@ Nothing.
 
 ## Decisions made this session
 
-- **Linux: `tasks_agent` instead of systemd timers.** Started from `~/.config/autostart`, because
-  notification buttons only reach a process that is still there, which a timer's would have to be anyway,
-  and not every distribution has a systemd user session. It gets the whole plan
-  (`NotificationBackend.settle`), not changes, so a lost file repairs itself. Dart only starts at `main`
-  and with a view there (`fl_engine_start` is private), hence the never shown window in `background.cc`.
-- **Login name and user id are two things** (`NextcloudAccount.user` / `.userId`): an app password only
-  works with the name it was made for, paths need the id. Passwords from the browser are withdrawn at
-  sign-out (`fromBrowser`), typed ones never.
-- **`-Embedding` marks a start by a toast on Windows**; the window stays hidden until the click says what
-  it wants. If ticking off fails, the app opens, as a hidden process would block every later start.
-- **`packages/engine_channels`** (Android, Java): Flutter registers plugins with every engine, the only
-  way into the one flutter_local_notifications starts.
-- **Double tap flags, a long press holds** (user, 2026-12-14): a single tap waits
-  `TaskRow.doubleTapWindow` (250 ms; Android counts 300) for a second one, then opens the title for
-  editing. A long press lifts nothing until the finger moves (`_HoldThenDrag`, own recognizer in
-  `app_drag.dart`); let go in place, it opens the task's or list's menu as on iOS.
-- **The title field asks for focus** (`_editFocus.requestFocus()`; autofocus lost to the list) and
-  wraps. **Two-line rows** fade only the last line's end (`AppTextEndFade`). **New tasks at the top**:
-  the new-task row as a drop target means "first"; `_EndEntry` takes "end of list".
-- **Touchpad rubber band** (`DesktopBouncingScrollPhysics`; user: lists fine, settings not):
-  Flutter brakes a drag step only by the overscroll already there, so Windows' 30–60 px touchpad
-  steps went past the end almost whole; now integrated per pixel, a fling hands at most 400 px/s to
-  the spring, a flick let go past an end returns on a stiffer spring. 0.10.1: a held pull in the
-  settings jumped back because `SingleChildScrollView` clamps its offset on every layout, and a row
-  lighting up under the resting pointer lays the page out. Pages (`ShellPage`, details pane) use
-  `AppScrollView` (sliver viewport) instead; shrink-wrapped menus, modals and sheets keep theirs.
-- **Flag glide**: a flag change is pinned for `AppMotion.flagLinger` (500 ms, kept under reduced
-  motion) in `TaskPane._flagPins`, then the row flies as a plain row (`_fly`, zero padding) from its
-  old to its new rect while the old place shrinks and the new grows on complementary curves.
-- **Haptics** (`AppHaptics`, Android constants checked in the engine's `PlatformPlugin.java`):
-  `vibrate` is the strongest click there, `heavyImpact` is weaker than `mediumImpact`; desktops skip.
-- **Ticked repeats show in Scheduled** (user): `smartTasks(SmartList.scheduled)` includes waiting
-  tasks, and details stay open for them there (`_hasDetails` in `app_shell.dart`).
-- **Undone repeats catch up** (user): `TaskStore.catchUpRepeats` (store creation, `dayMayHaveChanged`)
-  moves them to `Recurrence.catchUp`, the latest series date on or before today, COUNT reduced. A
-  reminder that went off for an open repeating task is planned at the next date with `follows`, which
-  keeps the shown notification until the new one replaces it under the same id (Windows: no cancel
-  first, which would remove the shown toast).
-- **Pickers**: touch → Material month grid and a Cupertino wheel in small dialogs; desktop →
-  `AppCalendar`/`AppTimeList` in popovers, `AppTimeField` as a combobox.
-- **Notification small icon**: `res/drawable/ic_notification.xml`, kept by `res/raw/keep.xml`.
-- **No real Liquid Glass on Windows** (user, 2026-12-13); do not bring it up again.
-- **Hidden repeating tasks are marked, not derived** (`Task.hiddenUntilDue`, set only by a tick, synced
-  as `X-TASKS-HIDDEN-UNTIL-DUE`); reminders still plan them, geofences skip them.
-- **Reminder buttons on Android run in the plugin's own engine**, which forwards to the app's
-  `DatabaseLease` port when the app runs.
-- **Sheets complete after their exit animation** (`showAppSheet` returns `route.completed`): a row
-  added or removed while a modal route was closing tripped the debug semantics assertion `'node.built'`.
-  On touch every dialog is such a sheet.
-
+- **A place with a date reminds only at the place, from that time on** (user, 2026-12-19): the due time,
+  or the start of the day for a date alone (`placeCountsFrom`). `wantedReminders` skips tasks with a
+  place on every platform, so desktops stay quiet for them too: the time means "from then", not
+  "remind then". Android registers a gated fence from an exact alarm (`GeofenceArmReceiver`); a newly
+  armed arrival uses `INITIAL_TRIGGER_DWELL`, so being there already at that time counts. Waiting
+  repeating tasks are registered ahead with their next date; subtasks hidden only with a parent are not.
+  `key()` appends notBefore only when present, so places fired before 0.12.0 do not fire again.
+- **False arrivals** (user: fired after a night in airplane mode): Android's geofences count a position
+  as inside when the place is within its accuracy circle. Now arrival = DWELL 2 min; every transition is
+  checked against `triggeringLocation` (NO when clearly outside, UNSURE when accuracy >
+  max(radius, 100 m)), unsure ones against a fresh high-accuracy fix, then up to 5 rechecks 2 min apart
+  (`GeofenceCheckReceiver`). Arrival reminders come about 2 minutes later than before.
+- **Saved places stay on the device** (`places.saved` in the settings table): CalDAV has no field for
+  them; a task takes the saved name as its place title, which syncs. A place within 50 m of a saved one
+  shows under the saved name (`SavedPlacesController.placeOf`).
+- **Widget actions**: rows have one tap template, so both taps go through `WidgetClickActivity`
+  (Theme.NoDisplay trampoline). A tick removes the task from the snapshot at once, then
+  `WidgetTickWorker` (WorkManager, unique `widget-tick`, APPEND_OR_REPLACE) runs `widgetTickInBackground`.
+  "+" is `QuickAddActivity`, a transparent `FlutterActivity` running `widgetQuickAdd`, which only reads
+  the database (WAL allows it beside the app) and hands the task on like a tick (`DatabaseLease`
+  'add' message, `forwardNewTask`/`onAdd`; `changeTasksInBackground` otherwise).
+- **Keyboard**: pages end above the keyboard (outer `Padding` by `viewInsets.bottom`) instead of padding
+  their content, which kept `showOnScreen` from scrolling the focused field into view. Text fields ask for
+  sentence capitals, except passwords and URLs (`AppTextField.plain`).
+- **Earlier sessions, in short** (README has the details): Linux uses `tasks_agent` from XDG autostart
+  (whole plan via `NotificationBackend.settle`), not systemd timers; login name and user id are separate
+  (`NextcloudAccount.user`/`.userId`), browser passwords are withdrawn at sign-out; `-Embedding` marks a
+  toast start on Windows (window hidden until the click says what it wants); `packages/engine_channels`
+  gives every Android engine the app's channels; double tap flags, a long press holds then opens the menu
+  (`_HoldThenDrag`); new tasks go to the top; touchpad rubber band integrated per pixel
+  (`DesktopBouncingScrollPhysics`), pages use `AppScrollView`; flag glide pinned for
+  `AppMotion.flagLinger`; `AppHaptics` (`vibrate` is Android's strongest click); ticked repeats show in
+  Scheduled and undone ones catch up (`TaskStore.catchUpRepeats`, `follows` replaces the shown
+  notification); touch pickers are Material grid + Cupertino wheels, desktop ones popovers; no real Liquid
+  Glass on Windows (user, do not raise again); hidden repeats are marked (`Task.hiddenUntilDue`, synced);
+  Android reminder buttons run in the plugin's engine and forward to the app's `DatabaseLease`; sheets
+  complete after their exit animation (`route.completed`).
 - **Older, in short** (details in the README): Windows background sync is a Task Scheduler run
   guarded by named mutexes; scheduled toasts need one shown toast first (`install_windows.ps1`);
   attachments are copied in and uploaded before the next sync, never overwrite, never deleted remotely;
@@ -139,22 +129,9 @@ None blocking.
 
 ## Verification state (2026-12-16)
 
-- 0.11.2: `test/linux/install_test.sh` fails on the old script and passes on the new one (run on the
-  laptop, whose library list of 260 KB showed the bug). The builds need glibc 2.34.
-- v0.11.1 was tagged but never published: two migration tests used the real clock, and from 2026-12-16
-  on their weekly task moved on by itself. Fixed; the suite also passed with the date shifted by 1, 45
-  and 400 days.
-- `flutter analyze`: no issues. `flutter test`: 429 passed, 2 skipped. New in 0.11.0: folded subtasks
-  across runs, Google re-import of a moved-on series (fails on the old code), the widget snapshot without
-  a widget tree, the sign-in against a local stand-in server and on the page, what the app writes for
-  the agent. `test/linux/agent_test.py`: 10 passed in WSL (Ubuntu 24.04), gcc and clang without warnings.
-- `test/linux/app_test.py` on both architectures: the built app planned a reminder, it showed on the
-  minute with the app closed, its button ticked the task off without a window; second launch, a background
-  sync without an account and ticking off through the open app worked too.
-- v0.11.2 released by run 49888505679 (7 assets), CI on main green.
-- v0.11.0 released by run 49563527434 (7 assets), CI on main green. The test job was re-run once: the
-  stand-in server of the sign-in test failed on a cut-off request, about one run in twenty (fixed after
-  the tag, 0932edf). Earlier: v0.10.1 run 49528562792, v0.10.0 run 49378704609.
+- Earlier: v0.11.2 run 49888505679, v0.11.0 run 49563527434 (released, CI green); the Linux install
+  test and `test/linux/agent_test.py`/`app_test.py` passed (reminder on the minute with the app closed,
+  its button ticked off without a window). v0.11.1 was tagged, never published (date-bound test).
 - Repo public since 2026-12-11 (history audited: noreply identity only, no keys or personal data).
 - **Not verified on devices**: haptic strength, the flag glide, the touchpad band on the laptop, a
   follow-up notification replacing a shown one (Windows and Android); the notification icon; older: the

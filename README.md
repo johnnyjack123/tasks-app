@@ -303,7 +303,8 @@ Linux only runs with a view and only starts at `main`, so such a run has a windo
 ### Reminders
 
 Open tasks with a due time notify at that time; tasks with only a date at a settable time (09:00 by
-default; Settings → Reminders). The system delivers them, also while the app is closed: scheduled toasts
+default; Settings → Reminders). A task with a place reminds there instead ([Location
+reminders](#location-reminders)). The system delivers them, also while the app is closed: scheduled toasts
 on Windows, exact alarms on Android (rescheduled after a reboot). `ReminderScheduler` hands the platform
 only the difference to what it holds, which is remembered in the settings (Linux gets the whole plan,
 `NotificationBackend.settle`), and schedules at most the
@@ -343,7 +344,24 @@ or take the current position). Android watches the places itself (Play services 
 `GeofenceReminders.kt`), also while the app is closed and after a reboot; it needs location access
 "all the time". When a place is reached while the phone is locked or the screen is off, the reminder is
 held and shown once the phone is unlocked: a non-waking alarm re-checks only while the screen is on, so
-holding costs nothing while the phone sleeps. Each place reminds once until it is changed.
+holding costs nothing while the phone sleeps. Each place reminds once until it is changed. Task rows
+show the place and whether arriving or leaving reminds.
+
+**With a date**, the place counts only from then: from the due time, or the start of the day for a
+date alone, and the task gets no time reminder. Android registers the place when that time comes, from
+an exact alarm, so this works with the app closed; a repeating task waiting for its next date is
+registered ahead the same way.
+
+**Against false arrivals:** Android counts a position as inside a place when the place lies within the
+position's uncertainty, so a coarse fix from cell towers, as after a night in airplane mode, can
+"arrive" kilometres away. An arrival therefore needs two minutes inside (`GEOFENCE_TRANSITION_DWELL`),
+and every arrival or departure is checked against the position behind it; one too vague to tell is
+checked with a fresh high-accuracy fix, then up to five more times two minutes apart, before it reminds.
+
+**Saved places:** a place found or taken from the current position can be saved under a name such as
+"Home" (in the place sheet, "Save Place"); saved places are listed first there, renamed or removed in
+Settings → Saved Places, and stay on the device (`places.saved` in the settings table). A task picked
+from one takes its name, and any place within 50 m of a saved one shows under the saved name.
 
 The place syncs as Apple Reminders stores it, a `VALARM` with `X-APPLE-PROXIMITY` (ARRIVE/DEPART) and
 `X-APPLE-STRUCTURED-LOCATION` (`geo:` URI, radius, title), so iPhones show the same reminder. Desktop
@@ -351,8 +369,13 @@ shows a synced place but cannot watch it.
 
 ### Android widget
 
-Long-press the home screen → Widgets → Tasks, then choose a list or smart list. The widget shows its
-open tasks with due dates; a tap opens the task. The app writes a snapshot of every list whenever tasks
+Long-press the home screen → Widgets → Tasks, then choose a list or smart list; the name at the top
+chooses again. The widget shows its open tasks with due dates; a tap opens the task, a tap on its
+circle ticks it off, and "+" opens the app's quick add sheet over the home screen (`QuickAddActivity`,
+a transparent activity running the Dart entry `widgetQuickAdd`), adding where the app's "+" would in
+that list. A tick leaves the widget at once while a short-lived engine (`WidgetTickWorker`, Dart entry
+`widgetTickInBackground`) completes the task; like a new task from the sheet, it goes to the app if the
+app holds the database (`DatabaseLease`), otherwise into the database directly. The app writes a snapshot of every list whenever tasks
 change (`lib/features/widget/home_widget.dart`), so the widget needs no process of its own and never
 wakes the phone. Windows has no equivalent for an unpackaged app: its widgets board only takes apps with
 package identity (MSIX).

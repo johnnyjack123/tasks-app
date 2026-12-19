@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: 2026-12-19 · v0.15.0: sync through compressing proxies, places added in settings, widget tick animation, public README_
+_Last updated: 2026-12-19 · v0.16.0: widget strike-through and rows moving up at once, quick add after its window, MIT license_
 
 ## Where we are
 
@@ -22,28 +22,20 @@ subtasks, details, drag & drop, Mica/Glass and CalDAV sync it has:
 - appearance, language, folded subtasks, all-day time and deadline settings synced in
   `Tasks/data/settings.json`;
 - deadlines written into a task ("bis 24. Dezember") remind ahead, lead and frequency settable;
-- an Android home-screen widget: list chosen from its name, "+" opens the quick add sheet over the home
-  screen with the keyboard, a new task shows at once; its circles tick tasks off, from Android 12 on with
-  the app's animation, an 800 ms linger and the rows below sliding up;
-- a short public `README.md` with rendered screenshots (`tool/screenshots/`); the handbook is
-  `docs/DEVELOPMENT.md`;
-- settings, Nextcloud sign-in and Google import as pages with grouped rows; links clickable; an undo
-  toast after ticking; flagged tasks first;
-- new tasks at the top (inline field above the list, + button on every platform); rows cut after two
-  lines with a fade; a tapped title is edited in full; a flag pops on and the task glides up after
-  0.5 s; haptics on phones (`AppHaptics`);
-- on phones: page turns by swiping, details page by a swipe toward the start, double tap flags, a long
-  press opens the menu or (moved on) drags, compact date grid and time wheels, menus as sheets;
-- on desktops: a time list below the time field, pickers in popovers, a rubber band built for
-  touchpads.
+- an Android home-screen widget: "+" opens the quick add sheet with the keyboard; ticks play out as in
+  the app from Android 12 on (fill, strike-through, 800 ms linger, the rows below moving up);
+- a public `README.md` with rendered screenshots, MIT license; the handbook is `docs/DEVELOPMENT.md`;
+- settings pages with grouped rows; an undo toast after ticking; flagged tasks first; new tasks at the
+  top; rows cut after two lines with a fade; a flag pops on and the task glides up; haptics on phones;
+- on phones: page turns by swiping, double tap flags, a long press opens the menu or drags, sheets;
+  on desktops: a time list below the time field, pickers in popovers, a touchpad rubber band.
 
 ## Next step
 
-The user tests 0.15.0: the theme syncing now (set it once more on one device after updating both; the
-old changes were stuck behind 412s); the widget's "+" opening the keyboard, the new task in the widget at
-once, the tick animation on Android 12+ (and that a second tap within 800 ms takes it back); adding a
-place in the settings; the place row in the details. Fix what they report. Also asked: a license for the
-public repo (none yet).
+The user tests 0.16.0 on the phone (confirmed in 0.15.0: theme sync, places, the place row, the tick
+in general): the widget's "+" opening the keyboard every time (it did only once after placing the
+widget), its backdrop fading rather than moving, the strike-through on a tick and back on a second
+tap, the rows below moving up at once. Fix what they report.
 Still unconfirmed from 0.12.0: widget chevron/+/tick, no false arrival after airplane mode, a dated place
 reminding only after its time; from before: browser sign-in against the real Nextcloud, Mark as done on a
 Windows toast with the app closed, haptic strength, the flag glide, the notification icon.
@@ -54,25 +46,31 @@ Nothing.
 
 ## Decisions made this session
 
-- **Proxy-compressed ETags** (0.15.0, the user's theme did not sync): their server is openresty before
-  Apache with mod_deflate, which gives a gzip answer the ETag `"…-gzip"`. Dart asks for gzip by default,
-  so every `If-Match` after the first write failed with 412 and the settings sync retried silently.
-  `DavClient.get` asks for `identity`; `FakeCalDav.compressesLikeApache` (on by default) does what Apache
-  does, so the tests would catch it again. A synced key missing from the file takes its default
-  (`applyThemeSettings`), except the per-device backdrop.
-- **Widget rows from Android 12** (user: the app's tick animation in the widget): the rows are the
-  widget's own views (`layout-v31/widget_tasks_rows.xml`, `addStableView` by task id, the frame's
-  `animateLayoutChanges`), a `CheckBox` with an animated selector (`drawable/widget_check*.xml`, the app's
-  spring and exit curves). `WidgetTickReceiver` holds the row 800 ms (`goAsync`), then
-  `WidgetTickWorker`. `completing`/`gone` stamps in the widget's prefs keep stale snapshots from bringing
-  rows back. Cost: no scrolling (at most 25 rows, cut off). Before 12 the old `ListView`.
-- **Widget "+"**: the keyboard is asked for on `AppLifecycleListener.onResume` (Android drops
-  `showSoftInput` before the window has focus); `main.dart` gives the draft its id and puts it into the
-  widget snapshot before handing it to the app or the database, so the widget shows it at once.
-- **README** (user): short and public, screenshots rendered by a flutter_test script with English
-  sample tasks (no one's data), outside `test/`. The handbook moved to `docs/DEVELOPMENT.md`.
-- **Places in the settings** (user): `showPlaceSaver` (`_LocationSheet(onlySaving: true)`); the place
-  in the details is one `AppFormRow` like the others.
+- **Proxy-compressed ETags** (0.15.0): the user's Apache (mod_deflate, behind openresty) gives a gzip
+  answer the ETag `"…-gzip"`, so every `If-Match` after the first write got 412. `DavClient.get` asks
+  for `identity`; `FakeCalDav.compressesLikeApache` (default on) keeps the tests honest. A synced key
+  missing from the file takes its default (`applyThemeSettings`), except the per-device backdrop.
+- **Widget rows from Android 12** (0.15.0): the widget's own views (`addStableView` by task id,
+  `animateLayoutChanges`), a `CheckBox` with an animated selector; `WidgetTickReceiver` holds the row
+  800 ms (`goAsync`), then `WidgetTickWorker`; `completing`/`gone` stamps keep stale snapshots from
+  bringing rows back. Cost: no scrolling (at most 25 rows). Before 12 the old `ListView`.
+- **Widget "+"**: the sheet opens after `QuickAddActivity.onEnterAnimationComplete` (channel
+  `todo_app/quick_add`, 800 ms fallback): the activity is a task of its own, whose window Android 12+
+  animates its own way (`overridePendingTransition` is ignored across tasks), so the backdrop moved
+  with it, and a keyboard asked for during it was lost (it worked once, on a cold start, when the sheet
+  came after the animation). Then `TextInput.show` once more after the sheet's 320 ms, and on
+  `onResume`. `main.dart` gives the draft its id and puts it into the widget snapshot first.
+- **Widget strike-through and leaving (0.16.0)**: only the CheckBox changes in the launcher without a
+  round trip; everything else is an update. A widget cannot clip an animating view, so the struck
+  title lies under an opaque cover (`@color/widget_background`) with the unstruck one; the cover
+  translates to the end while its title translates back (two `ViewFlipper`s), a wipe from start to
+  end. Flippers animate whenever told a child, so they are told only on change (`Tick`). A leaving row
+  is set GONE with a quick fade (row flipper) rather than removed; an empty view with a new stable id
+  is added first, so LayoutTransition sets the others up with CHANGE_APPEARING (no delay) rather than
+  CHANGE_DISAPPEARING (300 ms delay; the first change of an update wins); updates wait `SETTLE_MS`.
+- **README**: short and public, screenshots rendered by `tool/screenshots/` with English sample tasks;
+  the handbook is `docs/DEVELOPMENT.md`; MIT license (holder: the GitHub name, not a real name).
+- **Places in the settings**: `showPlaceSaver` (`_LocationSheet(onlySaving: true)`).
 - **0.12–0.14, in short**: deadlines need a keyword plus a date with a month, remind at the all-day
   time under `<task>#deadline:<date>`; places sync as one JSON file each in `Tasks/data/places` (later
   `modified` wins, a change beats a removal), settings in `Tasks/data/settings.json` (three-way against
@@ -111,7 +109,7 @@ Nothing.
 
 ## Open questions for the user
 
-- License for the public repo: none yet, so the code is "all rights reserved" (MIT suggested).
+None.
 
 ## Known issues / debt
 
@@ -122,9 +120,10 @@ Nothing.
   DankMaterialShell, gnome-keyring; `ssh linux-laptop`, login shell fish). The agent starts from
   `~/Dokumente/Programmieren/hyprshell/hyprland.lua` (`hl.on("hyprland.start", …)`), as that session runs
   no XDG autostart. A background sync with an account there is untested.
-- **0.15.0's widget rows** (Android 12+) are untested on a device: `TasksWidget.kt` was type-checked
-  locally (kotlinc 2.2.20 from the Gradle cache against android-37 with stubs) and the resources linked
-  with aapt2; the real build is CI's.
+- **0.16.0's widget** is untested on a device: `TasksWidget.kt` and `QuickAddActivity` were
+  type-checked locally (kotlinc 2.2.20 from the Gradle cache against android-37 and the Flutter
+  embedding jar, with stubs) and the resources linked with aapt2; the real build is CI's. The rows'
+  movement is Android's (300 ms, decelerating), not the app's 220 ms.
 - **0.12.0's Android side is untested on a device and only compiled by CI**: widget chevron/+/tick,
   `QuickAddActivity` transparency and keyboard, gated fences and their alarms, DWELL and the rechecks.
   After an app update, `widgetQuickAdd` may be the first to open the database and run a migration
@@ -138,6 +137,8 @@ Nothing.
 
 ## Verification state
 
+- 0.16.0: `flutter analyze` no issues; `flutter test -j 3` 502 passed, 2 skipped; the new keyboard
+  test fails without the second request. Widget Kotlin and resources checked locally as noted above.
 - 0.15.0: `flutter analyze` no issues; `flutter test -j 3` 500 passed, 2 skipped. The sync test
   fails without the `identity` fix (`Expected: contains '"light"'`), the keyboard test without its
   listener. New goldens for the place row and place sheet, reviewed. Widget Kotlin and resources checked
@@ -156,6 +157,8 @@ Nothing.
 ## Log
 
 ### 2026-12-19
+- v0.16.0: widget strike-through and rows moving up at once; quick add opens after its window
+  (keyboard, backdrop); MIT license.
 - v0.15.0: settings and places write through compressing proxies; places added in the settings; place
   row like the others; widget "+" with keyboard and instant task; widget tick animation (Android 12+);
   public README with screenshots.

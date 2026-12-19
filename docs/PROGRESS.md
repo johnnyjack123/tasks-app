@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: 2026-12-19 · v0.14.0: settings synced via Nextcloud files; v0.13.0 deadlines, places sync, Windows place reminders_
+_Last updated: 2026-12-19 · v0.15.0: sync through compressing proxies, places added in settings, widget tick animation, public README_
 
 ## Where we are
 
@@ -17,12 +17,16 @@ subtasks, details, drag & drop, Mica/Glass and CalDAV sync it has:
 - Nextcloud sign-in in the browser (Login Flow v2) or with an app password;
 - attachments uploaded to Nextcloud (a clip in the row); location reminders on Android and (opt-in,
   Wi-Fi, every 5/15 min) Windows, shown in the row, counting from the task's time if it has one, once
-  across devices (`ACKNOWLEDGED`); places saved under names and synced as files in `Tasks/data/places`;
+  across devices (`ACKNOWLEDGED`); places saved under names (also added in Settings → Saved Places) and
+  synced as files in `Tasks/data/places`;
 - appearance, language, folded subtasks, all-day time and deadline settings synced in
   `Tasks/data/settings.json`;
 - deadlines written into a task ("bis 24. Dezember") remind ahead, lead and frequency settable;
 - an Android home-screen widget: list chosen from its name, "+" opens the quick add sheet over the home
-  screen, its circles tick tasks off;
+  screen with the keyboard, a new task shows at once; its circles tick tasks off, from Android 12 on with
+  the app's animation, an 800 ms linger and the rows below sliding up;
+- a short public `README.md` with rendered screenshots (`tool/screenshots/`); the handbook is
+  `docs/DEVELOPMENT.md`;
 - settings, Nextcloud sign-in and Google import as pages with grouped rows; links clickable; an undo
   toast after ticking; flagged tasks first;
 - new tasks at the top (inline field above the list, + button on every platform); rows cut after two
@@ -35,10 +39,11 @@ subtasks, details, drag & drop, Mica/Glass and CalDAV sync it has:
 
 ## Next step
 
-The user tests 0.13.0/0.14.0 now ("Danach teste ich alles mal"): a deadline in a real task reminding at
-the all-day time; saved places and `settings.json` appearing in `Tasks/data` and on the other device; on
-Windows, "Check places on this PC" reminding on arrival (Settings → Privacy → Location must allow desktop
-apps) and the phone staying quiet afterwards. Fix what they report.
+The user tests 0.15.0: the theme syncing now (set it once more on one device after updating both; the
+old changes were stuck behind 412s); the widget's "+" opening the keyboard, the new task in the widget at
+once, the tick animation on Android 12+ (and that a second tap within 800 ms takes it back); adding a
+place in the settings; the place row in the details. Fix what they report. Also asked: a license for the
+public repo (none yet).
 Still unconfirmed from 0.12.0: widget chevron/+/tick, no false arrival after airplane mode, a dated place
 reminding only after its time; from before: browser sign-in against the real Nextcloud, Mark as done on a
 Windows toast with the app closed, haptic strength, the flag glide, the notification icon.
@@ -49,39 +54,33 @@ Nothing.
 
 ## Decisions made this session
 
-- **Deadlines from text** (user, 2026-12-19): a keyword (bis, spätestens, Frist, fällig, Abgabe, by,
-  until, due, ...) plus a date with a month; day-only dates are left out (they would recur monthly).
-  Reminders at the all-day time (09:00 without one), keyed `<task>#deadline:<date>` beside the task's
-  own; default 3 days ahead, daily. `Reminder.key` made the diff key separate from the task id.
-- **Places sync through files, not CalDAV** (user: "in /Tasks/data/places, falls wir mal noch anderes
-  syncen"; Nextcloud-only is fine): one pretty JSON per place, file named after the place for reading,
-  identity = `id` inside. `PlacesState` keeps file name/ETag per id, changed ids and tombstones;
-  `SavedPlacesController.applySync` keeps edits made during a sync. The later `modified` wins; a local
-  change beats a remote removal; same-named never-synced places merge; a missing folder re-uploads all.
-- **Windows place reminders** (user: "baue gleich beides"): own runner channel over
-  `Windows.Devices.Geolocation` (C++/WinRT, library `runner_location` with C++20 + exceptions), since
-  geolocator_windows downloads NuGet at build time. Opt-in (`places.watchHere`), 5 min in the app,
-  15 min in the background task (also without an account). Accuracy limit 250 m (this PC: 106 m by
-  Wi-Fi; Android keeps 100 m). Transition between looks, like Android's; a dated arrival fires if
-  already there. No search on Windows (no geocoder; Bing Maps is gone): saved places + current position.
-- **`ACKNOWLEDGED` on the location VALARM** (RFC 9074): set by whichever device reminded;
-  `wantedGeofences` skips reminded places unless a repeating task's next date is later. Android reports
-  fired fences via `takeFired` before the background sync, so the mark syncs in the same run.
-  `TaskLocation.copyWith` drops it, so a changed place reminds again.
-- **Settings sync** (user: everything suggested except the Google client id): one file, entries with
-  ISO `modified`; three-way against `sync.settings.base`; local change times noted by
-  `AppSettingsStore.save` (`sync.changed.<key>`, not for `fromSync`); a never-synced device takes the
-  file's values; collapsed = an entry per task id (ids are CalDAV UIDs, the same everywhere). Kept per
-  device: `reminders.enabled`, `theme.backdrop`, `places.watchHere`, account, Google client.
-  `ThemeController.update` applies mode and config with one notification, else the listener would store
-  the old rest in between.
-- **0.12.0, in short**: a place with a date counts only from then (`placeCountsFrom`; gated fences
-  armed by an exact alarm, `INITIAL_TRIGGER_DWELL` when fresh); arrivals need DWELL 2 min and a position
-  that bears them out (fresh fix, up to 5 rechecks) against false arrivals after airplane mode. A task
-  takes a saved place's name as its title; within 50 m a place shows under the saved name.
-- **Widget and keyboard (0.12.0)**: both row taps go through `WidgetClickActivity`; ticks run in
-  `WidgetTickWorker`; "+" is the transparent `QuickAddActivity` handing tasks on like a tick. Pages end
-  above the keyboard (outer `Padding`), so `showOnScreen` scrolls fields into view.
+- **Proxy-compressed ETags** (0.15.0, the user's theme did not sync): their server is openresty before
+  Apache with mod_deflate, which gives a gzip answer the ETag `"…-gzip"`. Dart asks for gzip by default,
+  so every `If-Match` after the first write failed with 412 and the settings sync retried silently.
+  `DavClient.get` asks for `identity`; `FakeCalDav.compressesLikeApache` (on by default) does what Apache
+  does, so the tests would catch it again. A synced key missing from the file takes its default
+  (`applyThemeSettings`), except the per-device backdrop.
+- **Widget rows from Android 12** (user: the app's tick animation in the widget): the rows are the
+  widget's own views (`layout-v31/widget_tasks_rows.xml`, `addStableView` by task id, the frame's
+  `animateLayoutChanges`), a `CheckBox` with an animated selector (`drawable/widget_check*.xml`, the app's
+  spring and exit curves). `WidgetTickReceiver` holds the row 800 ms (`goAsync`), then
+  `WidgetTickWorker`. `completing`/`gone` stamps in the widget's prefs keep stale snapshots from bringing
+  rows back. Cost: no scrolling (at most 25 rows, cut off). Before 12 the old `ListView`.
+- **Widget "+"**: the keyboard is asked for on `AppLifecycleListener.onResume` (Android drops
+  `showSoftInput` before the window has focus); `main.dart` gives the draft its id and puts it into the
+  widget snapshot before handing it to the app or the database, so the widget shows it at once.
+- **README** (user): short and public, screenshots rendered by a flutter_test script with English
+  sample tasks (no one's data), outside `test/`. The handbook moved to `docs/DEVELOPMENT.md`.
+- **Places in the settings** (user): `showPlaceSaver` (`_LocationSheet(onlySaving: true)`); the place
+  in the details is one `AppFormRow` like the others.
+- **0.12–0.14, in short**: deadlines need a keyword plus a date with a month, remind at the all-day
+  time under `<task>#deadline:<date>`; places sync as one JSON file each in `Tasks/data/places` (later
+  `modified` wins, a change beats a removal), settings in `Tasks/data/settings.json` (three-way against
+  `sync.settings.base`, change times in `sync.changed.<key>`; per device: reminders on/off, backdrop,
+  `places.watchHere`, account, Google client); Windows place reminders over an own C++/WinRT channel
+  (opt-in, 5/15 min, 250 m accuracy limit, no search); `ACKNOWLEDGED` on the location VALARM so one
+  device reminds; a place with a date counts from then, arrivals need DWELL plus a fresh fix; widget
+  taps go through `WidgetClickActivity`, "+" is the transparent `QuickAddActivity`.
 - **Earlier sessions, in short** (docs/DEVELOPMENT.md has the details): Linux uses `tasks_agent` from XDG autostart
   (whole plan via `NotificationBackend.settle`), not systemd timers; login name and user id are separate
   (`NextcloudAccount.user`/`.userId`), browser passwords are withdrawn at sign-out; `-Embedding` marks a
@@ -112,7 +111,7 @@ Nothing.
 
 ## Open questions for the user
 
-None.
+- License for the public repo: none yet, so the code is "all rights reserved" (MIT suggested).
 
 ## Known issues / debt
 
@@ -123,6 +122,9 @@ None.
   DankMaterialShell, gnome-keyring; `ssh linux-laptop`, login shell fish). The agent starts from
   `~/Dokumente/Programmieren/hyprshell/hyprland.lua` (`hl.on("hyprland.start", …)`), as that session runs
   no XDG autostart. A background sync with an account there is untested.
+- **0.15.0's widget rows** (Android 12+) are untested on a device: `TasksWidget.kt` was type-checked
+  locally (kotlinc 2.2.20 from the Gradle cache against android-37 with stubs) and the resources linked
+  with aapt2; the real build is CI's.
 - **0.12.0's Android side is untested on a device and only compiled by CI**: widget chevron/+/tick,
   `QuickAddActivity` transparency and keyboard, gated fences and their alarms, DWELL and the rechecks.
   After an app update, `widgetQuickAdd` may be the first to open the database and run a migration
@@ -132,19 +134,16 @@ None.
 - **Goldens** only compare on Windows ARM64.
 - **0.13.0 untested on devices**: the Windows location channel compiled locally (MSVC, /W4 /WX) and a
   probe got a 106 m fix with the coroutine back on the STA thread, but the runner itself is built only by
-  CI; places sync only against the fake server; two devices may both remind within the sync delay.
+  CI; two devices may both remind within the sync delay.
 
-- 0.14.0: `flutter analyze` no issues; `flutter test` 493 passed, 2 skipped. New `settings_sync_test.dart`
-  (8: first upload and a new device, different settings and folding merged, later change wins either
-  order, missing/unreadable file, file or setting changed during a sync, change marks, controllers
-  without echo, against `FakeCalDav`); background run syncs settings. Golden `settings_en_light.png`
-  (footer under Nextcloud). Released by run 50513980055 (7 assets, all jobs green first time); CI green.
-- 0.13.0: 485 passed (deadlines 16, places sync 11, place watch 11); `location.cpp` compiled locally with
-  MSVC; released by run 50510716629 (Linux arm64 `app_test.py` flaky once, green on rerun).
-- 0.12.0: 446 passed; released by run 50494925950 (7 assets), CI on main green.
-- Earlier: v0.11.2 run 49888505679, v0.11.0 run 49563527434 (released, CI green); the Linux install
-  test and `test/linux/agent_test.py`/`app_test.py` passed (reminder on the minute with the app closed,
-  its button ticked off without a window). v0.11.1 was tagged, never published (date-bound test).
+## Verification state
+
+- 0.15.0: `flutter analyze` no issues; `flutter test -j 3` 500 passed, 2 skipped. The sync test
+  fails without the `identity` fix (`Expected: contains '"light"'`), the keyboard test without its
+  listener. New goldens for the place row and place sheet, reviewed. Widget Kotlin and resources checked
+  locally as noted above; not run on a device.
+- 0.14.0: 493 passed, released by run 50513980055; 0.13.0: 485 passed, run 50510716629; 0.12.0: 446,
+  run 50494925950; v0.11.x runs 49888505679/49563527434 with the Linux install and agent tests green.
 - Repo public since 2026-12-11 (history audited: noreply identity only, no keys or personal data).
 - **Not verified on devices**: haptic strength, the flag glide, the touchpad band on the laptop, a
   follow-up notification replacing a shown one (Windows and Android); the notification icon; older: the
@@ -156,6 +155,9 @@ None.
 ## Log
 
 ### 2026-12-19
+- v0.15.0: settings and places write through compressing proxies; places added in the settings; place
+  row like the others; widget "+" with keyboard and instant task; widget tick animation (Android 12+);
+  public README with screenshots.
 - v0.14.0: appearance, language, folded subtasks, all-day time and deadline settings synced.
 - v0.13.0: deadline reminders from text; saved places synced through `Tasks/data/places`; place
   reminders on Windows (opt-in) and `ACKNOWLEDGED` so only one device reminds.

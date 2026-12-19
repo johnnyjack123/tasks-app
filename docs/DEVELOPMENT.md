@@ -378,14 +378,16 @@ and every arrival or departure is checked against the position behind it; one to
 checked with a fresh high-accuracy fix, then up to five more times two minutes apart, before it reminds.
 
 **Saved places:** a place found or taken from the current position can be saved under a name such as
-"Home" (in the place sheet, "Save Place"); saved places are listed first there and renamed or removed in
-Settings → Saved Places. A task picked from one takes its name, and any place within 50 m of a saved one
+"Home" (in the place sheet, "Save Place"), or added in Settings → Saved Places → Add Place, where they are
+also renamed or removed; they are listed first in the place sheet. A task picked from one takes its name, and any place within 50 m of a saved one
 shows under the saved name. With a Nextcloud account they sync through the user's files
 (`lib/features/reminders/places_sync.dart`), after the tasks: one readable JSON file per place in
 `Tasks/data/places/` (`Home.json`: id, name, latitude, longitude, address, modified), named after the
 place, while the id inside says which place it is. Only files whose ETag changed are read; writes use
 `If-Match`/`If-None-Match`, a rename is a WebDAV `MOVE`, a removal a `DELETE` with `If-Match`, so nothing
-is overwritten unseen. Of a place changed on two devices the later change wins, a change wins over a
+is overwritten unseen. Files are fetched uncompressed (`Accept-Encoding: identity`, `DavClient.get`):
+Apache's mod_deflate gives a compressed answer the ETag `"…-gzip"`, which an `If-Match` never matches,
+so every write after the first was refused with 412. Of a place changed on two devices the later change wins, a change wins over a
 removal elsewhere, places saved under the same name on two devices before they synced become one, and a
 deleted folder makes every device upload its places again. Locally they stay offline-first in the
 settings table (`places.saved`, with what changed since the last sync).

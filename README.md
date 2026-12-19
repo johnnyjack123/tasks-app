@@ -62,3 +62,8 @@ flutter test --exclude-tags golden   # the goldens are made on Windows on ARM64
 ```
 
 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) covers how the app is built, synced, tested and released.
+
+## License
+
+[MIT](LICENSE). The patched copy of `flutter_local_notifications_windows` in `packages/` keeps its
+own BSD license.

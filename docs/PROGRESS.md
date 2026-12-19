@@ -141,7 +141,8 @@ Nothing.
 - 0.15.0: `flutter analyze` no issues; `flutter test -j 3` 500 passed, 2 skipped. The sync test
   fails without the `identity` fix (`Expected: contains '"light"'`), the keyboard test without its
   listener. New goldens for the place row and place sheet, reviewed. Widget Kotlin and resources checked
-  locally as noted above; not run on a device.
+  locally as noted above; not run on a device. Released by run 50539379505 (7 assets, all jobs green
+  first time, the APK included); CI green.
 - 0.14.0: 493 passed, released by run 50513980055; 0.13.0: 485 passed, run 50510716629; 0.12.0: 446,
   run 50494925950; v0.11.x runs 49888505679/49563527434 with the Linux install and agent tests green.
 - Repo public since 2026-12-11 (history audited: noreply identity only, no keys or personal data).

@@ -57,6 +57,27 @@ class WidgetQuickAddApp extends StatefulWidget {
 class _WidgetQuickAddAppState extends State<WidgetQuickAddApp> {
   bool _asked = false;
 
+  // The title field asks for the keyboard as the sheet opens, often before
+  // Android gave the new window focus, and Android drops a request made
+  // then: the cursor blinks, but no keyboard. Flutter reports the focus as
+  // "resumed", so the request is made again then.
+  late final _focus = AppLifecycleListener(
+    onResume: () =>
+        SystemChannels.textInput.invokeMethod<void>('TextInput.show'),
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _focus;
+  }
+
+  @override
+  void dispose() {
+    _focus.dispose();
+    super.dispose();
+  }
+
   Future<void> _ask(BuildContext context) async {
     final draft = await showQuickAddDraft(
       context,

@@ -499,8 +499,23 @@ Future<void> widgetQuickAdd(List<String> args) async {
       target: target,
       theme: theme,
       language: language,
-      onDone: (draft) async {
-        if (draft != null) {
+      onDone: (asked) async {
+        if (asked != null) {
+          final draft = asked.withId(newUid());
+          // In the widget at once: writing it down takes a moment, longer
+          // while a sync holds the database. The task keeps its id there.
+          if (read.listById(draft.listId) != null) {
+            draft.addTo(read);
+            try {
+              await updateHomeWidget(
+                read,
+                locale: language.resolve(PlatformDispatcher.instance.locales),
+                mode: theme.mode,
+              );
+            } on PlatformException {
+              // The widget follows when the task is written down.
+            }
+          }
           final json = jsonEncode(draft.toJson());
           await _changeBesideTheApp(
             forward: () => DatabaseLease.forwardNewTask(json),

@@ -51,4 +51,28 @@ void main() {
     await tester.pumpAndSettle();
     expect(done, [null]);
   }, variant: android);
+
+  testWidgets('asks for the keyboard again once its window has focus', (
+    tester,
+  ) async {
+    await pumpQuickAdd(tester);
+    // As Android reports a window that has no focus yet, then has it.
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.testTextInput.log.clear();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    expect(
+      tester.testTextInput.log.map((call) => call.method),
+      contains('TextInput.show'),
+    );
+  }, variant: android);
+
+  test('a draft keeps the id it was shown under, also when handed on', () {
+    final store = testStore();
+    const draft = QuickAddDraft(listId: 'list-einkauf', title: 'Zwiebeln');
+    final named = QuickAddDraft.fromJson(draft.withId('w1').toJson());
+    expect(named.addTo(store).id, 'w1');
+    expect(store.taskById('w1')?.title, 'Zwiebeln');
+    expect(draft.addTo(store).id, isNot('w1'));
+  });
 }

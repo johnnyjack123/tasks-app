@@ -376,6 +376,10 @@ class TaskStore extends ChangeNotifier {
     String notes = '',
     bool flagged = false,
     bool atTop = false,
+
+    /// Given when the task was shown elsewhere before it was added, e.g. in
+    /// the home-screen widget, so it stays the same task there.
+    String? id,
   }) {
     final siblings = childrenOf(
       listId,
@@ -383,7 +387,7 @@ class TaskStore extends ChangeNotifier {
       includeCompleted: true,
     );
     final task = Task(
-      id: newUid(),
+      id: id ?? newUid(),
       listId: listId,
       parentId: parentId,
       title: title.trim(),

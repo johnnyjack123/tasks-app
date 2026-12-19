@@ -60,9 +60,11 @@ class QuickAddDraft {
     this.due,
     this.time,
     this.flagged = false,
+    this.id,
   });
 
   factory QuickAddDraft.fromJson(Map<String, Object?> json) => QuickAddDraft(
+    id: json['id'] as String?,
     listId: json['list'] as String,
     title: json['title'] as String,
     notes: json['notes'] as String? ?? '',
@@ -84,8 +86,24 @@ class QuickAddDraft {
   final DayTime? time;
   final bool flagged;
 
+  /// The task's id, when it has to be known before it is added; else the
+  /// store picks one.
+  final String? id;
+
+  /// This draft as the task with [id].
+  QuickAddDraft withId(String id) => QuickAddDraft(
+    id: id,
+    listId: listId,
+    title: title,
+    notes: notes,
+    due: due,
+    time: time,
+    flagged: flagged,
+  );
+
   /// Adds the task at the top of its list.
   Task addTo(TaskStore store) => store.addTask(
+    id: id,
     listId: listId,
     title: title,
     notes: notes,
@@ -96,6 +114,7 @@ class QuickAddDraft {
   );
 
   Map<String, Object?> toJson() => {
+    'id': ?id,
     'list': listId,
     'title': title,
     if (notes.isNotEmpty) 'notes': notes,

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The unstruck title moves back as far as its cover moves on
+     (widget_strike_cover_out.xml), so it stands still while the cover's
+     edge passes over it. -->
+<translate xmlns:android="http://schemas.android.com/apk/res/android"
+    android:duration="220"
+    android:fromXDelta="0%"
+    android:interpolator="@interpolator/widget_emphasized"
+    android:toXDelta="-100%" />

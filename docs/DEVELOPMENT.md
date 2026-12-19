@@ -424,11 +424,23 @@ Long-press the home screen → Widgets → Tasks, then choose a list or smart li
 chooses again. The widget shows its open tasks with due dates; a tap opens the task, a tap on its
 circle ticks it off, and "+" opens the app's quick add sheet over the home screen (`QuickAddActivity`,
 a transparent activity running the Dart entry `widgetQuickAdd`), adding where the app's "+" would in
-that list. From Android 12 on, a ticked row fills its circle with the app's spring, stays checked for the
-app's 800 ms (a second tap takes it back) and then fades while the rows below move up: the rows are the
-widget's own views (`layout-v31/widget_tasks_rows.xml`, kept by stable ids, `animateLayoutChanges`), so
-they do not scroll. Before Android 12 the widget is a scrolling list the tick leaves at once. Then a
-short-lived engine (`WidgetTickWorker`, Dart entry `widgetTickInBackground`) completes the task; like a new task from the sheet, it goes to the app if the
+that list. That activity is a task of its own, so the app does not come up behind it, and Android 12+
+animates a new task's window its own way whatever the app asks; the sheet therefore opens only once the
+window has come in (`onEnterAnimationComplete`, channel `todo_app/quick_add`), so its dimmed backdrop
+fades in place and the keyboard is not asked for during the window's animation, which dropped it.
+
+From Android 12 on, a tick plays out as in the app (`layout-v31/widget_task_row_check.xml`): the circle
+fills with the app's spring at once, in the launcher; then the title is struck through. A widget cannot
+clip a view as it animates, so the struck title lies under an opaque cover with the unstruck one, and
+the cover moves off to the end while its title moves back as far (two `ViewFlipper`s): the line seems
+drawn from start to end, greying the title behind it. The row stays for the app's 800 ms (a second tap
+takes it back, the cover returning), then is hidden: it fades quickly while the rows below move up at
+once. The rows are the widget's own views (`layout-v31/widget_tasks_rows.xml`, kept by stable ids,
+`animateLayoutChanges`), so they do not scroll. Android's layout animation makes rows wait for a hidden
+one to fade before they move, unless the first change of the update adds a view: an empty one is put
+above the rows as a row is hidden, and updates wait the 300 ms of the movement (`SETTLE_MS`), as one that
+adds or removes a row would restart it after a pause. Before Android 12 the widget is a scrolling list
+the tick leaves at once. Then a short-lived engine (`WidgetTickWorker`, Dart entry `widgetTickInBackground`) completes the task; like a new task from the sheet, it goes to the app if the
 app holds the database (`DatabaseLease`), otherwise into the database directly. The app writes a snapshot of every list whenever tasks
 change (`lib/features/widget/home_widget.dart`), so the widget needs no process of its own and never
 wakes the phone. Windows has no equivalent for an unpackaged app: its widgets board only takes apps with

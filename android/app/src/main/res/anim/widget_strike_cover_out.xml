@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A row's title is struck through (widget_task_row_check.xml): the cover
+     with the unstruck title moves off to the end, as fast as the app draws
+     its line (motion.standard, emphasizedCurve). -->
+<translate xmlns:android="http://schemas.android.com/apk/res/android"
+    android:duration="220"
+    android:fromXDelta="0%"
+    android:interpolator="@interpolator/widget_emphasized"
+    android:toXDelta="100%" />

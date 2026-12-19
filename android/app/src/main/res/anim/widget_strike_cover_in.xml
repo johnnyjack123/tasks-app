@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The strike-through is taken back, from its end, as fast as the app
+     erases its line (motion.exit, exitCurve). -->
+<translate xmlns:android="http://schemas.android.com/apk/res/android"
+    android:duration="140"
+    android:fromXDelta="100%"
+    android:interpolator="@interpolator/widget_exit"
+    android:toXDelta="0%" />

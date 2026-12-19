@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Counterpart of widget_strike_cover_in.xml, keeping the title still. -->
+<translate xmlns:android="http://schemas.android.com/apk/res/android"
+    android:duration="140"
+    android:fromXDelta="-100%"
+    android:interpolator="@interpolator/widget_exit"
+    android:toXDelta="0%" />

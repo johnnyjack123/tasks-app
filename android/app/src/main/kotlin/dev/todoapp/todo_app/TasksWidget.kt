@@ -15,6 +15,10 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.StrikethroughSpan
 import android.view.View
 import androidx.annotation.RequiresApi
 import android.widget.ArrayAdapter
@@ -23,6 +27,7 @@ import android.widget.RemoteViews
 import android.widget.RemoteViewsService
 import org.json.JSONArray
 import org.json.JSONObject
+import kotlin.random.Random
 
 /**
  * The home-screen widget: the open tasks of one list or smart list, chosen
@@ -31,10 +36,10 @@ import org.json.JSONObject
  * ([WidgetTickWorker]), and the rest of a row opens it.
  *
  * From Android 12 on, the rows are the widget's own views rather than a
- * list's: their check box animates as it is ticked, the row stays checked
- * as long as in the app ([LINGER_MS]), then fades, and the rows below move
- * up. Before, rows come from a list that scrolls, and a ticked one goes at
- * once.
+ * list's, and a tick plays out as in the app: the check box fills, the
+ * title is struck through, the row stays as long as in the app
+ * ([LINGER_MS]), then fades while the rows below move up. Before, rows
+ * come from a list that scrolls, and a ticked one goes at once.
  *
  * The app writes a snapshot of every list whenever its tasks change
  * (lib/features/widget/home_widget.dart); the widget only reads it, so it
@@ -67,6 +72,32 @@ object TasksWidget {
     /** At most this many rows: more than any widget shows. */
     private const val MAX_ROWS = 25
 
+    /**
+     * How long the rows below a leaving one take to move up: Android's
+     * layout animation (LayoutTransition, 300 ms), and a little more.
+     * Updates wait until then, as one that adds or removes a row would stop
+     * the movement and restart it after a pause.
+     */
+    const val SETTLE_MS = 350L
+
+    /** The stable id of the empty view above the rows, see [ownRowsOf]. */
+    private const val KEY_SPACER = "spacer"
+
+    private val main = Handler(Looper.getMainLooper())
+
+    /** Until when updates wait, in [SystemClock.uptimeMillis]. */
+    private var holdUntil = 0L
+    private var redrawHeld = false
+
+    /** Whether the next update hides a row whose linger ended. */
+    private var hiding = false
+
+    /**
+     * Rows unticked while they lingered, since the last update: their
+     * strike-through is taken back. Only then, as it plays whenever told.
+     */
+    private val unticked = mutableSetOf<String>()
+
     /** Stores the app's snapshot and redraws every widget. */
     fun setSnapshot(context: Context, json: String) {
         prefs(context).edit().putString(KEY_SNAPSHOT, json).apply()
@@ -80,10 +111,27 @@ object TasksWidget {
     }
 
     private fun redraw(context: Context) {
+        val wait = holdUntil - SystemClock.uptimeMillis()
+        if (wait > 0) {
+            if (!redrawHeld) {
+                redrawHeld = true
+                val app = context.applicationContext
+                main.postDelayed({
+                    redrawHeld = false
+                    redraw(app)
+                }, wait)
+            }
+            return
+        }
         finishStale(context)
         val manager = AppWidgetManager.getInstance(context)
         val ids = manager.getAppWidgetIds(ComponentName(context, TasksWidgetProvider::class.java))
         for (id in ids) update(context, manager, id)
+        unticked.clear()
+        if (hiding) {
+            hiding = false
+            holdUntil = SystemClock.uptimeMillis() + SETTLE_MS
+        }
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
             @Suppress("DEPRECATION")
             manager.notifyAppWidgetViewDataChanged(ids, R.id.widget_list)
@@ -126,6 +174,7 @@ object TasksWidget {
         val completing = stamps(context, KEY_COMPLETING)
         if (completing.remove(taskId) == null) return
         setStamps(context, KEY_COMPLETING, completing)
+        unticked.add(taskId)
         redraw(context)
     }
 
@@ -136,6 +185,9 @@ object TasksWidget {
      */
     fun finishCompleting(context: Context, taskId: String) {
         if (!moveToGone(context, taskId)) return
+        // A new empty view above the rows, see ownRowsOf.
+        prefs(context).edit().putInt(KEY_SPACER, Random.nextInt(1, Int.MAX_VALUE)).apply()
+        hiding = true
         redraw(context)
         WidgetTickWorker.enqueue(context, taskId)
     }
@@ -164,7 +216,12 @@ object TasksWidget {
             if (moveToGone(context, taskId)) WidgetTickWorker.enqueue(context, taskId)
         }
         val gone = stamps(context, KEY_GONE)
-        if (gone.values.removeAll { now - it > GONE_MS }) setStamps(context, KEY_GONE, gone)
+        val back = gone.filterValues { now - it > GONE_MS }.keys
+        if (back.isEmpty()) return
+        gone.keys.removeAll(back)
+        setStamps(context, KEY_GONE, gone)
+        // Still open in the app after all: shown again, not struck through.
+        unticked.addAll(back)
     }
 
     /**
@@ -203,34 +260,62 @@ object TasksWidget {
         manager.updateAppWidget(widgetId, views)
     }
 
+    /** What a row of [ownRowsOf] shows of its task's tick. */
+    private enum class Tick { NONE, TAKEN_BACK, LINGERING, GONE }
+
     /**
      * The widget with a row of its own per task (Android 12 on). The same
      * layout every time, so the launcher applies an update to the views it
      * has (AppWidgetHostView), and rows keep their views by their stable
-     * ids: a missing one is removed, which the rows' layout animates.
+     * ids; their layout animates rows that come, go or move
+     * (animateLayoutChanges).
+     *
+     * A ticked row stays after its linger, hidden (GONE) and faded, until
+     * the app's snapshots no longer have its task. As it is hidden, an empty
+     * view with a new id is put above the rows first: Android sets up how
+     * the other rows move for the first change of an update, and for a view
+     * added they move at once, while for one hidden or removed they wait
+     * until it has faded (LayoutTransition's CHANGE_APPEARING and
+     * CHANGE_DISAPPEARING).
      */
     @RequiresApi(Build.VERSION_CODES.S)
     private fun ownRowsOf(context: Context, widgetId: Int, source: JSONObject?): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.widget_tasks_rows)
         val gone = stamps(context, KEY_GONE).keys
         val completing = stamps(context, KEY_COMPLETING).keys
-        val tasks = tasksOf(source).filter { it.getString("id") !in gone }
+        val tasks = tasksOf(source)
         val accent = color(source)
         views.removeAllViews(R.id.widget_rows)
-        for (task in tasks.take(MAX_ROWS)) {
+        views.addStableView(
+            R.id.widget_rows,
+            RemoteViews(context.packageName, R.layout.widget_rows_spacer),
+            prefs(context).getInt(KEY_SPACER, 0),
+        )
+        var shown = 0
+        for (task in tasks) {
             val id = task.getString("id")
+            val tick = when (id) {
+                in gone -> Tick.GONE
+                in completing -> Tick.LINGERING
+                in unticked -> Tick.TAKEN_BACK
+                else -> Tick.NONE
+            }
+            if (tick != Tick.GONE) {
+                if (shown == MAX_ROWS) break
+                shown++
+            }
             views.addStableView(
                 R.id.widget_rows,
-                checkRow(context, widgetId, task, accent, id in completing),
+                checkRow(context, widgetId, task, accent, tick),
                 id.hashCode(),
             )
         }
-        views.setViewVisibility(R.id.widget_empty, if (tasks.isEmpty()) View.VISIBLE else View.GONE)
+        views.setViewVisibility(R.id.widget_empty, if (shown == 0) View.VISIBLE else View.GONE)
         views.setTextViewText(
             R.id.widget_empty,
             source?.optString("empty") ?: context.getString(R.string.widget_open_app),
         )
-        val open = tasks.count { it.getString("id") !in completing }
+        val open = tasks.count { it.getString("id").let { id -> id !in completing && id !in gone } }
         views.setTextViewText(R.id.widget_count, if (source == null) "" else "$open")
         return views
     }
@@ -241,19 +326,40 @@ object TasksWidget {
         widgetId: Int,
         task: JSONObject,
         accent: Int,
-        checked: Boolean,
+        tick: Tick,
     ): RemoteViews {
         val id = task.getString("id")
         val title = task.getString("title")
         val row = RemoteViews(context.packageName, R.layout.widget_task_row_check)
         row.setTextViewText(R.id.widget_task_title, title)
-        // Like a done task in the app while it lingers.
-        row.setTextColor(
-            R.id.widget_task_title,
-            context.getColor(if (checked) R.color.widget_secondary else R.color.widget_primary),
+        row.setTextViewText(
+            R.id.widget_task_struck,
+            SpannableString(title).apply {
+                setSpan(StrikethroughSpan(), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            },
         )
+        // A flipper animates whenever it is told which child to show, even
+        // the one it shows: the strike-through's are told only as it
+        // changes. The row's has no animation for its first child.
+        when (tick) {
+            Tick.LINGERING, Tick.GONE -> {
+                row.setDisplayedChild(R.id.widget_task_cover, 1)
+                row.setDisplayedChild(R.id.widget_task_unstruck, 1)
+            }
+            Tick.TAKEN_BACK -> {
+                row.setDisplayedChild(R.id.widget_task_cover, 0)
+                row.setDisplayedChild(R.id.widget_task_unstruck, 0)
+            }
+            Tick.NONE -> {}
+        }
+        val leaving = tick == Tick.GONE
+        row.setDisplayedChild(R.id.widget_task_row, if (leaving) 1 else 0)
+        row.setViewVisibility(R.id.widget_task_row, if (leaving) View.GONE else View.VISIBLE)
         due(context, row, task)
-        row.setCompoundButtonChecked(R.id.widget_task_check, checked)
+        row.setCompoundButtonChecked(
+            R.id.widget_task_check,
+            tick == Tick.LINGERING || tick == Tick.GONE,
+        )
         row.setColorStateList(
             R.id.widget_task_check,
             "setButtonTintList",
@@ -430,18 +536,18 @@ class WidgetTickReceiver : BroadcastReceiver() {
             return
         }
         TasksWidget.startCompleting(context, taskId)
-        // Keeps the process until the row goes: one without anything
+        // Keeps the process until the row has gone and the rows below have
+        // moved up, with the updates held meanwhile: one without anything
         // running may be ended as soon as this returns. A later tick of the
         // same task, after unticking, is a new linger; this one then finds
         // nothing to finish, or the new one's end early, which is harmless.
         val pending = goAsync()
-        Handler(Looper.getMainLooper()).postDelayed({
-            try {
-                TasksWidget.finishCompleting(context, taskId)
-            } finally {
-                pending.finish()
-            }
-        }, TasksWidget.LINGER_MS)
+        val main = Handler(Looper.getMainLooper())
+        main.postDelayed({ TasksWidget.finishCompleting(context, taskId) }, TasksWidget.LINGER_MS)
+        main.postDelayed(
+            { pending.finish() },
+            TasksWidget.LINGER_MS + TasksWidget.SETTLE_MS + 100,
+        )
     }
 }
 

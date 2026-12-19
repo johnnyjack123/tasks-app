@@ -1,49 +1,115 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<!-- A task row of the widget from Android 12 on (TasksWidget.checkRow).
+     Its own flipper, so it can fade as it leaves (widget_row_out.xml) while
+     the rows below already move up. The flippers only change what they show
+     when TasksWidget says so; their first child is the one shown. -->
+<ViewFlipper xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_task_row"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
-    android:minHeight="40dp"
-    android:gravity="center_vertical"
-    android:orientation="horizontal"
-    android:paddingTop="2dp"
-    android:paddingEnd="4dp"
-    android:paddingBottom="2dp">
-
-    <!-- Ticks the task off; the rest of the row opens it. The launcher
-         checks it at once and runs the check's animation
-         (widget_check.xml); the tick reaches the app afterwards. -->
-    <CheckBox
-        android:id="@+id/widget_task_check"
-        android:layout_width="36dp"
-        android:layout_height="36dp"
-        android:background="@drawable/widget_touch"
-        android:button="@drawable/widget_check"
-        android:minWidth="0dp"
-        android:minHeight="0dp"
-        android:padding="0dp" />
+    android:outAnimation="@anim/widget_row_out">
 
     <LinearLayout
-        android:layout_width="0dp"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginStart="2dp"
-        android:layout_weight="1"
-        android:orientation="vertical">
+        android:gravity="center_vertical"
+        android:minHeight="40dp"
+        android:orientation="horizontal"
+        android:paddingTop="2dp"
+        android:paddingEnd="4dp"
+        android:paddingBottom="2dp">
 
-        <TextView
-            android:id="@+id/widget_task_title"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:ellipsize="end"
-            android:maxLines="2"
-            android:textColor="@color/widget_primary"
-            android:textSize="15sp" />
+        <!-- Ticks the task off; the rest of the row opens it. The launcher
+             checks it at once and runs the check's animation
+             (widget_check.xml); the tick reaches the app afterwards. -->
+        <CheckBox
+            android:id="@+id/widget_task_check"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:background="@drawable/widget_touch"
+            android:button="@drawable/widget_check"
+            android:minWidth="0dp"
+            android:minHeight="0dp"
+            android:padding="0dp" />
 
-        <TextView
-            android:id="@+id/widget_task_due"
-            android:layout_width="match_parent"
+        <LinearLayout
+            android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:maxLines="1"
-            android:textSize="12sp" />
+            android:layout_marginStart="2dp"
+            android:layout_weight="1"
+            android:orientation="vertical">
+
+            <!-- The title, struck through as the app does it: the struck
+                 title lies under a cover with the unstruck one, and the
+                 cover moves off to the end while its title moves back as
+                 far, so it stands still. The line seems drawn from start to
+                 end, and the title greys behind it, line by line as the
+                 title wraps. A view cannot be clipped as it animates in a
+                 widget; a moving cover is clipped by its parent. -->
+            <FrameLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content">
+
+                <TextView
+                    android:id="@+id/widget_task_struck"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:importantForAccessibility="no"
+                    android:maxLines="2"
+                    android:textColor="@color/widget_secondary"
+                    android:textSize="15sp" />
+
+                <ViewFlipper
+                    android:id="@+id/widget_task_cover"
+                    android:layout_width="match_parent"
+                    android:layout_height="match_parent"
+                    android:inAnimation="@anim/widget_strike_cover_in"
+                    android:outAnimation="@anim/widget_strike_cover_out">
+
+                    <FrameLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:background="@color/widget_background">
+
+                        <ViewFlipper
+                            android:id="@+id/widget_task_unstruck"
+                            android:layout_width="match_parent"
+                            android:layout_height="match_parent"
+                            android:inAnimation="@anim/widget_strike_title_in"
+                            android:outAnimation="@anim/widget_strike_title_out">
+
+                            <TextView
+                                android:id="@+id/widget_task_title"
+                                android:layout_width="match_parent"
+                                android:layout_height="wrap_content"
+                                android:ellipsize="end"
+                                android:maxLines="2"
+                                android:textColor="@color/widget_primary"
+                                android:textSize="15sp" />
+
+                            <FrameLayout
+                                android:layout_width="match_parent"
+                                android:layout_height="match_parent" />
+                        </ViewFlipper>
+                    </FrameLayout>
+
+                    <FrameLayout
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent" />
+                </ViewFlipper>
+            </FrameLayout>
+
+            <TextView
+                android:id="@+id/widget_task_due"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:maxLines="1"
+                android:textSize="12sp" />
+        </LinearLayout>
     </LinearLayout>
-</LinearLayout>
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content" />
+</ViewFlipper>

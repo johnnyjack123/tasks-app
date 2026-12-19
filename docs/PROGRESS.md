@@ -139,6 +139,7 @@ None.
 
 - 0.16.0: `flutter analyze` no issues; `flutter test -j 3` 502 passed, 2 skipped; the new keyboard
   test fails without the second request. Widget Kotlin and resources checked locally as noted above.
+  Released by run 50545820199 (7 assets, all jobs green, the APK included); CI green.
 - 0.15.0: `flutter analyze` no issues; `flutter test -j 3` 500 passed, 2 skipped. The sync test
   fails without the `identity` fix (`Expected: contains '"light"'`), the keyboard test without its
   listener. New goldens for the place row and place sheet, reviewed. Widget Kotlin and resources checked

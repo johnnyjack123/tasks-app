@@ -33,8 +33,8 @@ subtasks, details, drag & drop, Mica/Glass and CalDAV sync it has:
 
 Wait for the user's feedback on 0.12.0 on the phone: the widget's chevron, "+" (sheet over the home
 screen, keyboard, task arriving in the app) and ticking; no false arrival after airplane mode; a place
-with a date reminding only after it; subtasks staying above the keyboard. Then the hyprshell push (open
-question below). Still unconfirmed from before: the browser sign-in against their real Nextcloud, Mark as
+with a date reminding only after it; subtasks staying above the keyboard. Then the user's answer on syncing
+places and Windows location reminders (open questions). Still unconfirmed from before: the browser sign-in against their real Nextcloud, Mark as
 done on a Windows toast with the app closed, haptic strength, the flag glide, the notification icon.
 
 ## In flight / half-finished
@@ -111,24 +111,38 @@ Nothing.
 
 ## Open questions for the user
 
-None blocking.
+- **Sync saved places? Location reminders on Windows?** (asked 2026-12-19): proposed one JSON file per
+  place in the user's Nextcloud files over WebDAV, with ETag and `If-Match` like CalDAV (no SQLite file,
+  no own server); Windows only while the app or its 15-minute task runs, with Wi-Fi positions, and
+  `ACKNOWLEDGED` on the alarm so phone and laptop do not both remind. Waiting for the user's choice.
 
 ## Known issues / debt
 
 - **Not tested against a real Nextcloud** (only `test/helpers/fake_caldav.dart`), and nothing Android
   ran on a device yet: reminders, geofences, widget, file opening are built but unverified there.
 - **Toast click while the app is closed** (Windows): COM registration checked, the click itself not.
-- **Linux**: tested on GitHub under Xvfb with a stand-in notification service, not on a real GNOME or
-  KDE. A background sync with an account there is untested (without one it is). On the user's laptop
-  (CachyOS, Hyprland with DankMaterialShell, gnome-keyring; `ssh linux-laptop`, login shell fish) the app
-  ran once without a window; no reminder was shown there yet. That session runs no XDG autostart, so the
-  agent needs a line in its Hyprland configuration (README, Install on Linux).
+- **Linux**: a reminder showed on the user's laptop (user, 2026-12-19; CachyOS, Hyprland with
+  DankMaterialShell, gnome-keyring; `ssh linux-laptop`, login shell fish). The agent starts from
+  `~/Dokumente/Programmieren/hyprshell/hyprland.lua` (`hl.on("hyprland.start", …)`), as that session runs
+  no XDG autostart. A background sync with an account there is untested.
+- **0.12.0's Android side is untested on a device and only compiled by CI**: widget chevron/+/tick,
+  `QuickAddActivity` transparency and keyboard, gated fences and their alarms, DWELL and the rechecks.
+  After an app update, `widgetQuickAdd` may be the first to open the database and run a migration
+  without the lease; rare enough to leave.
 - **Glass on Windows/Linux** stays an imitation, by the user's choice (see the decision above).
 - Per-monitor wallpapers, snap layouts.
 - **Goldens** only compare on Windows ARM64.
 
-## Verification state (2026-12-16)
+## Verification state (2026-12-19)
 
+- 0.12.0: `flutter analyze` no issues; `flutter test` 446 passed, 2 skipped. New: saved places (match
+  within 50 m, rename, persistence, saving from the place sheet), the row's place and clip, places gated
+  by date and the time reminder skipped, the waiting repeat registered ahead, the lease's 'add', the
+  widget's target and draft JSON, the widget's sheet handing back a task or nothing, capitals, subtasks
+  above a 330 px keyboard (fails on the old details page: field at 685 px). New goldens:
+  `location_saving_phone.png`, `saved_places_phone_dark.png`; `app_details_attachments_light.png` changed.
+  Each of the four commits was checked on its own in a worktree. Released by run 50494925950 (7 assets,
+  the Android build compiled the new Kotlin), CI on main green.
 - Earlier: v0.11.2 run 49888505679, v0.11.0 run 49563527434 (released, CI green); the Linux install
   test and `test/linux/agent_test.py`/`app_test.py` passed (reminder on the minute with the app closed,
   its button ticked off without a window). v0.11.1 was tagged, never published (date-bound test).
@@ -142,20 +156,19 @@ None blocking.
 
 ## Log
 
-### 2026-12-16
-- v0.11.2: false "libsecret is missing" (`ldconfig | grep -q` under pipefail; ldconfig off Debian's
-  PATH); the agent needed glibc 2.38 through `atoi`, the release job now checks for 2.35.
-
-### 2026-12-15
-- v0.11.0: Linux reminders, background sync and single instance; browser sign-in; Mark as done without a
-  window (Windows) and with the widget following (Android); folded subtasks kept; gallery complete.
-- v0.10.1: pages (settings, account, Google import, details) keep the rubber band while held.
-
-### 2026-12-14
-- v0.10.0: flag pop and glide, more haptics, touchpad band without jumps, repeats in Scheduled and
-  caught up. v0.9.0: tasks at the top, double tap flags, long press menu, two-line rows, pickers.
+### 2026-12-19
+- v0.12.0: places saved under names; place and attachments shown in rows; a place with a date counts
+  from then; arrivals checked against the position (false arrival after airplane mode); fields stay
+  above the keyboard; sentence capitals; widget list choice, "+" and ticking.
+- hyprshell (the user's Hyprland config on the laptop): 15 commits rewritten to the noreply address
+  (dates kept, repo-local `user.email` set) and pushed to github.com/johnnyjack123/hyprland (private).
 
 ### Earlier
+- 2026-12-16: v0.11.2, Linux install script's false "libsecret missing"; agent without glibc 2.38.
+- 2026-12-15: v0.11.0, Linux reminders/background sync/single instance, browser sign-in, Mark as done
+  without a window; v0.10.1 pages keep the rubber band while held.
+- 2026-12-14: v0.10.0 flag glide, haptics, touchpad band, repeats caught up; v0.9.0 tasks at the top,
+  double tap flags, long press menu, two-line rows, pickers.
 - 2026-12-13: v0.8.0, ticked repeats hidden until due (schema v6), Mark as done, database lease.
 - 2026-12-11: v0.7.x, settings as pages, undo toast, phone details page, quick add, sheets on touch;
   CI builds and releases on GitHub; repeating tasks (schema v5), Takeout series imported.

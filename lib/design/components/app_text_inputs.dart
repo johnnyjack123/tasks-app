@@ -73,6 +73,9 @@ class AppInlineTextField extends StatelessWidget {
       placeholderStyle: base.copyWith(color: colors.textPlaceholder),
       cursorColor: colors.accent.fill,
       textInputAction: TextInputAction.done,
+      // Titles start sentences; phone keyboards follow this, desktops
+      // ignore it.
+      textCapitalization: TextCapitalization.sentences,
       onSubmitted: onSubmitted,
       onChanged: onChanged,
       onTapOutside: onTapOutside,
@@ -199,6 +202,7 @@ class AppTextArea extends StatelessWidget {
           keyboardType: maxLines == 1
               ? TextInputType.text
               : TextInputType.multiline,
+          textCapitalization: TextCapitalization.sentences,
           padding: padding,
           decoration: BoxDecoration(
             color: colors.fillField,
@@ -282,6 +286,9 @@ class AppTextField extends StatelessWidget {
         obscureText: obscureText,
         autocorrect: !plain,
         enableSuggestions: !plain,
+        textCapitalization: plain
+            ? TextCapitalization.none
+            : TextCapitalization.sentences,
         keyboardType: keyboardType,
         textInputAction: textInputAction,
         autofillHints: autofillHints,

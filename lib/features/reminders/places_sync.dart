@@ -54,12 +54,11 @@ abstract interface class PlaceFiles {
 
 /// [PlaceFiles] in [account]'s Nextcloud, at [placesFolder].
 class NextcloudPlaceFiles implements PlaceFiles {
-  NextcloudPlaceFiles(this.dav, NextcloudAccount account)
-    : _root = nextcloudFileUrl(account, '').path,
-      _folder = '${nextcloudFileUrl(account, placesFolder).path}/';
+  NextcloudPlaceFiles(this.dav, this.account)
+    : _folder = '${nextcloudFileUrl(account, placesFolder).path}/';
 
   final DavClient dav;
-  final String _root;
+  final NextcloudAccount account;
   final String _folder;
 
   String _href(String name) => '$_folder${Uri.encodeComponent(name)}';
@@ -68,13 +67,8 @@ class NextcloudPlaceFiles implements PlaceFiles {
   Future<Map<String, String>?> list() => dav.fileEtags(_folder);
 
   @override
-  Future<void> createFolder() async {
-    var href = _root.endsWith('/') ? _root : '$_root/';
-    for (final segment in placesFolder.split('/')) {
-      href = '$href${Uri.encodeComponent(segment)}/';
-      await dav.makeFolder(href);
-    }
-  }
+  Future<void> createFolder() =>
+      makeNextcloudFolders(dav, account, placesFolder);
 
   @override
   Future<({String text, String? etag})?> read(String name) async {

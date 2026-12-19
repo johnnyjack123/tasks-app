@@ -25,6 +25,7 @@ import 'features/reminders/reminder_plan.dart';
 import 'features/reminders/reminder_scheduler.dart';
 import 'features/reminders/saved_places.dart';
 import 'features/settings/app_settings_store.dart';
+import 'features/settings/settings_sync.dart';
 import 'features/settings/language_controller.dart';
 import 'features/shell/task_links.dart';
 import 'features/shell/task_services.dart';
@@ -189,8 +190,24 @@ Future<void> main(List<String> args) async {
           persistence: persistence,
           // Files first, so the tasks go up with their links.
           beforeSync: attachments.uploadPendingFor,
-          afterSync: (account) => syncSavedPlaces(account, savedPlaces),
-          otherEdits: savedPlaces.edits,
+          afterSync: (account) async {
+            await syncSavedPlaces(account, savedPlaces);
+            await syncStoredSettings(
+              account,
+              settings,
+              // What other devices changed shows at once.
+              apply: (values) {
+                applyThemeSettings(themeController, values);
+                languageController.locale = languageFromSettings(values);
+                reminderSettings.settings = reminderSettingsFrom(values);
+                view.collapsed = collapsedFromSettings(values);
+              },
+            );
+          },
+          otherEdits: Listenable.merge([
+            savedPlaces.edits,
+            settings.syncedEdits,
+          ]),
         )..start());
   if (accountController != null && AndroidBackgroundSync.supported) {
     AndroidBackgroundSync.follow(accountController);

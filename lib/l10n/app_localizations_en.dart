@@ -523,6 +523,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get accountConnected => 'Connected to Nextcloud';
 
   @override
+  String get syncFooter =>
+      'Besides lists and tasks, saved places, the appearance, the language, folded subtasks and the reminder and deadline settings follow you to your other devices. They are kept in “Tasks/data” in your files.';
+
+  @override
   String get syncNow => 'Sync now';
 
   @override

@@ -143,6 +143,7 @@
   "accountErrorUnreachable": "Der Server ist gerade nicht erreichbar. Du kannst trotzdem speichern.",
   "accountInsecure": "Diese Adresse ist unverschlüsselt (http), das Passwort ginge im Klartext übers Netz.",
   "accountConnected": "Mit Nextcloud verbunden",
+  "syncFooter": "Neben Listen und Aufgaben wandern gespeicherte Orte, Darstellung, Sprache, eingeklappte Unteraufgaben sowie die Einstellungen für Erinnerungen und Fristen auf deine anderen Geräte mit. Sie liegen in „Tasks/data“ in deinen Dateien.",
   "syncNow": "Jetzt synchronisieren",
   "syncStatusSyncing": "Wird synchronisiert …",
   "syncStatusSynced": "Synchronisiert um {time}",

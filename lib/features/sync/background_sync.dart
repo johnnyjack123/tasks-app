@@ -7,6 +7,7 @@ import '../reminders/places_sync.dart';
 import '../reminders/reminder_plan.dart';
 import '../reminders/reminder_scheduler.dart';
 import '../reminders/saved_places.dart';
+import '../settings/settings_sync.dart';
 import '../settings/app_settings_store.dart';
 import '../tasks/data/task_database.dart';
 import '../tasks/data/task_persistence.dart';
@@ -80,6 +81,7 @@ Future<BackgroundSyncResult> runBackgroundSync({
     }
     await SyncEngine(local: persistence, dav: dav).sync().timeout(timeout);
     await _syncPlaces(settings, values, account, dav).timeout(timeout);
+    await syncStoredSettings(account, settings, dav: dav).timeout(timeout);
   } on Object {
     // Offline or the server refused: the app shows why when it next syncs.
     result = BackgroundSyncResult.failed;
@@ -87,14 +89,16 @@ Future<BackgroundSyncResult> runBackgroundSync({
     dav.close();
   }
 
+  // As the sync left them: another device may have changed them.
+  final current = await settings.load();
   if (await notifier() case final backend?) {
     final reminders = ReminderScheduler(
       store: store,
-      settings: ReminderSettingsController(reminderSettingsFrom(values)),
+      settings: ReminderSettingsController(reminderSettingsFrom(current)),
       backend: backend,
       body: reminderBody,
-      deadlineLine: deadlineLineOf(localizationsFrom(values)),
-      loadState: () async => values[reminderStateKey],
+      deadlineLine: deadlineLineOf(localizationsFrom(current)),
+      loadState: () async => current[reminderStateKey],
       saveState: (state) => settings.save({reminderStateKey: state}),
     );
     await reminders.update();

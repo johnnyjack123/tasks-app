@@ -331,6 +331,7 @@ class _AccountSection extends StatelessWidget {
             : syncStatusText(l10n, sync);
         return AppFormSection(
           header: l10n.syncSection,
+          footer: account == null ? null : l10n.syncFooter,
           children: [
             AppFormRow(
               leading: _badge(AppIcons.cloud, AppHue.blue),

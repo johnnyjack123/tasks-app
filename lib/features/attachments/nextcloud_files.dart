@@ -170,3 +170,18 @@ String _numbered(String name, int n) {
       ? '$name ($n)'
       : '${name.substring(0, dot)} ($n)${name.substring(dot)}';
 }
+
+/// Creates the folder [path] in [account]'s files, and each one above it
+/// that is missing.
+Future<void> makeNextcloudFolders(
+  DavClient dav,
+  NextcloudAccount account,
+  String path,
+) async {
+  final root = nextcloudFileUrl(account, '').path;
+  var href = root.endsWith('/') ? root : '$root/';
+  for (final segment in path.split('/').where((s) => s.isNotEmpty)) {
+    href = '$href${Uri.encodeComponent(segment)}/';
+    await dav.makeFolder(href);
+  }
+}

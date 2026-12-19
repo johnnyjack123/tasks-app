@@ -99,7 +99,7 @@ void main() {
     expect(followedTitle, 'Zahnarzt');
   });
 
-  test('the saved places sync too', () async {
+  test('the saved places and settings sync too', () async {
     final server = await FakeCalDav.start();
     addTearDown(server.close);
     server.addCalendar('tasks', 'Privat', components: {'VTODO'});
@@ -114,6 +114,7 @@ void main() {
       'account.user': account.user,
       'account.password': account.password,
       savedPlacesKey: places.encode(),
+      'theme.mode': 'dark',
     });
 
     final result = await runBackgroundSync(
@@ -127,5 +128,10 @@ void main() {
     final stored = PlacesState.decode((await settings.load())[savedPlacesKey]);
     expect(stored.changed, isEmpty);
     expect(stored.files.values.single.name, 'Zuhause.json');
+    // And the settings that follow the user.
+    expect(
+      server.fileText('Tasks/data/settings.json'),
+      contains('"theme.mode"'),
+    );
   });
 }

@@ -51,7 +51,7 @@ void main() {
       expect(second.locale, const Locale('en'));
 
       second.locale = null;
-      expect(await AppSettingsStore(db).load(), {'language': 'system'});
+      expect(await _preferences(AppSettingsStore(db)), {'language': 'system'});
     });
 
     test('folded subtasks survive a restart, those of deleted tasks are '
@@ -115,7 +115,7 @@ void main() {
       addTearDown(db.close);
       final settings = AppSettingsStore(db);
       await settings.save({'theme.mode': 'light'});
-      expect(await settings.load(), {'theme.mode': 'light'});
+      expect(await _preferences(settings), {'theme.mode': 'light'});
       final lists = await db.select(db.listRecords).get();
       expect(lists.single.name, 'Privat');
     },
@@ -314,3 +314,9 @@ void main() {
     expect(find.text('Meine Listen'), findsOneWidget);
   });
 }
+
+/// The stored preferences, without when synced ones changed here.
+Future<Map<String, String>> _preferences(AppSettingsStore store) async => {
+  for (final MapEntry(:key, :value) in (await store.load()).entries)
+    if (!key.startsWith('sync.')) key: value,
+};

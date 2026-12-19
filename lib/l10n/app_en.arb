@@ -262,6 +262,7 @@
   "accountErrorUnreachable": "The server can't be reached right now. You can save anyway.",
   "accountInsecure": "This address is not encrypted (http); the password would be sent in plain text.",
   "accountConnected": "Connected to Nextcloud",
+  "syncFooter": "Besides lists and tasks, saved places, the appearance, the language, folded subtasks and the reminder and deadline settings follow you to your other devices. They are kept in “Tasks/data” in your files.",
   "syncNow": "Sync now",
   "syncStatusSyncing": "Syncing…",
   "syncStatusSynced": "Synced at {time}",

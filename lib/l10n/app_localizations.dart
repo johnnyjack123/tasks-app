@@ -956,6 +956,12 @@ abstract class AppLocalizations {
   /// **'Connected to Nextcloud'**
   String get accountConnected;
 
+  /// No description provided for @syncFooter.
+  ///
+  /// In en, this message translates to:
+  /// **'Besides lists and tasks, saved places, the appearance, the language, folded subtasks and the reminder and deadline settings follow you to your other devices. They are kept in “Tasks/data” in your files.'**
+  String get syncFooter;
+
   /// No description provided for @syncNow.
   ///
   /// In en, this message translates to:

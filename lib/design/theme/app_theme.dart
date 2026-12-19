@@ -260,6 +260,14 @@ class ThemeController extends ChangeNotifier {
     _config = value;
     notifyListeners();
   }
+
+  /// Changes both with a single notification.
+  void update({required AppThemeMode mode, required AppThemeConfig config}) {
+    if (mode == _mode && config == _config) return;
+    _mode = mode;
+    _config = config;
+    notifyListeners();
+  }
 }
 
 /// Resolves the theme from [controller] and the platform settings, and

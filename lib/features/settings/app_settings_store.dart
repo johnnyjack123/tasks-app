@@ -24,13 +24,48 @@ class AppSettingsStore {
   AppSettingsStore(this._db);
 
   final TaskDatabase _db;
+  final _syncedEdits = _Edits();
+
+  /// Notifies when one of the [syncedSettings] changed on this device, so
+  /// it can be sent soon.
+  Listenable get syncedEdits => _syncedEdits;
 
   Future<Map<String, String>> load() async {
     final rows = await _db.select(_db.settingRecords).get();
     return {for (final row in rows) row.key: row.value};
   }
 
-  Future<void> save(Map<String, String> values) {
+  /// Stores [values]. A change to one of the [syncedSettings] is noted with
+  /// its time ([settingChangedKey]), which decides against a change made
+  /// on another device before they synced; [fromSync] values, which came
+  /// from there, are not.
+  Future<void> save(Map<String, String> values, {bool fromSync = false}) async {
+    final synced = [
+      if (!fromSync)
+        for (final key in values.keys)
+          if (syncedSettings.contains(key)) key,
+    ];
+    if (synced.isEmpty) return _write(values);
+    var changed = false;
+    await _db.transaction(() async {
+      final stored = {
+        for (final row in await (_db.select(
+          _db.settingRecords,
+        )..where((row) => row.key.isIn(synced))).get())
+          row.key: row.value,
+      };
+      final now = '${DateTime.now().millisecondsSinceEpoch}';
+      final marks = {
+        for (final key in synced)
+          if (stored[key] != values[key]) settingChangedKey(key): now,
+      };
+      changed = marks.isNotEmpty;
+      await _write({...values, ...marks});
+    });
+    if (changed) _syncedEdits.tell();
+  }
+
+  Future<void> _write(Map<String, String> values) {
     return _db.batch((batch) {
       batch.insertAllOnConflictUpdate(_db.settingRecords, [
         for (final MapEntry(:key, :value) in values.entries)
@@ -128,14 +163,15 @@ class AppSettingsStore {
     controller.addListener(() => save({savedPlacesKey: controller.encode()}));
   }
 
-  /// Like [bindTheme], for the tasks whose subtasks are folded away. Tasks
-  /// that are gone from [store] are forgotten here, so the record does not
-  /// grow forever.
+  /// Like [bindTheme], for whether this PC checks places itself.
   Future<void> bindPlaceWatch(ValueNotifier<bool> watching) async {
     watching.value = (await load())[placeWatchKey] == 'true';
     watching.addListener(() => save({placeWatchKey: '${watching.value}'}));
   }
 
+  /// Like [bindTheme], for the tasks whose subtasks are folded away. Tasks
+  /// that are gone from [store] are forgotten here, so the record does not
+  /// grow forever.
   Future<void> bindCollapsed(
     TaskViewController controller,
     TaskStore store,
@@ -150,12 +186,47 @@ class AppSettingsStore {
       // The controller also reports each selection.
       if (setEquals(collapsed, saved)) return;
       saved = collapsed;
-      save({_collapsed: jsonEncode(collapsed.toList())});
+      save({_collapsed: encodeCollapsed(collapsed)});
     });
   }
 }
 
+class _Edits extends ChangeNotifier {
+  void tell() => notifyListeners();
+}
+
 const _collapsed = 'view.collapsed';
+
+/// The setting of the tasks with folded subtasks; synced as one entry per
+/// task (`settingEntries`).
+const collapsedSettingKey = _collapsed;
+
+/// The tasks with folded subtasks as stored: sorted, so the same set is
+/// always the same text.
+String encodeCollapsed(Iterable<String> taskIds) =>
+    jsonEncode(taskIds.toList()..sort());
+
+/// The settings that follow the user to every device (`syncSettings`).
+/// The others belong to the device: the account, whether it notifies at
+/// all or checks places, the window's backdrop (Windows only), the Google
+/// client, and what was scheduled or synced.
+const syncedSettings = {
+  _remindersAllDay,
+  _deadlinesEnabled,
+  _deadlinesLead,
+  _deadlinesEvery,
+  _mode,
+  _density,
+  _separation,
+  _shape,
+  _material,
+  _language,
+  _collapsed,
+};
+
+/// When [key], one of the [syncedSettings], last changed on this device,
+/// in milliseconds since the epoch.
+String settingChangedKey(String key) => 'sync.changed.$key';
 
 /// The saved places and their sync state ([PlacesState.encode]).
 const savedPlacesKey = 'places.saved';
@@ -166,7 +237,6 @@ const placeWatchKey = 'places.watchHere';
 const placeSidesKey = 'places.sides';
 
 /// The stored ids of tasks with folded subtasks; none for anything else.
-@visibleForTesting
 Set<String> collapsedFromSettings(Map<String, String> values) {
   try {
     return {
@@ -306,13 +376,15 @@ void applyThemeSettings(
       options.asNameMap()[values[key]] ?? fallback;
 
   final config = controller.config;
-  controller
-    ..mode = pick(AppThemeMode.values, _mode, controller.mode)
-    ..config = AppThemeConfig(
+  // At once: one change at a time would store the old rest in between.
+  controller.update(
+    mode: pick(AppThemeMode.values, _mode, controller.mode),
+    config: AppThemeConfig(
       density: pick(AppDensity.values, _density, config.density),
       separation: pick(AppSeparation.values, _separation, config.separation),
       shape: pick(AppShape.values, _shape, config.shape),
       material: pick(AppMaterial.values, _material, config.material),
       backdrop: pick(AppWindowBackdrop.values, _backdrop, config.backdrop),
-    );
+    ),
+  );
 }

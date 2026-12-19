@@ -313,8 +313,17 @@ class DavClient {
   }
 
   /// One resource, or null if it is gone.
+  ///
+  /// Asks for it uncompressed: its ETag goes back in `If-Match`, and a
+  /// server that compresses on the way tags the compressed copy apart
+  /// (Apache's mod_deflate appends "-gzip", nginx makes it weak), which
+  /// then never matches, so nothing written over it would ever go up.
   Future<RemoteResource?> get(String href) async {
-    final response = await send('GET', uriOf(href));
+    final response = await send(
+      'GET',
+      uriOf(href),
+      headers: const {HttpHeaders.acceptEncodingHeader: 'identity'},
+    );
     if (response.status == 404 || response.status == 410) return null;
     _expectOk(response, 'GET $href');
     return RemoteResource(

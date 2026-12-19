@@ -375,16 +375,23 @@ void applyThemeSettings(
   T pick<T extends Enum>(List<T> options, String key, T fallback) =>
       options.asNameMap()[values[key]] ?? fallback;
 
-  final config = controller.config;
+  // A synced setting that is missing was removed by another device, so it
+  // takes its default, not what this device showed before.
+  const defaults = AppThemeConfig();
   // At once: one change at a time would store the old rest in between.
   controller.update(
-    mode: pick(AppThemeMode.values, _mode, controller.mode),
+    mode: pick(AppThemeMode.values, _mode, AppThemeMode.system),
     config: AppThemeConfig(
-      density: pick(AppDensity.values, _density, config.density),
-      separation: pick(AppSeparation.values, _separation, config.separation),
-      shape: pick(AppShape.values, _shape, config.shape),
-      material: pick(AppMaterial.values, _material, config.material),
-      backdrop: pick(AppWindowBackdrop.values, _backdrop, config.backdrop),
+      density: pick(AppDensity.values, _density, defaults.density),
+      separation: pick(AppSeparation.values, _separation, defaults.separation),
+      shape: pick(AppShape.values, _shape, defaults.shape),
+      material: pick(AppMaterial.values, _material, defaults.material),
+      // This device's own.
+      backdrop: pick(
+        AppWindowBackdrop.values,
+        _backdrop,
+        controller.config.backdrop,
+      ),
     ),
   );
 }

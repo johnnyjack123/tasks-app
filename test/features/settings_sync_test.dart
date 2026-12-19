@@ -299,6 +299,34 @@ void main() {
     expect(file.writes, writes);
   });
 
+  test('a setting another device never changed takes its default here, '
+      'not what this device showed', () async {
+    final file = _File();
+    final pc = await device();
+    await pc.save({'language': 'de'});
+    await sync(pc, file);
+
+    final phone = await device();
+    final theme = ThemeController();
+    await phone.bindTheme(theme);
+    theme.update(
+      mode: AppThemeMode.dark,
+      config: const AppThemeConfig(
+        shape: AppShape.subtle,
+        backdrop: AppWindowBackdrop.system,
+      ),
+    );
+    await sync(
+      phone,
+      file,
+      apply: (values) => applyThemeSettings(theme, values),
+    );
+    expect(theme.mode, AppThemeMode.system);
+    expect(theme.config.shape, AppShape.rounded);
+    // The window's backdrop is this device's own.
+    expect(theme.config.backdrop, AppWindowBackdrop.system);
+  });
+
   test('against a server, next to the places', () async {
     final server = await FakeCalDav.start();
     addTearDown(server.close);
@@ -311,5 +339,13 @@ void main() {
     final phone = await device();
     await syncStoredSettings(server.account, phone);
     expect((await phone.load())['theme.mode'], 'dark');
+
+    // Changed afterwards, it goes up over the file too, though the server
+    // tags compressed copies apart (FakeCalDav.compressesLikeApache).
+    await phone.save({'theme.mode': 'light'});
+    await syncStoredSettings(server.account, phone);
+    expect(server.fileText('Tasks/data/settings.json'), contains('"light"'));
+    await syncStoredSettings(server.account, pc);
+    expect((await pc.load())['theme.mode'], 'light');
   });
 }

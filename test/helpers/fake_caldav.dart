@@ -53,6 +53,32 @@ class FakeCalDav {
   /// Answer the next PUT with 412, as if another client saved first.
   int conflictsBeforePut = 0;
 
+  /// Compresses what a GET asks to have compressed, tagging it apart as
+  /// Apache's mod_deflate does ("-gzip"), as in front of many Nextclouds.
+  /// Its ETag never matches an `If-Match`, as on such a server.
+  bool compressesLikeApache = true;
+
+  /// Writes [bytes] as the answer to a GET with [etag].
+  void _answerGet(HttpRequest request, List<int> bytes, String? etag) {
+    final response = request.response;
+    final gzipped =
+        compressesLikeApache &&
+        (request.headers.value(HttpHeaders.acceptEncodingHeader) ?? '')
+            .contains('gzip');
+    if (etag != null) {
+      response.headers.set(
+        HttpHeaders.etagHeader,
+        gzipped ? '${etag.substring(0, etag.length - 1)}-gzip"' : etag,
+      );
+    }
+    if (gzipped) {
+      response.headers.set(HttpHeaders.contentEncodingHeader, 'gzip');
+      response.add(gzip.encode(bytes));
+    } else {
+      response.add(bytes);
+    }
+  }
+
   var _etags = 0;
 
   NextcloudAccount get account => NextcloudAccount(
@@ -160,10 +186,7 @@ class FakeCalDav {
         if (file == null) {
           response.statusCode = 404;
         } else {
-          if (fileEtags[relative] case final etag?) {
-            response.headers.set(HttpHeaders.etagHeader, etag);
-          }
-          response.add(file);
+          _answerGet(request, file, fileEtags[relative]);
         }
       case 'DELETE':
         if (ifMatch != null &&
@@ -257,8 +280,7 @@ class FakeCalDav {
         if (resource == null) {
           response.statusCode = 404;
         } else {
-          response.headers.set(HttpHeaders.etagHeader, resource.etag);
-          response.write(resource.ics);
+          _answerGet(request, utf8.encode(resource.ics), resource.etag);
         }
       case 'PUT':
         _put(request, path, body);

@@ -87,6 +87,17 @@ class AppLocalizationsDe extends AppLocalizations {
   }
 
   @override
+  String attachmentCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Anhänge',
+      one: '1 Anhang',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String markCompleted(String title) {
     return '„$title“ als erledigt markieren';
   }
@@ -811,6 +822,9 @@ class AppLocalizationsDe extends AppLocalizations {
   String get locationAndroidOnly => 'Erinnert auf deinem Android-Handy';
 
   @override
+  String get locationFromDue => 'Ab dem Datum oben';
+
+  @override
   String get locationTitle => 'An einem Ort erinnern';
 
   @override
@@ -849,6 +863,39 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get locationSave => 'Diesen Ort verwenden';
+
+  @override
+  String get placesSaved => 'Gespeicherte Orte';
+
+  @override
+  String get placesEmpty =>
+      'Noch keine. Wähle einen Ort für eine Erinnerung und speichere ihn dort unter einem Namen wie „Zuhause“.';
+
+  @override
+  String get placesFooter =>
+      'Tippe auf einen Ort, um ihn umzubenennen. Gespeicherte Orte bleiben auf diesem Gerät; Aufgaben behalten ihren Ort so oder so.';
+
+  @override
+  String placeRename(String name) {
+    return '$name umbenennen';
+  }
+
+  @override
+  String placeRemove(String name) {
+    return '$name entfernen';
+  }
+
+  @override
+  String get placeName => 'Name';
+
+  @override
+  String get placeNameHint => 'z. B. Zuhause';
+
+  @override
+  String get placeSave => 'Speichern';
+
+  @override
+  String get placeSaveAs => 'Ort speichern';
 
   @override
   String get repeat => 'Wiederholen';

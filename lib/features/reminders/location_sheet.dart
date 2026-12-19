@@ -7,25 +7,30 @@ import '../../design/design.dart';
 import '../../l10n/app_localizations.dart';
 import '../tasks/domain/models.dart';
 import 'geofences.dart';
+import 'saved_places.dart';
 
-/// Lets the user pick a place for a location reminder: by search, or
-/// where the phone is now. Returns the place, or null when cancelled.
+/// Lets the user pick a place for a location reminder: one saved under a
+/// name, by search, or where the phone is now; a place found can be saved
+/// under a name on the way. Returns the place, or null when cancelled.
 Future<TaskLocation?> showLocationPicker(
   BuildContext context, {
   required GeofenceScheduler places,
+  SavedPlacesController? saved,
   TaskLocation? initial,
 }) {
   return showAppModal<TaskLocation>(
     context: context,
     dismissLabel: AppLocalizations.of(context).cancel,
-    builder: (_) => _LocationSheet(places: places, initial: initial),
+    builder: (_) =>
+        _LocationSheet(places: places, saved: saved, initial: initial),
   );
 }
 
 class _LocationSheet extends StatefulWidget {
-  const _LocationSheet({required this.places, this.initial});
+  const _LocationSheet({required this.places, this.saved, this.initial});
 
   final GeofenceScheduler places;
+  final SavedPlacesController? saved;
   final TaskLocation? initial;
 
   @override
@@ -34,6 +39,7 @@ class _LocationSheet extends StatefulWidget {
 
 class _LocationSheetState extends State<_LocationSheet> {
   final _query = TextEditingController();
+  final _name = TextEditingController();
   Timer? _debounce;
   List<TaskLocation> _results = const [];
   late TaskLocation? _chosen = widget.initial;
@@ -42,6 +48,9 @@ class _LocationSheetState extends State<_LocationSheet> {
   bool _busy = false;
   bool _permitted = true;
   bool _nothingFound = false;
+
+  /// Whether the field for a name to save the chosen place under shows.
+  bool _naming = false;
 
   /// Each search waits for a pause in typing; the geocoder is a network
   /// service with a quota.
@@ -59,6 +68,7 @@ class _LocationSheetState extends State<_LocationSheet> {
   void dispose() {
     _debounce?.cancel();
     _query.dispose();
+    _name.dispose();
     super.dispose();
   }
 
@@ -108,6 +118,31 @@ class _LocationSheetState extends State<_LocationSheet> {
     });
   }
 
+  void _choose(TaskLocation place) => setState(() {
+    _chosen = place;
+    _naming = false;
+  });
+
+  /// Saves the chosen place under the name typed, and the task takes that
+  /// name, so it shows it on other devices too.
+  void _saveChosen() {
+    final chosen = _chosen;
+    final name = _name.text.trim();
+    if (chosen == null || name.isEmpty) return;
+    final place = SavedPlace(
+      name: name,
+      latitude: chosen.latitude,
+      longitude: chosen.longitude,
+      address: chosen.title == name ? '' : chosen.title,
+    );
+    widget.saved?.save(place);
+    setState(() {
+      _chosen = place.toLocation();
+      _naming = false;
+      _name.clear();
+    });
+  }
+
   Future<void> _requestPermission() async {
     final granted = await widget.places.requestPermission();
     if (mounted) setState(() => _permitted = granted);
@@ -122,6 +157,9 @@ class _LocationSheetState extends State<_LocationSheet> {
     final l10n = AppLocalizations.of(context);
     final caption = typography.caption.copyWith(color: colors.textSecondary);
     final chosen = _chosen;
+    final saved = widget.saved;
+    final savedPlaces = saved?.places ?? const <SavedPlace>[];
+    final chosenSaved = chosen == null ? null : saved?.placeOf(chosen);
 
     return AppModalPanel(
       width: tokens.metrics.inspectorWidth,
@@ -180,17 +218,32 @@ class _LocationSheetState extends State<_LocationSheet> {
               onPressed: _busy ? null : () => _useCurrent(l10n),
             ),
           ),
+          // Saved places and results scroll together, so however many
+          // there are, the sheet fits above a phone's keyboard.
           Flexible(
             child: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  if (savedPlaces.isNotEmpty) ...[
+                    SizedBox(height: spacing.sm),
+                    Text(l10n.placesSaved, style: caption),
+                    SizedBox(height: spacing.xxs),
+                    for (final place in savedPlaces)
+                      _PlaceOption(
+                        title: place.name,
+                        subtitle: place.address,
+                        selected: chosenSaved == place,
+                        onPressed: () => _choose(place.toLocation()),
+                      ),
+                    if (_results.isNotEmpty) SizedBox(height: spacing.sm),
+                  ],
                   for (final place in _results)
                     _PlaceOption(
-                      place: place,
+                      title: place.title,
                       selected: chosen != null && _samePlace(chosen, place),
-                      onPressed: () => setState(() => _chosen = place),
+                      onPressed: () => _choose(place),
                     ),
                   if (_nothingFound)
                     Padding(
@@ -206,10 +259,40 @@ class _LocationSheetState extends State<_LocationSheet> {
             Semantics(
               liveRegion: true,
               child: Text(
-                l10n.locationChosen(chosen.title),
+                l10n.locationChosen(chosenSaved?.name ?? chosen.title),
                 style: typography.body.copyWith(color: colors.textPrimary),
               ),
             ),
+            if (saved != null && chosenSaved == null) ...[
+              SizedBox(height: spacing.xs),
+              if (_naming)
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Expanded(
+                      child: AppTextField(
+                        controller: _name,
+                        label: l10n.placeName,
+                        placeholder: l10n.placeNameHint,
+                        autofocus: true,
+                        textInputAction: TextInputAction.done,
+                        onSubmitted: (_) => _saveChosen(),
+                      ),
+                    ),
+                    SizedBox(width: spacing.sm),
+                    AppButton(label: l10n.placeSave, onPressed: _saveChosen),
+                  ],
+                )
+              else
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: AppButton(
+                    label: l10n.placeSaveAs,
+                    icon: AppIcons.starFill,
+                    onPressed: () => setState(() => _naming = true),
+                  ),
+                ),
+            ],
           ],
           SizedBox(height: spacing.lg),
           Wrap(
@@ -243,12 +326,16 @@ bool _samePlace(TaskLocation a, TaskLocation b) =>
 
 class _PlaceOption extends StatelessWidget {
   const _PlaceOption({
-    required this.place,
+    required this.title,
+    this.subtitle = '',
     required this.selected,
     required this.onPressed,
   });
 
-  final TaskLocation place;
+  final String title;
+
+  /// Shown beneath the title, e.g. a saved place's address.
+  final String subtitle;
   final bool selected;
   final VoidCallback onPressed;
 
@@ -258,10 +345,13 @@ class _PlaceOption extends StatelessWidget {
     final colors = tokens.colors;
     return AppPressable(
       onPressed: onPressed,
-      semanticLabel: place.title,
+      semanticLabel: title,
       selected: selected,
       focusRingRadius: BorderRadius.circular(tokens.radii.sm),
-      builder: (context, state) => DecoratedBox(
+      // Full width: on touch screens the pressable centres what is
+      // narrower, to enlarge its target.
+      builder: (context, state) => Container(
+        width: double.infinity,
         decoration: BoxDecoration(
           color: selected
               ? colors.fillSelected
@@ -275,11 +365,27 @@ class _PlaceOption extends StatelessWidget {
             horizontal: tokens.spacing.sm,
             vertical: tokens.spacing.xs,
           ),
-          child: Text(
-            place.title,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: tokens.typography.body.copyWith(color: colors.textPrimary),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: tokens.typography.body.copyWith(
+                  color: colors.textPrimary,
+                ),
+              ),
+              if (subtitle.isNotEmpty)
+                Text(
+                  subtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: tokens.typography.caption.copyWith(
+                    color: colors.textSecondary,
+                  ),
+                ),
+            ],
           ),
         ),
       ),

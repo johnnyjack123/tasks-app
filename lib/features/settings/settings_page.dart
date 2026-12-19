@@ -9,7 +9,9 @@ import '../google/google_client_controller.dart';
 import '../google/google_import_page.dart';
 import '../reminders/reminder_scheduler.dart';
 import '../reminders/reminder_settings_section.dart';
+import '../reminders/saved_places_section.dart';
 import '../shell/shell_page.dart';
+import '../shell/task_services.dart';
 import '../sync/account_page.dart';
 import '../sync/nextcloud_account.dart';
 import '../sync/sync_button.dart';
@@ -201,6 +203,12 @@ class _SettingsPage extends StatelessWidget {
                 controller: reminders,
                 permission: notificationPermission,
               ),
+            // Where places can be picked, or some were saved there.
+            if (TaskServices.maybeOf(context) case TaskServices(
+              :final savedPlaces?,
+              :final places,
+            ) when places != null || savedPlaces.places.isNotEmpty)
+              SavedPlacesSection(controller: savedPlaces),
             _DataSection(store: store),
             AppFormSection(
               footer: l10n.googleImportIntro,

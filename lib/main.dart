@@ -17,6 +17,7 @@ import 'features/reminders/geofences.dart';
 import 'features/reminders/reminder_completion.dart';
 import 'features/reminders/reminder_plan.dart';
 import 'features/reminders/reminder_scheduler.dart';
+import 'features/reminders/saved_places.dart';
 import 'features/settings/app_settings_store.dart';
 import 'features/settings/language_controller.dart';
 import 'features/shell/task_links.dart';
@@ -68,6 +69,7 @@ Future<void> main(List<String> args) async {
   final accountController = cipher == null ? null : AccountController();
   final googleClient = GoogleClientController();
   final reminderSettings = ReminderSettingsController();
+  final savedPlaces = SavedPlacesController();
   final links = TaskLinks();
 
   DatabaseLease? lease;
@@ -87,6 +89,7 @@ Future<void> main(List<String> args) async {
     }
     await settings.bindGoogleClient(googleClient);
     await settings.bindReminders(reminderSettings);
+    await settings.bindPlaces(savedPlaces);
   }
   final ticks = ReminderTicks();
   final notifications = settings == null
@@ -212,6 +215,7 @@ Future<void> main(List<String> args) async {
       child: TaskServices(
         attachments: attachments,
         places: places,
+        savedPlaces: savedPlaces,
         child: FileDropScope(
           onDrop: attachments.addFiles,
           child: app(store, sync: sync),

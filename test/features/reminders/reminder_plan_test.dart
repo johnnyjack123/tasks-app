@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:todo_app/features/reminders/geofences.dart';
 import 'package:todo_app/features/reminders/reminder_plan.dart';
 import 'package:todo_app/features/reminders/reminder_scheduler.dart';
 import 'package:todo_app/features/tasks/data/task_store.dart';
@@ -212,6 +213,60 @@ void main() {
     await scheduler().update();
     expect(backend.log, [startsWith('cancel ')]);
     expect(backend.settled, isEmpty);
+  });
+  group('a task with a place', () {
+    const shop = TaskLocation(title: 'Markt', latitude: 51, longitude: 13.7);
+
+    test('reminds there instead of at its time, from its time on', () {
+      final timed = add(
+        'Milch',
+        due: DateTime(2026, 12, 11),
+        time: const DayTime(18, 0),
+      );
+      final dated = add('Brot', due: DateTime(2026, 12, 12));
+      final undated = add('Eier');
+      for (final task in [timed, dated, undated]) {
+        store.updateTask(task.id, location: shop);
+      }
+      add('Anrufen', due: DateTime(2026, 12, 11), time: const DayTime(9, 30));
+
+      expect(wanted().map((r) => r.title), ['Anrufen']);
+      final fences = {
+        for (final fence in wantedGeofences(store, body: body))
+          fence.title: fence.toJson()['notBefore'],
+      };
+      expect(fences, {
+        'Milch': DateTime(2026, 12, 11, 18).millisecondsSinceEpoch,
+        // A date alone counts from the start of its day.
+        'Brot': DateTime(2026, 12, 12).millisecondsSinceEpoch,
+        // Without a date the place counts at once.
+        'Eier': null,
+      });
+    });
+
+    test('a repeating one counts from its next date once ticked off', () {
+      final task = add(
+        'Müll',
+        due: DateTime(2026, 12, 10),
+        time: const DayTime(19, 0),
+      );
+      store.updateTask(
+        task.id,
+        location: shop,
+        recurrence: Recurrence.preset(RepeatPreset.weekly),
+      );
+      expect(
+        placeCountsFrom(store.taskById(task.id)!),
+        DateTime(2026, 12, 10, 19),
+      );
+      store.setCompleted(task.id, true);
+      expect(store.isWaiting(store.taskById(task.id)!), isTrue);
+      // Out of sight until then; Android holds the place back as long.
+      expect(
+        wantedGeofences(store, body: body).single.notBefore,
+        DateTime(2026, 12, 17, 19),
+      );
+    });
   });
 }
 

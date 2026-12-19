@@ -16,12 +16,18 @@ class Geofence {
     required this.title,
     required this.body,
     required this.location,
+    this.notBefore,
   });
 
   final String taskId;
   final String title;
   final String body;
   final TaskLocation location;
+
+  /// From when the place counts: a task with a date reminds at the place
+  /// only once its time has come, and not at that time itself
+  /// ([wantedReminders] leaves it out). Null for a task without a date.
+  final DateTime? notBefore;
 
   Map<String, Object?> toJson() => {
     'id': taskId,
@@ -32,6 +38,7 @@ class Geofence {
     'longitude': location.longitude,
     'radius': location.radius,
     'leaving': location.trigger == LocationTrigger.leaving,
+    if (notBefore case final at?) 'notBefore': at.millisecondsSinceEpoch,
   };
 }
 
@@ -45,16 +52,28 @@ List<Geofence> wantedGeofences(
 }) => [
   for (final list in store.lists)
     for (final task in store.tasksOf(list.id))
-      // A repeating task waiting for its next date is out of sight and
-      // must not remind of itself there either.
-      if (!task.isCompleted && task.location != null && !store.isWaiting(task))
+      // A repeating task waiting for its next date counts there from that
+      // date on, like any task with a date, so Android can start watching
+      // without the app; one hidden only with its parent stays quiet.
+      if (!task.isCompleted &&
+          task.location != null &&
+          (!store.isWaiting(task) || task.waitsOn(store.today)))
         Geofence(
           taskId: task.id,
           title: task.title,
           body: body(list, task),
           location: task.location!,
+          notBefore: placeCountsFrom(task),
         ),
 ].take(100).toList();
+
+/// When the place of [task] starts to count: at its due time, or at the
+/// start of its day for a date alone; null without a date.
+DateTime? placeCountsFrom(Task task) {
+  final due = task.dueDate;
+  if (due == null) return null;
+  return task.dueTime?.on(due) ?? DateTime(due.year, due.month, due.day);
+}
 
 /// Hands the geofences to Android (GeofenceReminders.kt), which watches
 /// them while the app is closed and notifies once the phone is unlocked.

@@ -58,6 +58,8 @@
         <!-- Location reminders (GeofenceReminders.kt). -->
         <receiver android:exported="false" android:name=".GeofenceReceiver" />
         <receiver android:exported="false" android:name=".HeldReminderReceiver" />
+        <receiver android:exported="false" android:name=".GeofenceArmReceiver" />
+        <receiver android:exported="false" android:name=".GeofenceCheckReceiver" />
         <receiver android:exported="false" android:name=".GeofenceBootReceiver">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED"/>

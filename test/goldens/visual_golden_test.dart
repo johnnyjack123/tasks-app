@@ -9,8 +9,10 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:todo_app/features/attachments/attachment_service.dart';
+import 'package:todo_app/features/reminders/geofences.dart';
 import 'package:todo_app/features/reminders/reminder_scheduler.dart';
 import 'package:todo_app/features/reminders/reminder_settings_section.dart';
+import 'package:todo_app/features/reminders/saved_places.dart';
 import 'package:todo_app/design/design.dart';
 import 'package:todo_app/design/gallery/design_gallery.dart';
 import 'package:todo_app/features/settings/language_controller.dart';
@@ -431,6 +433,108 @@ void main() {
     },
     variant: TargetPlatformVariant.only(TargetPlatform.android),
   );
+
+  group('saved places on a phone', () {
+    const geofences = MethodChannel('todo_app/geofences');
+    final android = TargetPlatformVariant.only(TargetPlatform.android);
+    SavedPlacesController saved() => SavedPlacesController(const [
+      SavedPlace(
+        name: 'Zuhause',
+        latitude: 51.0504,
+        longitude: 13.7373,
+        address: 'Altmarkt 1, 01067 Dresden',
+      ),
+      SavedPlace(
+        name: 'Büro',
+        latitude: 51.0281,
+        longitude: 13.7232,
+        address: 'Prager Straße 10, 01069 Dresden',
+      ),
+    ]);
+
+    Future<void> pumpWithPlaces(
+      WidgetTester tester, {
+      AppThemeMode mode = AppThemeMode.light,
+    }) async {
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(geofences, (call) async {
+            return switch (call.method) {
+              'hasPermission' => true,
+              'search' => [
+                {
+                  'title': 'Wochenmarkt, Altmarkt 3, 01067 Dresden',
+                  'latitude': 51.0502,
+                  'longitude': 13.7381,
+                },
+              ],
+              _ => null,
+            };
+          });
+      addTearDown(
+        () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(geofences, null),
+      );
+      final store = testStore();
+      await pumpTestApp(
+        tester,
+        size: const Size(390, 760),
+        mode: mode,
+        store: store,
+        wrap: (app) => TaskServices(
+          places: GeofenceScheduler(store: store, body: (list, task) => ''),
+          savedPlaces: saved(),
+          child: app,
+        ),
+      );
+    }
+
+    testGolden('choosing a place, a found one about to be saved, light', (
+      tester,
+    ) async {
+      await pumpWithPlaces(tester);
+      await tapSidebar(tester, 'Einkaufen');
+      await tester.timedDragFrom(
+        tester.getCenter(find.text('Tomaten')),
+        const Offset(-250, 0),
+        const Duration(milliseconds: 300),
+      );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Ort hinzufügen'));
+      await tester.tap(find.text('Ort hinzufügen'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(CupertinoTextField, 'Adresse oder Ort'),
+        'Wochenmarkt',
+      );
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Wochenmarkt, Altmarkt 3, 01067 Dresden'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Ort speichern'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(CupertinoTextField, 'z. B. Zuhause'),
+        'Markt',
+      );
+      await tester.pumpAndSettle();
+      await expectLater(
+        find.byType(CupertinoApp),
+        matchesGoldenFile('location_saving_phone.png'),
+      );
+    }, variant: android);
+
+    testGolden('in the settings, dark', (tester) async {
+      await pumpWithPlaces(tester, mode: AppThemeMode.dark);
+      await tester.tap(find.bySemanticsLabel('Einstellungen'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Büro'));
+      await tester.pumpAndSettle();
+      await expectLater(
+        find.byType(CupertinoApp),
+        matchesGoldenFile('saved_places_phone_dark.png'),
+      );
+    }, variant: android);
+  });
 
   testGolden(
     'quick add sheet on a phone, dark',

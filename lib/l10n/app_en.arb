@@ -38,7 +38,15 @@
   "tomorrow": "Tomorrow",
   "yesterday": "Yesterday",
   "subtaskCount": "{count, plural, =1{1 subtask} other{{count} subtasks}}",
+  "attachmentCount": "{count, plural, =1{1 attachment} other{{count} attachments}}",
   "@subtaskCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "@attachmentCount": {
     "placeholders": {
       "count": {
         "type": "int"
@@ -455,6 +463,10 @@
   "@locationAndroidOnly": {
     "description": "Shown on desktop, which cannot watch places."
   },
+  "locationFromDue": "From the date above on",
+  "@locationFromDue": {
+    "description": "Under a task's place when it has a date: the place only reminds from then on."
+  },
   "locationTitle": "Remind at a Place",
   "locationIntro": "Your phone reminds you when you arrive or leave, also while Tasks is closed. If it is locked, the reminder waits until you unlock it.",
   "locationPermissionNeeded": "Tasks needs your location “all the time” to notice arrivals while it is closed.",
@@ -474,6 +486,29 @@
     }
   },
   "locationSave": "Use This Place",
+  "placesSaved": "Saved Places",
+  "placesEmpty": "None yet. Pick a place for a reminder and save it there under a name such as “Home”.",
+  "placesFooter": "Tap a place to rename it. Saved places stay on this device; tasks keep their place either way.",
+  "placeRename": "Rename {name}",
+  "placeRemove": "Remove {name}",
+  "placeName": "Name",
+  "placeNameHint": "e.g. Home",
+  "placeSave": "Save",
+  "placeSaveAs": "Save Place",
+  "@placeRename": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@placeRemove": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "repeat": "Repeat",
   "@repeat": {
     "description": "Label of the inspector row that picks how a task repeats."

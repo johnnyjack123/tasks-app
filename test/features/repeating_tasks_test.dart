@@ -187,7 +187,7 @@ void main() {
       expect(s.visibleTaskById('t'), isNotNull);
     });
 
-    test('it still reminds on its day, but not at a place before', () {
+    test('its place counts again from its next date', () {
       final s = store([
         task(
           't',
@@ -203,13 +203,19 @@ void main() {
         ),
       ]);
       s.setCompleted('t', true);
-      final reminders = wantedReminders(
-        s,
-        const ReminderSettings(),
-        body: (list, task) => list.name,
+      // The place reminds instead of the time, from then on.
+      expect(
+        wantedReminders(
+          s,
+          const ReminderSettings(),
+          body: (list, task) => list.name,
+        ),
+        isEmpty,
       );
-      expect(reminders.single.at, DateTime(2026, 12, 16, 7));
-      expect(wantedGeofences(s, body: (list, task) => ''), isEmpty);
+      expect(
+        wantedGeofences(s, body: (list, task) => '').single.notBefore,
+        DateTime(2026, 12, 16, 7),
+      );
     });
 
     test('is written for other devices and read back', () {

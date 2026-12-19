@@ -79,6 +79,9 @@ class ReminderSettings {
 /// The reminders [store] calls for: one per open task with a due date, at
 /// its time of day or, without one, at [ReminderSettings.allDayAt].
 ///
+/// A task with a place reminds there instead, from its time on
+/// (`wantedGeofences`): its date only says when the place starts to count.
+///
 /// A repeating task whose reminder went off, done or not, reminds again at
 /// its next date ([Reminder.follows]): left undone, it is not repeated
 /// beside the old notification but brings that one up to date, also while
@@ -100,6 +103,7 @@ List<Reminder> wantedReminders(
     SmartList.scheduled,
     includeWaiting: true,
   )) {
+    if (task.location != null) continue;
     DateTime? on(DateTime day) => (task.dueTime ?? allDayAt)?.on(day);
     var at = on(task.dueDate!);
     if (at == null) continue;

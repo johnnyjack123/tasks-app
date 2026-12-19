@@ -6,6 +6,7 @@ import '../tasks/data/task_store.dart';
 import '../tasks/domain/models.dart';
 import 'geofences.dart';
 import 'location_sheet.dart';
+import 'saved_places.dart';
 
 /// The location reminder of a task in its details.
 ///
@@ -17,6 +18,7 @@ class LocationRow extends StatelessWidget {
     required this.store,
     required this.task,
     required this.places,
+    this.saved,
   });
 
   final TaskStore store;
@@ -25,12 +27,16 @@ class LocationRow extends StatelessWidget {
   /// Null where the platform cannot watch places.
   final GeofenceScheduler? places;
 
+  /// Places saved under a name: to pick from, and to name this one by.
+  final SavedPlacesController? saved;
+
   Future<void> _pick(BuildContext context) async {
     final places = this.places;
     if (places == null) return;
     final chosen = await showLocationPicker(
       context,
       places: places,
+      saved: saved,
       initial: task.location,
     );
     if (chosen != null) store.updateTask(task.id, location: chosen);
@@ -57,9 +63,16 @@ class LocationRow extends StatelessWidget {
       );
     }
 
+    final name = saved?.nameOf(location) ?? location.title;
     final label = location.trigger == LocationTrigger.leaving
-        ? l10n.locationLeavingFrom(location.title)
-        : l10n.locationArrivingAt(location.title);
+        ? l10n.locationLeavingFrom(name)
+        : l10n.locationArrivingAt(name);
+    final hint = [
+      // With a date, the place only counts from then (`placeCountsFrom`).
+      if (task.dueDate != null) l10n.locationFromDue,
+      if (places == null) l10n.locationAndroidOnly,
+    ].join(' · ');
+    final bodyStyle = typography.body.copyWith(color: colors.textPrimary);
     return Row(
       children: [
         Icon(
@@ -69,32 +82,19 @@ class LocationRow extends StatelessWidget {
         ),
         SizedBox(width: tokens.spacing.sm),
         Expanded(
-          child: places == null
-              ? Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      label,
-                      style: typography.body.copyWith(
-                        color: colors.textPrimary,
-                      ),
-                    ),
-                    Text(
-                      l10n.locationAndroidOnly,
-                      style: typography.caption.copyWith(
-                        color: colors.textSecondary,
-                      ),
-                    ),
-                  ],
-                )
-              : AppPressable(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (places == null)
+                Text(label, style: bodyStyle)
+              else
+                AppPressable(
                   onPressed: () => _pick(context),
                   enlargeHitTarget: false,
                   focusRingRadius: BorderRadius.circular(tokens.radii.xs),
                   builder: (context, state) => Text(
                     label,
-                    style: typography.body.copyWith(
-                      color: colors.textPrimary,
+                    style: bodyStyle.copyWith(
                       decoration: state.hovered
                           ? TextDecoration.underline
                           : null,
@@ -102,6 +102,15 @@ class LocationRow extends StatelessWidget {
                     ),
                   ),
                 ),
+              if (hint.isNotEmpty)
+                Text(
+                  hint,
+                  style: typography.caption.copyWith(
+                    color: colors.textSecondary,
+                  ),
+                ),
+            ],
+          ),
         ),
         AppIconButton(
           icon: AppIcons.close,

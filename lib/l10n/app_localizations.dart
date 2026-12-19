@@ -218,6 +218,12 @@ abstract class AppLocalizations {
   /// **'{count, plural, =1{1 subtask} other{{count} subtasks}}'**
   String subtaskCount(int count);
 
+  /// No description provided for @attachmentCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 attachment} other{{count} attachments}}'**
+  String attachmentCount(int count);
+
   /// No description provided for @markCompleted.
   ///
   /// In en, this message translates to:
@@ -1364,6 +1370,12 @@ abstract class AppLocalizations {
   /// **'Reminds on your Android phone'**
   String get locationAndroidOnly;
 
+  /// Under a task's place when it has a date: the place only reminds from then on.
+  ///
+  /// In en, this message translates to:
+  /// **'From the date above on'**
+  String get locationFromDue;
+
   /// No description provided for @locationTitle.
   ///
   /// In en, this message translates to:
@@ -1435,6 +1447,60 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Use This Place'**
   String get locationSave;
+
+  /// No description provided for @placesSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved Places'**
+  String get placesSaved;
+
+  /// No description provided for @placesEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'None yet. Pick a place for a reminder and save it there under a name such as “Home”.'**
+  String get placesEmpty;
+
+  /// No description provided for @placesFooter.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap a place to rename it. Saved places stay on this device; tasks keep their place either way.'**
+  String get placesFooter;
+
+  /// No description provided for @placeRename.
+  ///
+  /// In en, this message translates to:
+  /// **'Rename {name}'**
+  String placeRename(String name);
+
+  /// No description provided for @placeRemove.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove {name}'**
+  String placeRemove(String name);
+
+  /// No description provided for @placeName.
+  ///
+  /// In en, this message translates to:
+  /// **'Name'**
+  String get placeName;
+
+  /// No description provided for @placeNameHint.
+  ///
+  /// In en, this message translates to:
+  /// **'e.g. Home'**
+  String get placeNameHint;
+
+  /// No description provided for @placeSave.
+  ///
+  /// In en, this message translates to:
+  /// **'Save'**
+  String get placeSave;
+
+  /// No description provided for @placeSaveAs.
+  ///
+  /// In en, this message translates to:
+  /// **'Save Place'**
+  String get placeSaveAs;
 
   /// Label of the inspector row that picks how a task repeats.
   ///

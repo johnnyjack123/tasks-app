@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 
 import '../../../design/design.dart';
 import '../../../l10n/app_localizations.dart';
+import '../../shell/task_services.dart';
 import '../domain/models.dart';
 import 'task_presentation.dart';
 
@@ -465,6 +466,19 @@ class TaskRowState extends State<TaskRow> {
             ),
           ],
         ),
+      if (task.location case final location?) _PlaceLabel(location: location),
+      if (task.attachments.isNotEmpty)
+        Semantics(
+          label: l10n.attachmentCount(task.attachments.length),
+          excludeSemantics: true,
+          child: _IconLabel(
+            icon: AppIcons.attachment,
+            // One file is said by the clip alone.
+            label: task.attachments.length > 1
+                ? '${task.attachments.length}'
+                : null,
+          ),
+        ),
       if (widget.listLabel case final label?)
         Text(
           label,
@@ -496,6 +510,69 @@ class TaskRowState extends State<TaskRow> {
         ],
       ),
     ];
+  }
+}
+
+/// What a row says of its place: when it reminds, and where, under the name
+/// the place was saved as on this device.
+class _PlaceLabel extends StatelessWidget {
+  const _PlaceLabel({required this.location});
+
+  final TaskLocation location;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final saved = TaskServices.maybeOf(context)?.savedPlaces;
+    String label() {
+      final name = saved?.nameOf(location) ?? location.title;
+      return location.trigger == LocationTrigger.leaving
+          ? l10n.locationLeavingFrom(name)
+          : l10n.locationArrivingAt(name);
+    }
+
+    if (saved == null) {
+      return _IconLabel(icon: AppIcons.location, label: label());
+    }
+    // A place renamed in the settings shows its new name at once.
+    return ListenableBuilder(
+      listenable: saved,
+      builder: (context, _) =>
+          _IconLabel(icon: AppIcons.location, label: label()),
+    );
+  }
+}
+
+/// A small icon with an optional label, in the row's caption style.
+class _IconLabel extends StatelessWidget {
+  const _IconLabel({required this.icon, this.label});
+
+  final IconData icon;
+  final String? label;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    final caption = tokens.typography.caption;
+    final color = tokens.colors.textSecondary;
+    final label = this.label;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: caption.fontSize, color: color),
+        if (label != null) ...[
+          SizedBox(width: tokens.spacing.xxs),
+          Flexible(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: caption.copyWith(color: color),
+            ),
+          ),
+        ],
+      ],
+    );
   }
 }
 

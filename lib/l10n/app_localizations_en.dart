@@ -87,6 +87,17 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String attachmentCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count attachments',
+      one: '1 attachment',
+    );
+    return '$_temp0';
+  }
+
+  @override
   String markCompleted(String title) {
     return 'Mark “$title” as completed';
   }
@@ -805,6 +816,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get locationAndroidOnly => 'Reminds on your Android phone';
 
   @override
+  String get locationFromDue => 'From the date above on';
+
+  @override
   String get locationTitle => 'Remind at a Place';
 
   @override
@@ -843,6 +857,39 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get locationSave => 'Use This Place';
+
+  @override
+  String get placesSaved => 'Saved Places';
+
+  @override
+  String get placesEmpty =>
+      'None yet. Pick a place for a reminder and save it there under a name such as “Home”.';
+
+  @override
+  String get placesFooter =>
+      'Tap a place to rename it. Saved places stay on this device; tasks keep their place either way.';
+
+  @override
+  String placeRename(String name) {
+    return 'Rename $name';
+  }
+
+  @override
+  String placeRemove(String name) {
+    return 'Remove $name';
+  }
+
+  @override
+  String get placeName => 'Name';
+
+  @override
+  String get placeNameHint => 'e.g. Home';
+
+  @override
+  String get placeSave => 'Save';
+
+  @override
+  String get placeSaveAs => 'Save Place';
 
   @override
   String get repeat => 'Repeat';

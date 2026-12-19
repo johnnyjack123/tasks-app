@@ -10,6 +10,7 @@ import '../google/google_client_controller.dart';
 import '../google/google_sign_in.dart';
 import '../reminders/reminder_plan.dart';
 import '../reminders/reminder_scheduler.dart';
+import '../reminders/saved_places.dart';
 import '../tasks/domain/models.dart';
 import '../sync/nextcloud_account.dart';
 import '../tasks/data/task_database.dart';
@@ -116,6 +117,12 @@ class AppSettingsStore {
     });
   }
 
+  /// Like [bindTheme], for the places saved under a name.
+  Future<void> bindPlaces(SavedPlacesController controller) async {
+    controller.places = SavedPlacesController.decode((await load())[_places]);
+    controller.addListener(() => save({_places: controller.encode()}));
+  }
+
   /// Like [bindTheme], for the tasks whose subtasks are folded away. Tasks
   /// that are gone from [store] are forgotten here, so the record does not
   /// grow forever.
@@ -139,6 +146,7 @@ class AppSettingsStore {
 }
 
 const _collapsed = 'view.collapsed';
+const _places = 'places.saved';
 
 /// The stored ids of tasks with folded subtasks; none for anything else.
 @visibleForTesting

@@ -459,7 +459,12 @@ class _TaskInspectorState extends State<TaskInspector> {
                   horizontal: spacing.md,
                   vertical: spacing.sm,
                 ),
-                child: LocationRow(store: store, task: task, places: places),
+                child: LocationRow(
+                  store: store,
+                  task: task,
+                  places: places,
+                  saved: services?.savedPlaces,
+                ),
               ),
             ],
           ),

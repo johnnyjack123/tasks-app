@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The app's springCurve (app_motion.dart): overshoots a little. -->
+<pathInterpolator xmlns:android="http://schemas.android.com/apk/res/android"
+    android:controlX1="0.34"
+    android:controlY1="1.56"
+    android:controlX2="0.64"
+    android:controlY2="1" />

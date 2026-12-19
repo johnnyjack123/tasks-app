@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The check box of a widget row (layout-v31/widget_task_row_check.xml):
+     the launcher plays the transitions as the box changes. -->
+<animated-selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item
+        android:id="@+id/widget_check_checked"
+        android:drawable="@drawable/widget_check_on"
+        android:state_checked="true" />
+    <item
+        android:id="@+id/widget_check_unchecked"
+        android:drawable="@drawable/widget_check_off" />
+    <transition
+        android:drawable="@drawable/widget_check_checking"
+        android:fromId="@id/widget_check_unchecked"
+        android:toId="@id/widget_check_checked" />
+    <transition
+        android:drawable="@drawable/widget_check_unchecking"
+        android:fromId="@id/widget_check_checked"
+        android:toId="@id/widget_check_unchecked" />
+</animated-selector>

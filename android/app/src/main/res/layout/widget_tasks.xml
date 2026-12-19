@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The home-screen widget (TasksWidget.kt): the list's name, which chooses
-     another list, its open-task count and a "+" for a new task, then its
-     open tasks. -->
+<!-- The home-screen widget (TasksWidget.kt) before Android 12: the header,
+     then the open tasks in a list that scrolls. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@android:id/background"
     android:layout_width="match_parent"
@@ -11,72 +10,7 @@
     android:orientation="vertical"
     android:padding="12dp">
 
-    <LinearLayout
-        android:id="@+id/widget_header"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingStart="4dp"
-        android:paddingBottom="6dp">
-
-        <!-- The whole start of the header chooses the list. -->
-        <LinearLayout
-            android:id="@+id/widget_choose"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_weight="1"
-            android:contentDescription="@string/widget_choose_list"
-            android:gravity="center_vertical"
-            android:minHeight="40dp"
-            android:orientation="horizontal">
-
-            <!-- Wraps its content, so the chevron follows the name, and the
-                 name's weight only shrinks it when it does not fit. -->
-            <LinearLayout
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:gravity="center_vertical"
-                android:orientation="horizontal">
-
-                <TextView
-                    android:id="@+id/widget_title"
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:ellipsize="end"
-                    android:maxLines="1"
-                    android:textSize="17sp"
-                    android:textStyle="bold" />
-
-                <ImageView
-                    android:id="@+id/widget_chevron"
-                    android:layout_width="16dp"
-                    android:layout_height="16dp"
-                    android:layout_marginStart="2dp"
-                    android:importantForAccessibility="no"
-                    android:src="@drawable/widget_chevron" />
-            </LinearLayout>
-        </LinearLayout>
-
-        <TextView
-            android:id="@+id/widget_count"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:paddingStart="8dp"
-            android:paddingEnd="4dp"
-            android:textSize="22sp"
-            android:textStyle="bold" />
-
-        <ImageView
-            android:id="@+id/widget_add"
-            android:layout_width="40dp"
-            android:layout_height="40dp"
-            android:background="@drawable/widget_touch"
-            android:contentDescription="@string/widget_add"
-            android:padding="8dp"
-            android:src="@drawable/widget_add" />
-    </LinearLayout>
+    <include layout="@layout/widget_header" />
 
     <FrameLayout
         android:layout_width="match_parent"

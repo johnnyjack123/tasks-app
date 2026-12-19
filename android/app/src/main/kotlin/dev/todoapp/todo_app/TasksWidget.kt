@@ -4,13 +4,19 @@ import android.app.Activity
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.res.ColorStateList
 import android.graphics.Color
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.View
+import androidx.annotation.RequiresApi
 import android.widget.ArrayAdapter
 import android.widget.ListView
 import android.widget.RemoteViews
@@ -24,6 +30,12 @@ import org.json.JSONObject
  * ([QuickAddActivity]), the circle of a row ticks the task off
  * ([WidgetTickWorker]), and the rest of a row opens it.
  *
+ * From Android 12 on, the rows are the widget's own views rather than a
+ * list's: their check box animates as it is ticked, the row stays checked
+ * as long as in the app ([LINGER_MS]), then fades, and the rows below move
+ * up. Before, rows come from a list that scrolls, and a ticked one goes at
+ * once.
+ *
  * The app writes a snapshot of every list whenever its tasks change
  * (lib/features/widget/home_widget.dart); the widget only reads it, so it
  * costs nothing while the app is closed.
@@ -33,14 +45,49 @@ object TasksWidget {
     private const val KEY_SNAPSHOT = "snapshot"
     private const val KEY_SOURCE = "source_"
 
+    /** Tasks ticked in the widget and still shown, checked: id to when. */
+    private const val KEY_COMPLETING = "completing"
+
+    /**
+     * Tasks ticked in the widget and gone from it, while the app's
+     * snapshots may still have them: id to when.
+     */
+    private const val KEY_GONE = "gone"
+
+    /** How long a ticked row stays, as in the app (completionLinger). */
+    const val LINGER_MS = 800L
+
+    /**
+     * How long a ticked task stays hidden from snapshots that still have
+     * it; one without it ends that sooner. Long enough for the app to tick
+     * it off while a sync holds the database.
+     */
+    private const val GONE_MS = 2 * 60 * 1000L
+
+    /** At most this many rows: more than any widget shows. */
+    private const val MAX_ROWS = 25
+
     /** Stores the app's snapshot and redraws every widget. */
     fun setSnapshot(context: Context, json: String) {
         prefs(context).edit().putString(KEY_SNAPSHOT, json).apply()
+        // Ticked tasks the app has ticked off are in its snapshots no more.
+        val listed = sources(context)
+            .flatMap { source -> taskIds(source) }
+            .toSet()
+        val gone = stamps(context, KEY_GONE)
+        if (gone.keys.retainAll(listed)) setStamps(context, KEY_GONE, gone)
+        redraw(context)
+    }
+
+    private fun redraw(context: Context) {
+        finishStale(context)
         val manager = AppWidgetManager.getInstance(context)
         val ids = manager.getAppWidgetIds(ComponentName(context, TasksWidgetProvider::class.java))
         for (id in ids) update(context, manager, id)
-        @Suppress("DEPRECATION")
-        manager.notifyAppWidgetViewDataChanged(ids, R.id.widget_list)
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            @Suppress("DEPRECATION")
+            manager.notifyAppWidgetViewDataChanged(ids, R.id.widget_list)
+        }
     }
 
     fun sources(context: Context): List<JSONObject> {
@@ -64,9 +111,66 @@ object TasksWidget {
     }
 
     /**
-     * Ticks [taskId] off: gone from every widget at once, while an engine
-     * of the app's ticks it off in the database, which takes a moment; the
-     * snapshot it sends then is the real one.
+     * The check box of [taskId] was ticked (Android 12 on): the row stays,
+     * checked, until [finishCompleting], [LINGER_MS] later.
+     */
+    fun startCompleting(context: Context, taskId: String) {
+        val completing = stamps(context, KEY_COMPLETING)
+        completing[taskId] = System.currentTimeMillis()
+        setStamps(context, KEY_COMPLETING, completing)
+        redraw(context)
+    }
+
+    /** The check box of [taskId] was unticked while its row lingered. */
+    fun stopCompleting(context: Context, taskId: String) {
+        val completing = stamps(context, KEY_COMPLETING)
+        if (completing.remove(taskId) == null) return
+        setStamps(context, KEY_COMPLETING, completing)
+        redraw(context)
+    }
+
+    /**
+     * Ends the linger of [taskId], unless it was unticked meanwhile: its
+     * row goes, and an engine of the app's ticks it off in the database,
+     * which takes a moment; the snapshot it sends then no longer has it.
+     */
+    fun finishCompleting(context: Context, taskId: String) {
+        if (!moveToGone(context, taskId)) return
+        redraw(context)
+        WidgetTickWorker.enqueue(context, taskId)
+    }
+
+    private fun moveToGone(context: Context, taskId: String): Boolean {
+        val completing = stamps(context, KEY_COMPLETING)
+        if (completing.remove(taskId) == null) return false
+        setStamps(context, KEY_COMPLETING, completing)
+        val gone = stamps(context, KEY_GONE)
+        gone[taskId] = System.currentTimeMillis()
+        setStamps(context, KEY_GONE, gone)
+        return true
+    }
+
+    /**
+     * Ticks done long ago: lingering ones whose end never came, as the
+     * process was ended meanwhile, are finished now; hidden ones show
+     * again if the app still has them open.
+     */
+    private fun finishStale(context: Context) {
+        val now = System.currentTimeMillis()
+        val stale = stamps(context, KEY_COMPLETING)
+            .filterValues { now - it > LINGER_MS + 10_000 }
+            .keys
+        for (taskId in stale) {
+            if (moveToGone(context, taskId)) WidgetTickWorker.enqueue(context, taskId)
+        }
+        val gone = stamps(context, KEY_GONE)
+        if (gone.values.removeAll { now - it > GONE_MS }) setStamps(context, KEY_GONE, gone)
+    }
+
+    /**
+     * Ticks [taskId] off before Android 12: gone from every widget at once,
+     * while an engine of the app's ticks it off in the database, which
+     * takes a moment; the snapshot it sends then is the real one.
      */
     fun complete(context: Context, taskId: String) {
         val json = prefs(context).getString(KEY_SNAPSHOT, null)
@@ -90,11 +194,111 @@ object TasksWidget {
 
     fun update(context: Context, manager: AppWidgetManager, widgetId: Int) {
         val source = sourceOf(context, widgetId)
+        val views = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            ownRowsOf(context, widgetId, source)
+        } else {
+            scrollingListOf(context, widgetId, source)
+        }
+        header(context, views, widgetId, source)
+        manager.updateAppWidget(widgetId, views)
+    }
+
+    /**
+     * The widget with a row of its own per task (Android 12 on). The same
+     * layout every time, so the launcher applies an update to the views it
+     * has (AppWidgetHostView), and rows keep their views by their stable
+     * ids: a missing one is removed, which the rows' layout animates.
+     */
+    @RequiresApi(Build.VERSION_CODES.S)
+    private fun ownRowsOf(context: Context, widgetId: Int, source: JSONObject?): RemoteViews {
+        val views = RemoteViews(context.packageName, R.layout.widget_tasks_rows)
+        val gone = stamps(context, KEY_GONE).keys
+        val completing = stamps(context, KEY_COMPLETING).keys
+        val tasks = tasksOf(source).filter { it.getString("id") !in gone }
+        val accent = color(source)
+        views.removeAllViews(R.id.widget_rows)
+        for (task in tasks.take(MAX_ROWS)) {
+            val id = task.getString("id")
+            views.addStableView(
+                R.id.widget_rows,
+                checkRow(context, widgetId, task, accent, id in completing),
+                id.hashCode(),
+            )
+        }
+        views.setViewVisibility(R.id.widget_empty, if (tasks.isEmpty()) View.VISIBLE else View.GONE)
+        views.setTextViewText(
+            R.id.widget_empty,
+            source?.optString("empty") ?: context.getString(R.string.widget_open_app),
+        )
+        val open = tasks.count { it.getString("id") !in completing }
+        views.setTextViewText(R.id.widget_count, if (source == null) "" else "$open")
+        return views
+    }
+
+    @RequiresApi(Build.VERSION_CODES.S)
+    private fun checkRow(
+        context: Context,
+        widgetId: Int,
+        task: JSONObject,
+        accent: Int,
+        checked: Boolean,
+    ): RemoteViews {
+        val id = task.getString("id")
+        val title = task.getString("title")
+        val row = RemoteViews(context.packageName, R.layout.widget_task_row_check)
+        row.setTextViewText(R.id.widget_task_title, title)
+        // Like a done task in the app while it lingers.
+        row.setTextColor(
+            R.id.widget_task_title,
+            context.getColor(if (checked) R.color.widget_secondary else R.color.widget_primary),
+        )
+        due(context, row, task)
+        row.setCompoundButtonChecked(R.id.widget_task_check, checked)
+        row.setColorStateList(
+            R.id.widget_task_check,
+            "setButtonTintList",
+            ColorStateList.valueOf(accent),
+        )
+        row.setContentDescription(
+            R.id.widget_task_check,
+            context.getString(R.string.widget_complete, title),
+        )
+        // An intent per row and task. The identifier tells them apart
+        // without data, which Flutter would take for a route to open.
+        val key = "$widgetId:$id"
+        row.setOnCheckedChangeResponse(
+            R.id.widget_task_check,
+            RemoteViews.RemoteResponse.fromPendingIntent(
+                PendingIntent.getBroadcast(
+                    context,
+                    0,
+                    Intent(context, WidgetTickReceiver::class.java)
+                        .setIdentifier("tick:$key")
+                        .putExtra(GeofenceReminders.EXTRA_TASK_ID, id),
+                    // Mutable: the launcher adds whether the box is checked.
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
+                ),
+            ),
+        )
+        row.setOnClickPendingIntent(
+            R.id.widget_task_row,
+            PendingIntent.getActivity(
+                context,
+                0,
+                Intent(context, MainActivity::class.java)
+                    .setIdentifier("open:$key")
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                    .putExtra(GeofenceReminders.EXTRA_TASK_ID, id),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            ),
+        )
+        return row
+    }
+
+    /** The widget with its tasks in a list that scrolls (before Android 12). */
+    private fun scrollingListOf(context: Context, widgetId: Int, source: JSONObject?): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.widget_tasks)
         val tasks = source?.optJSONArray("tasks")?.length() ?: 0
-        views.setTextViewText(R.id.widget_title, source?.optString("name") ?: "Tasks")
-        views.setTextColor(R.id.widget_title, color(source))
-        views.setTextColor(R.id.widget_count, color(source))
         views.setTextViewText(R.id.widget_count, if (source == null) "" else "$tasks")
 
         // The rows: a service hands them out, one adapter per widget.
@@ -109,9 +313,6 @@ object TasksWidget {
             source?.optString("empty") ?: context.getString(R.string.widget_open_app),
         )
 
-        views.setInt(R.id.widget_chevron, "setColorFilter", color(source))
-        views.setInt(R.id.widget_add, "setColorFilter", color(source))
-
         // The rows' taps, to open or tick off, go through one activity: a
         // list has one template for all its rows.
         views.setPendingIntentTemplate(
@@ -124,6 +325,16 @@ object TasksWidget {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
             ),
         )
+        return views
+    }
+
+    /** What both layouts share: the list's name, its count's colour, "+". */
+    private fun header(context: Context, views: RemoteViews, widgetId: Int, source: JSONObject?) {
+        views.setTextViewText(R.id.widget_title, source?.optString("name") ?: "Tasks")
+        views.setTextColor(R.id.widget_title, color(source))
+        views.setTextColor(R.id.widget_count, color(source))
+        views.setInt(R.id.widget_chevron, "setColorFilter", color(source))
+        views.setInt(R.id.widget_add, "setColorFilter", color(source))
         // Requests differ per widget by their data, so one widget's
         // intent never stands in for another's.
         val perWidget = Uri.parse("tasks-widget://$widgetId")
@@ -158,7 +369,34 @@ object TasksWidget {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             ),
         )
-        manager.updateAppWidget(widgetId, views)
+    }
+
+    /** A row's due date, red when overdue. */
+    fun due(context: Context, row: RemoteViews, task: JSONObject) {
+        val due = task.optString("due")
+        row.setViewVisibility(R.id.widget_task_due, if (due.isEmpty()) View.GONE else View.VISIBLE)
+        row.setTextViewText(R.id.widget_task_due, due)
+        row.setTextColor(
+            R.id.widget_task_due,
+            if (task.optBoolean("overdue")) Color.parseColor("#FF3B30")
+            else context.getColor(R.color.widget_secondary),
+        )
+    }
+
+    private fun tasksOf(source: JSONObject?): List<JSONObject> {
+        val array = source?.optJSONArray("tasks") ?: return emptyList()
+        return (0 until array.length()).map { array.getJSONObject(it) }
+    }
+
+    private fun taskIds(source: JSONObject) = tasksOf(source).map { it.getString("id") }
+
+    private fun stamps(context: Context, key: String): MutableMap<String, Long> {
+        val json = JSONObject(prefs(context).getString(key, null) ?: "{}")
+        return json.keys().asSequence().associateWithTo(mutableMapOf()) { json.getLong(it) }
+    }
+
+    private fun setStamps(context: Context, key: String, stamps: Map<String, Long>) {
+        prefs(context).edit().putString(key, JSONObject(stamps).toString()).apply()
     }
 
     fun color(source: JSONObject?): Int = try {
@@ -180,7 +418,34 @@ class TasksWidgetProvider : AppWidgetProvider() {
     }
 }
 
-/** Hands the rows of one widget to the launcher. */
+/**
+ * Where a ticked or unticked check box of a widget row goes (Android 12
+ * on). The launcher has checked the box and runs its animation already.
+ */
+class WidgetTickReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val taskId = intent.getStringExtra(GeofenceReminders.EXTRA_TASK_ID) ?: return
+        if (!intent.getBooleanExtra(RemoteViews.EXTRA_CHECKED, true)) {
+            TasksWidget.stopCompleting(context, taskId)
+            return
+        }
+        TasksWidget.startCompleting(context, taskId)
+        // Keeps the process until the row goes: one without anything
+        // running may be ended as soon as this returns. A later tick of the
+        // same task, after unticking, is a new linger; this one then finds
+        // nothing to finish, or the new one's end early, which is harmless.
+        val pending = goAsync()
+        Handler(Looper.getMainLooper()).postDelayed({
+            try {
+                TasksWidget.finishCompleting(context, taskId)
+            } finally {
+                pending.finish()
+            }
+        }, TasksWidget.LINGER_MS)
+    }
+}
+
+/** Hands the rows of one widget to the launcher (before Android 12). */
 class TasksWidgetService : RemoteViewsService() {
     override fun onGetViewFactory(intent: Intent): RemoteViewsFactory = Factory(
         applicationContext,
@@ -205,14 +470,7 @@ class TasksWidgetService : RemoteViewsService() {
             val task = tasks[position]
             val row = RemoteViews(context.packageName, R.layout.widget_task_row)
             row.setTextViewText(R.id.widget_task_title, task.getString("title"))
-            val due = task.optString("due")
-            row.setViewVisibility(R.id.widget_task_due, if (due.isEmpty()) View.GONE else View.VISIBLE)
-            row.setTextViewText(R.id.widget_task_due, due)
-            row.setTextColor(
-                R.id.widget_task_due,
-                if (task.optBoolean("overdue")) Color.parseColor("#FF3B30")
-                else context.getColor(R.color.widget_secondary),
-            )
+            TasksWidget.due(context, row, task)
             row.setInt(R.id.widget_task_circle, "setColorFilter", accent)
             val id = task.getString("id")
             row.setOnClickFillInIntent(

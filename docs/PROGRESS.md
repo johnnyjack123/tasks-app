@@ -138,7 +138,7 @@ None.
   (8: first upload and a new device, different settings and folding merged, later change wins either
   order, missing/unreadable file, file or setting changed during a sync, change marks, controllers
   without echo, against `FakeCalDav`); background run syncs settings. Golden `settings_en_light.png`
-  (footer under Nextcloud).
+  (footer under Nextcloud). Released by run 50513980055 (7 assets, all jobs green first time); CI green.
 - 0.13.0: 485 passed (deadlines 16, places sync 11, place watch 11); `location.cpp` compiled locally with
   MSVC; released by run 50510716629 (Linux arm64 `app_test.py` flaky once, green on rerun).
 - 0.12.0: 446 passed; released by run 50494925950 (7 assets), CI on main green.

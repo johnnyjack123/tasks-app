@@ -140,6 +140,9 @@ Nothing.
   dated places, a look end to end, background run without account, the Windows sheet and setting), the
   background run syncing places. Goldens updated: `reminder_settings_dark.png`, `saved_places_phone_dark.png`.
   `location.cpp` and the changed runner files compiled with MSVC locally (syntax/object only).
+  Released by run 50510716629 (7 assets; Windows arm64/x64 built the runner with `runner_location`,
+  Android compiled the new Kotlin); CI on main green. `test/linux/app_test.py` failed once on Linux
+  arm64 (the reminder with the app closed never showed; x64 passed) and passed on a rerun: flaky.
 - 0.12.0: 446 passed; released by run 50494925950 (7 assets), CI on main green.
 - Earlier: v0.11.2 run 49888505679, v0.11.0 run 49563527434 (released, CI green); the Linux install
   test and `test/linux/agent_test.py`/`app_test.py` passed (reminder on the minute with the app closed,

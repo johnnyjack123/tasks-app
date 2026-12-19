@@ -19,6 +19,7 @@ import 'package:todo_app/features/settings/language_controller.dart';
 import 'package:todo_app/features/shell/shell_page.dart';
 import 'package:todo_app/features/shell/task_services.dart';
 import 'package:todo_app/features/sync/nextcloud_account.dart';
+import 'package:todo_app/features/tasks/data/task_store.dart';
 import 'package:todo_app/features/tasks/domain/models.dart';
 import 'package:todo_app/features/tasks/ui/task_row.dart';
 import 'package:todo_app/platform/wallpaper_backdrop.dart';
@@ -452,7 +453,7 @@ void main() {
       ),
     ]);
 
-    Future<void> pumpWithPlaces(
+    Future<TaskStore> pumpWithPlaces(
       WidgetTester tester, {
       AppThemeMode mode = AppThemeMode.light,
     }) async {
@@ -486,6 +487,43 @@ void main() {
           child: app,
         ),
       );
+      return store;
+    }
+
+    for (final (mode, placed) in [
+      (AppThemeMode.light, true),
+      (AppThemeMode.dark, false),
+    ]) {
+      final name = placed ? 'place' : 'no_place';
+      testGolden(
+        'a row like the others in the details: $name, ${mode.name}',
+        (tester) async {
+          final store = await pumpWithPlaces(tester, mode: mode);
+          if (placed) {
+            final task = store.taskById('t12')!;
+            store.updateTask(
+              task.id,
+              location: saved().places.first.toLocation(),
+            );
+          }
+          await tapSidebar(tester, 'Einkaufen');
+          await tester.timedDragFrom(
+            tester.getCenter(find.text('Tomaten')),
+            const Offset(-250, 0),
+            const Duration(milliseconds: 300),
+          );
+          await tester.pumpAndSettle();
+          await tester.ensureVisible(
+            find.text(placed ? 'Bei Ankunft: Zuhause' : 'Ort'),
+          );
+          await tester.pumpAndSettle();
+          await expectLater(
+            find.byType(CupertinoApp),
+            matchesGoldenFile('details_${name}_phone_${mode.name}.png'),
+          );
+        },
+        variant: android,
+      );
     }
 
     testGolden('choosing a place, a found one about to be saved, light', (
@@ -499,8 +537,8 @@ void main() {
         const Duration(milliseconds: 300),
       );
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Ort hinzufügen'));
-      await tester.tap(find.text('Ort hinzufügen'));
+      await tester.ensureVisible(find.text('Ort'));
+      await tester.tap(find.text('Ort'));
       await tester.pumpAndSettle();
       await tester.enterText(
         find.widgetWithText(CupertinoTextField, 'Adresse oder Ort'),
@@ -532,6 +570,32 @@ void main() {
       await expectLater(
         find.byType(CupertinoApp),
         matchesGoldenFile('saved_places_phone_dark.png'),
+      );
+    }, variant: android);
+
+    testGolden('a new one from the settings, light', (tester) async {
+      await pumpWithPlaces(tester);
+      await tester.tap(find.bySemanticsLabel('Einstellungen'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Ort hinzufügen'));
+      await tester.tap(find.text('Ort hinzufügen'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(CupertinoTextField, 'Adresse oder Ort'),
+        'Wochenmarkt',
+      );
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Wochenmarkt, Altmarkt 3, 01067 Dresden'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(CupertinoTextField, 'z. B. Zuhause'),
+        'Markt',
+      );
+      await tester.pumpAndSettle();
+      await expectLater(
+        find.byType(CupertinoApp),
+        matchesGoldenFile('place_new_phone.png'),
       );
     }, variant: android);
   });

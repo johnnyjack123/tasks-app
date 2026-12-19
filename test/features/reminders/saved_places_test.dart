@@ -2,6 +2,7 @@ import 'package:drift/native.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:todo_app/design/design.dart';
 import 'package:todo_app/features/reminders/geofences.dart';
 import 'package:todo_app/features/reminders/saved_places.dart';
 import 'package:todo_app/features/settings/app_settings_store.dart';
@@ -185,8 +186,8 @@ void main() {
       const Duration(milliseconds: 300),
     );
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Ort hinzufügen'));
-    await tester.tap(find.text('Ort hinzufügen'));
+    await tester.ensureVisible(find.text('Ort'));
+    await tester.tap(find.text('Ort'));
     await tester.pumpAndSettle();
 
     // Saved places come first, to pick without searching.
@@ -220,5 +221,79 @@ void main() {
     ]);
     final location = store.taskById('t12')!.location!;
     expect((location.title, location.latitude), ('Markt', 51.0502));
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
+  testWidgets('a place is saved from the settings, without a task', (
+    tester,
+  ) async {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(const MethodChannel('todo_app/geofences'), (
+          call,
+        ) async {
+          return switch (call.method) {
+            'hasPermission' => true,
+            'search' => [
+              {
+                'title': 'Prager Straße 10, Dresden',
+                'latitude': 51.0281,
+                'longitude': 13.7232,
+              },
+            ],
+            _ => null,
+          };
+        });
+    addTearDown(
+      () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(
+            const MethodChannel('todo_app/geofences'),
+            null,
+          ),
+    );
+    final store = testStore();
+    final places = SavedPlacesController([home]);
+    await pumpTestApp(
+      tester,
+      size: const Size(390, 760),
+      store: store,
+      wrap: (app) => TaskServices(
+        places: GeofenceScheduler(store: store, body: (list, task) => ''),
+        savedPlaces: places,
+        child: app,
+      ),
+    );
+    await tester.tap(find.bySemanticsLabel('Einstellungen'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Ort hinzufügen'));
+    await tester.tap(find.text('Ort hinzufügen'));
+    await tester.pumpAndSettle();
+
+    // Only finding and naming: no trigger, no saved places to pick.
+    expect(find.text('Neuer Ort'), findsOneWidget);
+    expect(find.text('Ankommen'), findsNothing);
+    await tester.enterText(
+      find.widgetWithText(CupertinoTextField, 'Adresse oder Ort'),
+      'Prager',
+    );
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Prager Straße 10, Dresden'));
+    await tester.pumpAndSettle();
+    // Saving waits for a name.
+    final save = find.widgetWithText(AppButton, 'Speichern');
+    expect(tester.widget<AppButton>(save).onPressed, isNull);
+    await tester.enterText(
+      find.widgetWithText(CupertinoTextField, 'z. B. Zuhause'),
+      'Büro',
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(save);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Neuer Ort'), findsNothing);
+    expect(places.places.map((p) => (p.name, p.address)), [
+      ('Zuhause', 'Altmarkt 1, Dresden'),
+      ('Büro', 'Prager Straße 10, Dresden'),
+    ]);
+    expect(find.text('Büro'), findsOneWidget);
   }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 }

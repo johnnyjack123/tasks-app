@@ -1490,6 +1490,12 @@ abstract class AppLocalizations {
   /// **'Add Location'**
   String get locationAdd;
 
+  /// No description provided for @locationNone.
+  ///
+  /// In en, this message translates to:
+  /// **'None'**
+  String get locationNone;
+
   /// No description provided for @locationRemove.
   ///
   /// In en, this message translates to:
@@ -1655,8 +1661,20 @@ abstract class AppLocalizations {
   /// No description provided for @placesEmpty.
   ///
   /// In en, this message translates to:
-  /// **'None yet. Pick a place for a reminder and save it there under a name such as “Home”.'**
+  /// **'None yet. Save places such as “Home” here, or when you pick a place for a reminder.'**
   String get placesEmpty;
+
+  /// No description provided for @placeAdd.
+  ///
+  /// In en, this message translates to:
+  /// **'Add Place'**
+  String get placeAdd;
+
+  /// No description provided for @placeNew.
+  ///
+  /// In en, this message translates to:
+  /// **'New Place'**
+  String get placeNew;
 
   /// No description provided for @placesFooter.
   ///

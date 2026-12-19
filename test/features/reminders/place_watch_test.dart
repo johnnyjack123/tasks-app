@@ -365,7 +365,7 @@ void main() {
         links.open(task.id);
         await tester.pumpAndSettle();
 
-        await tester.tap(find.text('Ort hinzufügen'));
+        await tester.tap(find.text('Ort'));
         await tester.pumpAndSettle();
         expect(find.text('Adresse oder Ort'), findsNothing);
         expect(

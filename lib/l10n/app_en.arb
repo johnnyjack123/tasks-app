@@ -533,6 +533,7 @@
   },
   "location": "Location",
   "locationAdd": "Add Location",
+  "locationNone": "None",
   "locationRemove": "Remove location",
   "locationArrivingAt": "Arriving: {title}",
   "@locationArrivingAt": {
@@ -588,7 +589,9 @@
   },
   "locationSave": "Use This Place",
   "placesSaved": "Saved Places",
-  "placesEmpty": "None yet. Pick a place for a reminder and save it there under a name such as “Home”.",
+  "placesEmpty": "None yet. Save places such as “Home” here, or when you pick a place for a reminder.",
+  "placeAdd": "Add Place",
+  "placeNew": "New Place",
   "placesFooter": "Tap a place to rename it. With Nextcloud, saved places sync through “Tasks/data/places” in your files.",
   "placeRename": "Rename {name}",
   "placeRemove": "Remove {name}",

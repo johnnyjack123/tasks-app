@@ -26,12 +26,38 @@ Future<TaskLocation?> showLocationPicker(
   );
 }
 
+/// Lets the user find a place, by search or where the device is now, and
+/// save it to [saved] under a name, without a task: from the settings.
+/// Returns the place saved, or null when cancelled.
+Future<SavedPlace?> showPlaceSaver(
+  BuildContext context, {
+  required PlaceFinder places,
+  required SavedPlacesController saved,
+}) async {
+  final location = await showAppModal<TaskLocation>(
+    context: context,
+    dismissLabel: AppLocalizations.of(context).cancel,
+    builder: (_) =>
+        _LocationSheet(places: places, saved: saved, onlySaving: true),
+  );
+  return location == null ? null : saved.placeOf(location);
+}
+
 class _LocationSheet extends StatefulWidget {
-  const _LocationSheet({required this.places, this.saved, this.initial});
+  const _LocationSheet({
+    required this.places,
+    this.saved,
+    this.initial,
+    this.onlySaving = false,
+  });
 
   final PlaceFinder places;
   final SavedPlacesController? saved;
   final TaskLocation? initial;
+
+  /// For a place to save, not one for a task: no trigger, no saved places
+  /// to pick, and the name is asked for at once.
+  final bool onlySaving;
 
   @override
   State<_LocationSheet> createState() => _LocationSheetState();
@@ -126,21 +152,34 @@ class _LocationSheetState extends State<_LocationSheet> {
   /// Saves the chosen place under the name typed, and the task takes that
   /// name, so it shows it on other devices too.
   void _saveChosen() {
-    final chosen = _chosen;
-    final name = _name.text.trim();
-    if (chosen == null || name.isEmpty) return;
-    final place = SavedPlace(
-      name: name,
-      latitude: chosen.latitude,
-      longitude: chosen.longitude,
-      address: chosen.title == name ? '' : chosen.title,
-    );
+    final place = _placeToSave();
+    if (place == null) return;
     widget.saved?.save(place);
     setState(() {
       _chosen = place.toLocation();
       _naming = false;
       _name.clear();
     });
+  }
+
+  SavedPlace? _placeToSave() {
+    final chosen = _chosen;
+    final name = _name.text.trim();
+    if (chosen == null || name.isEmpty) return null;
+    return SavedPlace(
+      name: name,
+      latitude: chosen.latitude,
+      longitude: chosen.longitude,
+      address: chosen.title == name ? '' : chosen.title,
+    );
+  }
+
+  /// [_LocationSheet.onlySaving]: saves and closes.
+  void _saveAndClose() {
+    final place = _placeToSave();
+    if (place == null) return;
+    widget.saved?.save(place);
+    Navigator.of(context).pop(place.toLocation());
   }
 
   /// The place picked; the one the task had, unchanged, keeps whether it
@@ -173,6 +212,17 @@ class _LocationSheetState extends State<_LocationSheet> {
     final savedPlaces = saved?.places ?? const <SavedPlace>[];
     final chosenSaved = chosen == null ? null : saved?.placeOf(chosen);
     final search = widget.places.canSearch;
+    final onlySaving = widget.onlySaving;
+    final nameField = AppTextField(
+      controller: _name,
+      label: l10n.placeName,
+      placeholder: l10n.placeNameHint,
+      autofocus: !onlySaving,
+      textInputAction: TextInputAction.done,
+      // The save button below waits for a name.
+      onChanged: onlySaving ? (_) => setState(() {}) : null,
+      onSubmitted: (_) => onlySaving ? _saveAndClose() : _saveChosen(),
+    );
 
     return AppModalPanel(
       width: tokens.metrics.inspectorWidth,
@@ -183,19 +233,21 @@ class _LocationSheetState extends State<_LocationSheet> {
           Semantics(
             header: true,
             child: Text(
-              l10n.locationTitle,
+              onlySaving ? l10n.placeNew : l10n.locationTitle,
               style: typography.headline.copyWith(color: colors.textPrimary),
             ),
           ),
-          SizedBox(height: spacing.xxs),
-          Text(
-            search
-                ? l10n.locationIntro
-                : widget.places.remindsHere
-                ? l10n.locationIntroPc
-                : l10n.locationIntroPcOff,
-            style: caption,
-          ),
+          if (!onlySaving) ...[
+            SizedBox(height: spacing.xxs),
+            Text(
+              search
+                  ? l10n.locationIntro
+                  : widget.places.remindsHere
+                  ? l10n.locationIntroPc
+                  : l10n.locationIntroPcOff,
+              style: caption,
+            ),
+          ],
           if (!_permitted) ...[
             SizedBox(height: spacing.sm),
             Text(
@@ -214,15 +266,17 @@ class _LocationSheetState extends State<_LocationSheet> {
             ),
           ],
           SizedBox(height: spacing.md),
-          AppSegmentedControl<LocationTrigger>(
-            value: _trigger,
-            options: {
-              LocationTrigger.arriving: l10n.locationArriving,
-              LocationTrigger.leaving: l10n.locationLeaving,
-            },
-            onChanged: (value) => setState(() => _trigger = value),
-          ),
-          SizedBox(height: spacing.md),
+          if (!onlySaving) ...[
+            AppSegmentedControl<LocationTrigger>(
+              value: _trigger,
+              options: {
+                LocationTrigger.arriving: l10n.locationArriving,
+                LocationTrigger.leaving: l10n.locationLeaving,
+              },
+              onChanged: (value) => setState(() => _trigger = value),
+            ),
+            SizedBox(height: spacing.md),
+          ],
           if (search) ...[
             AppTextField(
               controller: _query,
@@ -250,7 +304,7 @@ class _LocationSheetState extends State<_LocationSheet> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  if (savedPlaces.isNotEmpty) ...[
+                  if (savedPlaces.isNotEmpty && !onlySaving) ...[
                     SizedBox(height: spacing.sm),
                     Text(l10n.placesSaved, style: caption),
                     SizedBox(height: spacing.xxs),
@@ -287,22 +341,16 @@ class _LocationSheetState extends State<_LocationSheet> {
                 style: typography.body.copyWith(color: colors.textPrimary),
               ),
             ),
-            if (saved != null && chosenSaved == null) ...[
+            if (onlySaving) ...[
+              SizedBox(height: spacing.xs),
+              nameField,
+            ] else if (saved != null && chosenSaved == null) ...[
               SizedBox(height: spacing.xs),
               if (_naming)
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
-                    Expanded(
-                      child: AppTextField(
-                        controller: _name,
-                        label: l10n.placeName,
-                        placeholder: l10n.placeNameHint,
-                        autofocus: true,
-                        textInputAction: TextInputAction.done,
-                        onSubmitted: (_) => _saveChosen(),
-                      ),
-                    ),
+                    Expanded(child: nameField),
                     SizedBox(width: spacing.sm),
                     AppButton(label: l10n.placeSave, onPressed: _saveChosen),
                   ],
@@ -328,13 +376,20 @@ class _LocationSheetState extends State<_LocationSheet> {
                 label: l10n.cancel,
                 onPressed: () => Navigator.of(context).pop(),
               ),
-              AppButton(
-                label: l10n.locationSave,
-                variant: AppButtonVariant.filled,
-                onPressed: chosen == null
-                    ? null
-                    : () => Navigator.of(context).pop(_result(chosen)),
-              ),
+              if (onlySaving)
+                AppButton(
+                  label: l10n.placeSave,
+                  variant: AppButtonVariant.filled,
+                  onPressed: _placeToSave() == null ? null : _saveAndClose,
+                )
+              else
+                AppButton(
+                  label: l10n.locationSave,
+                  variant: AppButtonVariant.filled,
+                  onPressed: chosen == null
+                      ? null
+                      : () => Navigator.of(context).pop(_result(chosen)),
+                ),
             ],
           ),
         ],

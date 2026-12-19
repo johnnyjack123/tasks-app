@@ -212,7 +212,7 @@ class _SettingsPage extends StatelessWidget {
               :final savedPlaces?,
               :final places,
             ) when places != null || savedPlaces.places.isNotEmpty)
-              SavedPlacesSection(controller: savedPlaces),
+              SavedPlacesSection(controller: savedPlaces, places: places),
             if (TaskServices.maybeOf(context)?.places
                 case final WindowsPlaces places)
               PlaceWatchSection(places: places),

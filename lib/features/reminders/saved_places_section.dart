@@ -3,14 +3,20 @@ import 'package:flutter/widgets.dart';
 
 import '../../design/design.dart';
 import '../../l10n/app_localizations.dart';
+import 'location_sheet.dart';
+import 'place_finder.dart';
 import 'saved_places.dart';
 
 /// The places saved under a name, as a section of the settings page: to
-/// rename or remove them. New ones are saved where a place is picked.
+/// add, rename or remove them. New ones are also saved where a place is
+/// picked for a task.
 class SavedPlacesSection extends StatelessWidget {
-  const SavedPlacesSection({super.key, required this.controller});
+  const SavedPlacesSection({super.key, required this.controller, this.places});
 
   final SavedPlacesController controller;
+
+  /// Finds places to add; null where the platform cannot.
+  final PlaceFinder? places;
 
   Future<void> _rename(BuildContext context, SavedPlace place) async {
     final name = await showAppModal<String>(
@@ -52,6 +58,18 @@ class SavedPlacesSection extends StatelessWidget {
                   danger: true,
                   onPressed: () => controller.remove(place),
                 ),
+              ),
+            if (this.places case final finder?)
+              AppFormRow(
+                leading: AppIconBadge(
+                  icon: AppIcons.addPlain,
+                  accent: tokens.colors.hue(AppHue.blue),
+                  square: true,
+                ),
+                title: l10n.placeAdd,
+                accent: true,
+                onPressed: () =>
+                    showPlaceSaver(context, places: finder, saved: controller),
               ),
           ],
         );

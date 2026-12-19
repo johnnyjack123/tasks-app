@@ -475,19 +475,12 @@ class _TaskInspectorState extends State<TaskInspector> {
         if (places != null || task.location != null) ...[
           SizedBox(height: spacing.lg),
           AppFormSection(
-            header: l10n.location,
             children: [
-              Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: spacing.md,
-                  vertical: spacing.sm,
-                ),
-                child: LocationRow(
-                  store: store,
-                  task: task,
-                  places: places,
-                  saved: services?.savedPlaces,
-                ),
+              LocationRow(
+                store: store,
+                task: task,
+                places: places,
+                saved: services?.savedPlaces,
               ),
             ],
           ),

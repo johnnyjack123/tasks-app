@@ -45,79 +45,47 @@ class LocationRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
-    final colors = tokens.colors;
-    final typography = tokens.typography;
     final l10n = AppLocalizations.of(context);
     final location = task.location;
     final places = this.places;
+    // Like the other rows of the details, with the badge the saved places
+    // have in the settings.
+    final badge = AppIconBadge(
+      icon: AppIcons.location,
+      accent: tokens.colors.hue(AppHue.blue),
+      square: true,
+    );
 
     if (location == null) {
       if (places == null) return const SizedBox.shrink();
-      return Align(
-        alignment: AlignmentDirectional.centerStart,
-        child: AppButton(
-          label: l10n.locationAdd,
-          icon: AppIcons.location,
-          onPressed: () => _pick(context),
-        ),
+      return AppFormRow(
+        leading: badge,
+        title: l10n.location,
+        value: l10n.locationNone,
+        chevron: true,
+        semanticLabel: l10n.locationAdd,
+        onPressed: () => _pick(context),
       );
     }
 
     final name = saved?.nameOf(location) ?? location.title;
-    final label = location.trigger == LocationTrigger.leaving
-        ? l10n.locationLeavingFrom(name)
-        : l10n.locationArrivingAt(name);
     final hint = [
       // With a date, the place only counts from then (`placeCountsFrom`).
       if (task.dueDate != null) l10n.locationFromDue,
       if (places == null || !places.remindsHere) l10n.locationAndroidOnly,
     ].join(' · ');
-    final bodyStyle = typography.body.copyWith(color: colors.textPrimary);
-    return Row(
-      children: [
-        Icon(
-          AppIcons.location,
-          size: tokens.metrics.iconSize,
-          color: colors.textSecondary,
-        ),
-        SizedBox(width: tokens.spacing.sm),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (places == null)
-                Text(label, style: bodyStyle)
-              else
-                AppPressable(
-                  onPressed: () => _pick(context),
-                  enlargeHitTarget: false,
-                  focusRingRadius: BorderRadius.circular(tokens.radii.xs),
-                  builder: (context, state) => Text(
-                    label,
-                    style: bodyStyle.copyWith(
-                      decoration: state.hovered
-                          ? TextDecoration.underline
-                          : null,
-                      decorationColor: colors.textSecondary,
-                    ),
-                  ),
-                ),
-              if (hint.isNotEmpty)
-                Text(
-                  hint,
-                  style: typography.caption.copyWith(
-                    color: colors.textSecondary,
-                  ),
-                ),
-            ],
-          ),
-        ),
-        AppIconButton(
-          icon: AppIcons.close,
-          semanticLabel: l10n.locationRemove,
-          onPressed: () => store.updateTask(task.id, location: null),
-        ),
-      ],
+    return AppFormRow(
+      leading: badge,
+      title: location.trigger == LocationTrigger.leaving
+          ? l10n.locationLeavingFrom(name)
+          : l10n.locationArrivingAt(name),
+      subtitle: hint.isEmpty ? null : hint,
+      onPressed: places == null ? null : () => _pick(context),
+      trailing: AppIconButton(
+        icon: AppIcons.close,
+        semanticLabel: l10n.locationRemove,
+        onPressed: () => store.updateTask(task.id, location: null),
+      ),
     );
   }
 }

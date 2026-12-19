@@ -923,6 +923,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get locationAdd => 'Add Location';
 
   @override
+  String get locationNone => 'None';
+
+  @override
   String get locationRemove => 'Remove location';
 
   @override
@@ -1018,7 +1021,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get placesEmpty =>
-      'None yet. Pick a place for a reminder and save it there under a name such as “Home”.';
+      'None yet. Save places such as “Home” here, or when you pick a place for a reminder.';
+
+  @override
+  String get placeAdd => 'Add Place';
+
+  @override
+  String get placeNew => 'New Place';
 
   @override
   String get placesFooter =>

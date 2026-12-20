@@ -1,0 +1,218 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:todo_app/features/attachments/attachment_service.dart';
+import 'package:todo_app/features/attachments/nextcloud_files.dart';
+import 'package:todo_app/features/sync/app_folder.dart';
+import 'package:todo_app/features/sync/dav_client.dart';
+import 'package:todo_app/features/sync/nextcloud_account.dart';
+
+import '../../helpers/fake_caldav.dart';
+
+void main() {
+  group('file guard', () {
+    final account = NextcloudAccount(
+      server: Uri.parse('https://cloud.example.com/nextcloud'),
+      user: 'anna',
+      password: 'secret',
+      folder: 'Tasks (2)',
+    );
+    bool allows(String path, {String method = 'GET', NextcloudAccount? as}) =>
+        FileGuard(
+          as ?? account,
+        ).allows(method, Uri.parse('https://cloud.example.com$path'));
+    const files = '/nextcloud/remote.php/dav/files/anna';
+
+    test('lets in the app folder and what is in it', () {
+      expect(allows('$files/Tasks%20(2)/'), isTrue);
+      expect(allows('$files/Tasks%20(2)/data/settings.json'), isTrue);
+      expect(
+        allows('$files/Tasks%20(2)/Tax%20(abcd1234)/a.pdf', method: 'DELETE'),
+        isTrue,
+      );
+    });
+
+    test('keeps out the rest of the files', () {
+      expect(allows('$files/Tasks/notes.txt'), isFalse);
+      expect(allows('$files/Tasks%20(3)/a.pdf'), isFalse);
+      expect(allows('$files/Documents/a.pdf', method: 'DELETE'), isFalse);
+      expect(allows('$files/Tasks%20(2)%20old/a.pdf'), isFalse);
+      // Into the folder and out again.
+      expect(allows('$files/Tasks%20(2)/../Documents/a.pdf'), isFalse);
+      expect(allows('$files/Tasks%20(2)/%2E%2E/Documents/a.pdf'), isFalse);
+    });
+
+    test('lets the top of the files be listed, not changed', () {
+      expect(allows('$files/', method: 'PROPFIND'), isTrue);
+      expect(allows('$files/', method: 'DELETE'), isFalse);
+      expect(allows('$files/', method: 'MKCOL'), isFalse);
+    });
+
+    test('keeps out other users and the other ways into files', () {
+      expect(
+        allows('/nextcloud/remote.php/dav/files/anne/Tasks%20(2)/a'),
+        isFalse,
+      );
+      expect(allows('/nextcloud/remote.php/webdav/Tasks%20(2)/a'), isFalse);
+      expect(allows('/nextcloud/remote.php/dav/trashbin/anna/trash'), isFalse);
+      expect(allows('/nextcloud/remote.php/dav/versions/anna/1'), isFalse);
+      expect(allows('/nextcloud/remote.php/dav/uploads/anna/1'), isFalse);
+      expect(allows('/nextcloud/public.php/webdav/a'), isFalse);
+      expect(
+        FileGuard(account).allows(
+          'GET',
+          Uri.parse('https://other.example$files/Tasks%20(2)/a.pdf'),
+        ),
+        isFalse,
+      );
+    });
+
+    test('lets in calendars and what is not files', () {
+      expect(
+        allows(
+          '/nextcloud/remote.php/dav/calendars/anna/personal/',
+          method: 'PROPFIND',
+        ),
+        isTrue,
+      );
+      expect(allows('/nextcloud/remote.php/dav/', method: 'PROPFIND'), isTrue);
+      expect(
+        allows('/nextcloud/ocs/v2.php/core/apppassword', method: 'DELETE'),
+        isTrue,
+      );
+    });
+
+    test('without an app folder, no file at all', () {
+      final none = account.withFolder(null);
+      expect(allows('$files/Tasks%20(2)/a.pdf', as: none), isFalse);
+      expect(allows('$files/', method: 'PROPFIND', as: none), isTrue);
+    });
+  });
+
+  group('requests', () {
+    late FakeCalDav server;
+    setUp(() async => server = await FakeCalDav.start());
+    tearDown(() => server.close());
+
+    test('one outside the app folder never reaches the server', () async {
+      server.files['Documents/'] = const [];
+      server.putFile('Documents/a.pdf', 'mine');
+      final dav = DavClient(server.account);
+      addTearDown(dav.close);
+      final before = server.requests.length;
+      await expectLater(
+        dav.delete('${FakeCalDav.filesHome}Documents/a.pdf'),
+        throwsA(isA<FileAccessDenied>()),
+      );
+      // Nor a move out of the folder.
+      await expectLater(
+        dav.move(
+          '${FakeCalDav.filesHome}Tasks/a.pdf',
+          '${FakeCalDav.filesHome}Documents/a.pdf',
+        ),
+        throwsA(isA<FileAccessDenied>()),
+      );
+      final files = NextcloudFiles(server.account);
+      addTearDown(files.close);
+      await expectLater(
+        files.delete(files.urlOf('Documents/a.pdf')),
+        throwsA(isA<FileAccessDenied>()),
+      );
+      expect(server.requests.length, before);
+      expect(server.fileText('Documents/a.pdf'), 'mine');
+    });
+
+    test('a link outside the app folder is not the app\'s', () {
+      final files = NextcloudFiles(server.account);
+      addTearDown(files.close);
+      expect(files.owns(files.urlOf('Tasks/A (abcd1234)/a.pdf')), isTrue);
+      expect(files.owns(files.urlOf('Documents/a.pdf')), isFalse);
+      // The folder itself is no file.
+      expect(files.owns(files.urlOf('Tasks')), isFalse);
+    });
+  });
+
+  group('setting up the app folder', () {
+    late FakeCalDav server;
+    late NextcloudAccount fresh;
+    setUp(() async {
+      server = await FakeCalDav.start();
+      fresh = server.account.withFolder(null);
+    });
+    tearDown(() => server.close());
+
+    void folder(String path) => server.files[path] = const [];
+
+    test('makes "Tasks" and marks it', () async {
+      expect(await setUpAppFolder(fresh), 'Tasks');
+      expect(server.files, contains('Tasks/'));
+      expect(server.fileText('Tasks/$appFolderMarker'), isNotNull);
+    });
+
+    test('leaves a "Tasks" of the user alone and numbers its own', () async {
+      folder('Tasks/');
+      server.putFile('Tasks/shopping.txt', 'milk');
+      folder('Tasks (2)/');
+      server.putFile('Tasks (4)', 'a file of that name');
+      expect(await setUpAppFolder(fresh), 'Tasks (3)');
+      expect(server.fileText('Tasks (3)/$appFolderMarker'), isNotNull);
+      expect(server.fileText('Tasks/$appFolderMarker'), isNull);
+      expect(server.files.keys.where((p) => p.startsWith('Tasks/')), [
+        'Tasks/',
+        'Tasks/shopping.txt',
+      ]);
+    });
+
+    test('takes no file of the name for a folder', () async {
+      server.putFile('Tasks', 'a file');
+      expect(await setUpAppFolder(fresh), 'Tasks (2)');
+      expect(server.fileText('Tasks'), 'a file');
+    });
+
+    test('another device finds the folder by its mark', () async {
+      folder('Tasks/');
+      final first = await setUpAppFolder(fresh);
+      expect(first, 'Tasks (2)');
+      expect(await setUpAppFolder(fresh), first);
+      expect(server.files.keys.where((p) => p.endsWith('/') && p != 'Tasks/'), [
+        'Tasks (2)/',
+      ]);
+    });
+
+    test('takes over "Tasks" with the app\'s data from before', () async {
+      folder('Tasks/');
+      folder('Tasks/data/');
+      server.putFile('Tasks/data/settings.json', '{}');
+      expect(await setUpAppFolder(fresh), 'Tasks');
+      expect(server.fileText('Tasks/$appFolderMarker'), isNotNull);
+    });
+
+    test('a server without files leaves the account without', () async {
+      final account = fresh.withUserId('someone-else');
+      expect(await withAppFolder(account, setUpAppFolder), account);
+    });
+
+    test('an account with its folder is not set up again', () async {
+      var calls = 0;
+      final account = await withAppFolder(server.account, (_) async {
+        calls++;
+        return 'Tasks (9)';
+      });
+      expect(account.folder, 'Tasks');
+      expect(calls, 0);
+    });
+  });
+
+  group('files on this device', () {
+    final sep = Platform.pathSeparator;
+    final base = '${Directory.systemTemp.path}${sep}tasks${sep}pending';
+
+    test('only below the app\'s own folders count as its', () {
+      expect(isInside('$base${sep}abc${sep}a.pdf', base), isTrue);
+      expect(isInside(base, base), isFalse);
+      expect(isInside('$base-other${sep}a.pdf', base), isFalse);
+      expect(isInside('$base$sep..$sep..${sep}a.pdf', base), isFalse);
+      expect(isInside(Directory.systemTemp.path, base), isFalse);
+    });
+  });
+}

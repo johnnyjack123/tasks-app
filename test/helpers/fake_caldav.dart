@@ -81,10 +81,12 @@ class FakeCalDav {
 
   var _etags = 0;
 
+  /// The account, with its app folder `Tasks` set up already.
   NextcloudAccount get account => NextcloudAccount(
     server: Uri.parse('http://127.0.0.1:${_server.port}'),
     user: user,
     password: password,
+    folder: 'Tasks',
   );
 
   Future<void> close() => _server.close(force: true);
@@ -238,7 +240,7 @@ class FakeCalDav {
                     p.endsWith('/')
                         ? '<d:resourcetype><d:collection/></d:resourcetype>'
                         : '<d:resourcetype/><d:getetag>'
-                              '${_escape(fileEtags[p]!)}</d:getetag>',
+                              '${_escape(fileEtags[p] ?? '"$p"')}</d:getetag>',
                   ),
             ]),
           );

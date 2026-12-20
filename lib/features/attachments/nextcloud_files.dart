@@ -4,11 +4,13 @@ import 'dart:io';
 
 import 'package:xml/xml.dart';
 
+import '../sync/app_folder.dart';
 import '../sync/dav_client.dart';
 import '../sync/nextcloud_account.dart';
 
 /// Files in the user's Nextcloud, through its WebDAV endpoint
-/// (`/remote.php/dav/files/<user>/`).
+/// (`/remote.php/dav/files/<user>/`), only in the app's folder
+/// ([NextcloudAccount.folder]): every request passes [FileGuard].
 ///
 /// Unlike [DavClient], which exchanges small XML and iCalendar texts,
 /// this streams file contents to and from disk.
@@ -23,6 +25,7 @@ class NextcloudFiles {
   }
 
   final NextcloudAccount account;
+  late final FileGuard _guard = FileGuard(account);
 
   /// For connecting and for each chunk; a large file may take longer in all.
   final Duration timeout;
@@ -40,15 +43,17 @@ class NextcloudFiles {
   /// `Tasks/abc/report.pdf`.
   Uri urlOf(String path) => nextcloudFileUrl(account, path);
 
-  /// Whether [url] points into this account's files, so it may be fetched
-  /// with its credentials.
+  /// Whether [url] is a file in the app's folder, the only ones fetched
+  /// with the account's credentials.
   bool owns(Uri url) {
-    final root = urlOf('');
+    final root = account.filesRoot;
     return url.scheme == root.scheme &&
-        url.host == root.host &&
         url.port == root.port &&
         // With the slash, so another user whose name starts alike is not.
-        url.path.startsWith('${root.path}/');
+        url.path.startsWith('${root.path}/') &&
+        _guard.allows('GET', url) &&
+        url.pathSegments.where((s) => s.isNotEmpty).length >
+            root.pathSegments.length + 1;
   }
 
   /// Uploads [file] to [path], creating missing folders; returns its URL.
@@ -146,6 +151,7 @@ class NextcloudFiles {
     File? saveTo,
     List<int>? into,
   }) async {
+    _guard.check(method, url);
     try {
       final request = await _http.openUrl(method, url).timeout(timeout);
       request
@@ -190,17 +196,15 @@ class NextcloudFiles {
 
 /// The WebDAV URL of [path] in [account]'s files, such as
 /// `Tasks/abc/report.pdf`.
-Uri nextcloudFileUrl(NextcloudAccount account, String path) =>
-    account.server.replace(
-      pathSegments: [
-        ...account.server.pathSegments.where((s) => s.isNotEmpty),
-        'remote.php',
-        'dav',
-        'files',
-        account.pathUser,
-        ...path.split('/').where((s) => s.isNotEmpty),
-      ],
-    );
+Uri nextcloudFileUrl(NextcloudAccount account, String path) {
+  final root = account.filesRoot;
+  return root.replace(
+    pathSegments: [
+      ...root.pathSegments,
+      ...path.split('/').where((s) => s.isNotEmpty),
+    ],
+  );
+}
 
 /// "report.pdf" as the [n]th candidate: report.pdf, report (2).pdf, …
 String _numbered(String name, int n) {

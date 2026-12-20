@@ -524,7 +524,27 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get syncFooter =>
-      'Besides lists and tasks, saved places, the appearance, the language, folded subtasks and the reminder and deadline settings follow you to your other devices. They are kept in “Tasks/data” in your files.';
+      'Besides lists and tasks, saved places, the appearance, the language, folded subtasks and the reminder and deadline settings follow you to your other devices, through a folder of the app’s own in your files.';
+
+  @override
+  String syncFooterFolder(String folder) {
+    return 'Besides lists and tasks, saved places, the appearance, the language, folded subtasks and the reminder and deadline settings follow you to your other devices. They are kept with the attachments in “$folder” at the top of your files.';
+  }
+
+  @override
+  String get appFolderTitle => 'The app’s folder in Nextcloud';
+
+  @override
+  String appFolderNotice(String folder) {
+    return 'Attachments, saved places and settings are kept in the folder “$folder” at the top of your Nextcloud files. The app writes there all the time, so please leave it as it is: don’t rename, move or change anything in it. And better not share it, since every attachment is in it.';
+  }
+
+  @override
+  String get appFolderNumbered =>
+      'There was a folder “Tasks” already; the app leaves it alone.';
+
+  @override
+  String get appFolderOk => 'Got it';
 
   @override
   String get syncNow => 'Sync now';
@@ -1031,7 +1051,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get placesFooter =>
-      'Tap a place to rename it. With Nextcloud, saved places sync through “Tasks/data/places” in your files.';
+      'Tap a place to rename it. With Nextcloud, saved places sync through the app’s folder in your files.';
 
   @override
   String placeRename(String name) {

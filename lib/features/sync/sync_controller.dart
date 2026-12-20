@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 
 import '../tasks/data/task_persistence.dart';
+import 'app_folder.dart';
 import 'dav_client.dart';
 import 'nextcloud_account.dart';
 import 'sync_engine.dart';
@@ -38,9 +39,10 @@ class SyncController extends ChangeNotifier {
 
   /// Syncs [persistence] with the account's server through [SyncEngine].
   ///
-  /// [beforeSync] runs first in each sync, e.g. to upload files the tasks
-  /// will link to; [afterSync] last, e.g. for data beside the tasks, whose
-  /// edits [otherEdits] reports.
+  /// Each sync first gives the account its app folder if it has none yet
+  /// ([withAppFolder]), and keeps it in [accounts]. [beforeSync] runs next,
+  /// e.g. to upload files the tasks will link to; [afterSync] last, e.g.
+  /// for data beside the tasks, whose edits [otherEdits] reports.
   factory SyncController.forPersistence({
     required AccountController accounts,
     required TaskPersistence persistence,
@@ -50,7 +52,11 @@ class SyncController extends ChangeNotifier {
   }) => SyncController(
     accounts: accounts,
     localEdits: Listenable.merge([persistence.localEdits, ?otherEdits]),
-    run: (account) async {
+    run: (given) async {
+      final account = await withAppFolder(given, accounts.setUpFolder);
+      if (account != given && accounts.account == given) {
+        accounts.account = account;
+      }
       await beforeSync?.call(account);
       final dav = DavClient(account);
       try {
@@ -149,7 +155,13 @@ class SyncController extends ChangeNotifier {
   void _accountChanged() {
     final account = accounts.account;
     if (account == _account) return;
+    // Its app folder, found by a sync: nothing new to sync for.
+    final onlyFolder =
+        account != null &&
+        _account?.folder == null &&
+        account.withFolder(null) == _account;
     _account = account;
+    if (onlyFolder) return;
     if (account == null) {
       _debounceTimer?.cancel();
       _failure = null;

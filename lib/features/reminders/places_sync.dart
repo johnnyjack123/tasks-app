@@ -1,21 +1,20 @@
 /// Saved places synced through the user's Nextcloud files: one JSON file per
-/// place in `Tasks/data/places`, readable there, kept in step with ETags
-/// like the tasks in CalDAV.
+/// place in `data/places` of the app's folder, readable there, kept in step
+/// with ETags like the tasks in CalDAV.
 library;
 
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
-import '../attachments/attachment_service.dart';
 import '../attachments/nextcloud_files.dart';
 import '../sync/dav_client.dart';
 import '../sync/nextcloud_account.dart';
 import 'saved_places.dart';
 
-/// The folder of the places in the user's files. Other data that syncs
-/// this way gets a folder of its own beside it.
-const placesFolder = '${AttachmentService.remoteRoot}/data/places';
+/// The folder of the places in the user's files, in the app's [folder].
+/// Other data that syncs this way gets a folder of its own beside it.
+String placesFolderIn(String folder) => '$folder/data/places';
 
 /// What [syncPlaces] needs of a folder of files.
 abstract interface class PlaceFiles {
@@ -52,13 +51,17 @@ abstract interface class PlaceFiles {
   Future<void> delete(String name, {String? etag});
 }
 
-/// [PlaceFiles] in [account]'s Nextcloud, at [placesFolder].
+/// [PlaceFiles] in [account]'s Nextcloud, at [placesFolderIn] its app
+/// folder, which it must have.
 class NextcloudPlaceFiles implements PlaceFiles {
   NextcloudPlaceFiles(this.dav, this.account)
-    : _folder = '${nextcloudFileUrl(account, placesFolder).path}/';
+    : _path = placesFolderIn(account.folder!),
+      _folder =
+          '${nextcloudFileUrl(account, placesFolderIn(account.folder!)).path}/';
 
   final DavClient dav;
   final NextcloudAccount account;
+  final String _path;
   final String _folder;
 
   String _href(String name) => '$_folder${Uri.encodeComponent(name)}';
@@ -67,8 +70,7 @@ class NextcloudPlaceFiles implements PlaceFiles {
   Future<Map<String, String>?> list() => dav.fileEtags(_folder);
 
   @override
-  Future<void> createFolder() =>
-      makeNextcloudFolders(dav, account, placesFolder);
+  Future<void> createFolder() => makeNextcloudFolders(dav, account, _path);
 
   @override
   Future<({String text, String? etag})?> read(String name) async {
@@ -99,12 +101,14 @@ class NextcloudPlaceFiles implements PlaceFiles {
       dav.delete(_href(name), etag: etag);
 }
 
-/// Syncs the saved places of [account] held by [places]; problems with the
-/// files are reported rather than thrown, since the tasks synced fine.
+/// Syncs the saved places of [account] held by [places], once it has its
+/// app folder; problems with the files are reported rather than thrown,
+/// since the tasks synced fine.
 Future<void> syncSavedPlaces(
   NextcloudAccount account,
   SavedPlacesController places,
 ) async {
+  if (account.folder == null) return;
   final dav = DavClient(account);
   try {
     final before = places.state;

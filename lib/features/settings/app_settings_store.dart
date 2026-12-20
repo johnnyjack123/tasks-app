@@ -112,6 +112,7 @@ class AppSettingsStore {
           _accountPassword,
           _accountUserId,
           _accountFromBrowser,
+          accountFolderKey,
         ]);
         return;
       }
@@ -124,6 +125,7 @@ class AppSettingsStore {
         _accountPassword: sealed,
         _accountUserId: account.userId ?? '',
         _accountFromBrowser: '${account.fromBrowser}',
+        accountFolderKey: account.folder ?? '',
       });
     });
   }
@@ -322,6 +324,10 @@ const _accountPassword = 'account.password';
 const _accountUserId = 'account.userId';
 const _accountFromBrowser = 'account.fromBrowser';
 
+/// The app's folder in the account's files ([NextcloudAccount.folder]);
+/// empty until set up. Per device: each finds the same one by its marker.
+const accountFolderKey = 'account.folder';
+
 /// The stored language; null (follow the system) for anything that is not a
 /// translated language, e.g. one a newer version added.
 Locale? languageFromSettings(Map<String, String> values) {
@@ -342,12 +348,14 @@ Future<NextcloudAccount?> accountFromSettings(
   if (server == null || !server.hasScheme || user == null) return null;
   final sealed = values[_accountPassword];
   final userId = values[_accountUserId] ?? '';
+  final folder = values[accountFolderKey] ?? '';
   return NextcloudAccount(
     server: server,
     user: user,
     password: sealed == null ? '' : await cipher.open(sealed) ?? '',
     userId: userId.isEmpty ? null : userId,
     fromBrowser: values[_accountFromBrowser] == 'true',
+    folder: folder.isEmpty ? null : folder,
   );
 }
 

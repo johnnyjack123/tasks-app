@@ -17,9 +17,13 @@ import 'nextcloud_files.dart';
 ///
 /// A dropped file is copied into [_pendingDir] at once, so the task has it
 /// even offline and the original may move. The next sync uploads it into
-/// the user's `Tasks` folder in Nextcloud and the task keeps only the link
-/// (iCalendar ATTACH), which other devices download on demand into
-/// [_cacheDir].
+/// the app's folder in the user's Nextcloud ([NextcloudAccount.folder]) and
+/// the task keeps only the link (iCalendar ATTACH), which other devices
+/// download on demand into [_cacheDir].
+///
+/// On this device it only ever moves or deletes files in its own two
+/// folders ([_isOwn]): a path in a task, from a backup of another device
+/// say, never decides what goes.
 class AttachmentService extends ChangeNotifier {
   AttachmentService({
     required this.store,
@@ -39,9 +43,6 @@ class AttachmentService extends ChangeNotifier {
 
   /// Downloads under way, by URL, so a preview and a drag share one.
   final _downloads = <String, Future<File>>{};
-
-  /// Folder in the user's Nextcloud files that uploads go to.
-  static const remoteRoot = 'Tasks';
 
   /// Adds the files at [paths] to the task [taskId], after its existing
   /// attachments.
@@ -84,11 +85,13 @@ class AttachmentService extends ChangeNotifier {
       ],
     );
     final pending = attachment.pendingPath;
-    if (pending != null) await _deleteQuietly(File(pending).parent);
+    if (pending != null) await _deleteOwn(File(pending).parent);
   }
 
-  /// [uploadPending] to [account]'s files.
+  /// [uploadPending] to [account]'s files; nothing before the account has
+  /// its app folder.
   Future<void> uploadPendingFor(NextcloudAccount account) async {
+    if (account.folder == null) return;
     final files = NextcloudFiles(account, client: _client);
     try {
       await uploadPending(files);
@@ -114,8 +117,9 @@ class AttachmentService extends ChangeNotifier {
         final pending = attachment.pendingPath;
         if (pending == null) continue;
         final file = File(pending);
-        if (!await file.exists()) {
-          // The copy is gone (cleaned up by the system): drop the entry.
+        // Not a copy this device made, or the copy is gone (cleaned up by
+        // the system): drop the entry, with nothing to upload or delete.
+        if (!_isOwn(file) || !await file.exists()) {
           await remove(task.id, attachment);
           continue;
         }
@@ -123,7 +127,8 @@ class AttachmentService extends ChangeNotifier {
         try {
           url = await files.upload(
             file,
-            '$remoteRoot/${remoteFolderOf(task)}/${attachment.name}',
+            '${files.account.folder}/${remoteFolderOf(task)}/'
+            '${attachment.name}',
           );
         } on DavException catch (error, stack) {
           if (error.failure != SyncFailure.server) rethrow;
@@ -154,7 +159,7 @@ class AttachmentService extends ChangeNotifier {
         await file
             .rename(cached.path)
             .catchError((_) => file.copy(cached.path));
-        await _deleteQuietly(file.parent);
+        await _deleteOwn(file.parent);
       }
     }
   }
@@ -208,7 +213,7 @@ class AttachmentService extends ChangeNotifier {
   }
 
   /// Drops this device's copy of the file at [url], deleted in Nextcloud.
-  Future<void> forgetCached(Uri url) => _deleteQuietly(_cacheFolderOf(url));
+  Future<void> forgetCached(Uri url) => _deleteOwn(_cacheFolderOf(url));
 
   File _cacheFileOf(Attachment attachment) =>
       File('${_cacheFolderOf(attachment.url!).path}$_sep${attachment.name}');
@@ -220,7 +225,14 @@ class AttachmentService extends ChangeNotifier {
     );
   }
 
-  static Future<void> _deleteQuietly(FileSystemEntity entity) async {
+  /// Whether [entity] is inside one of this service's own folders.
+  bool _isOwn(FileSystemEntity entity) =>
+      isInside(entity.path, _pendingDir.path) ||
+      isInside(entity.path, _cacheDir.path);
+
+  /// Deletes [entity], only if it is inside this service's own folders.
+  Future<void> _deleteOwn(FileSystemEntity entity) async {
+    if (!_isOwn(entity)) return;
     try {
       await entity.delete(recursive: true);
     } on FileSystemException {
@@ -240,6 +252,25 @@ String remoteFolderOf(Task task) {
   final id = task.id.replaceAll('-', '');
   final prefix = id.length > 8 ? id.substring(0, 8) : id;
   return short.isEmpty ? prefix : '$short ($prefix)';
+}
+
+/// Whether [path] lies below the folder [folder], both made absolute and
+/// with no `.` or `..` in [path] that could lead out of it.
+@visibleForTesting
+bool isInside(String path, String folder) {
+  final parts = File(path).absolute.path.split(RegExp(r'[\\/]'));
+  if (parts.any((p) => p == '.' || p == '..')) return false;
+  final base = Directory(
+    folder,
+  ).absolute.path.split(RegExp(r'[\\/]')).where((p) => p.isNotEmpty).toList();
+  final inner = parts.where((p) => p.isNotEmpty).toList();
+  if (inner.length <= base.length) return false;
+  bool same(String a, String b) =>
+      Platform.isWindows ? a.toLowerCase() == b.toLowerCase() : a == b;
+  for (var i = 0; i < base.length; i++) {
+    if (!same(inner[i], base[i])) return false;
+  }
+  return true;
 }
 
 final _sep = Platform.pathSeparator;

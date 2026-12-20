@@ -38,6 +38,26 @@ void main() {
     );
   });
 
+  testWidgets('the app folder a sync set up starts no other sync', (
+    tester,
+  ) async {
+    sync.start();
+    accounts.account = _account;
+    expect(runs, hasLength(1));
+    accounts.account = _account.withFolder('Tasks');
+    runs.last.complete();
+    await tester.pump(const Duration(seconds: 10));
+    expect(runs, hasLength(1));
+    expect(sync.status, SyncStatus.idle);
+
+    // Another folder is another account, though.
+    accounts.account = _account.withFolder('Tasks (2)');
+    expect(runs, hasLength(2));
+    runs.last.complete();
+    await tester.pump();
+    sync.dispose();
+  });
+
   testWidgets('syncs once an account is set, then shortly after edits', (
     tester,
   ) async {

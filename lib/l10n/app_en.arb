@@ -262,7 +262,26 @@
   "accountErrorUnreachable": "The server can't be reached right now. You can save anyway.",
   "accountInsecure": "This address is not encrypted (http); the password would be sent in plain text.",
   "accountConnected": "Connected to Nextcloud",
-  "syncFooter": "Besides lists and tasks, saved places, the appearance, the language, folded subtasks and the reminder and deadline settings follow you to your other devices. They are kept in “Tasks/data” in your files.",
+  "syncFooter": "Besides lists and tasks, saved places, the appearance, the language, folded subtasks and the reminder and deadline settings follow you to your other devices, through a folder of the app’s own in your files.",
+  "syncFooterFolder": "Besides lists and tasks, saved places, the appearance, the language, folded subtasks and the reminder and deadline settings follow you to your other devices. They are kept with the attachments in “{folder}” at the top of your files.",
+  "@syncFooterFolder": {
+    "placeholders": {
+      "folder": {
+        "type": "String"
+      }
+    }
+  },
+  "appFolderTitle": "The app’s folder in Nextcloud",
+  "appFolderNotice": "Attachments, saved places and settings are kept in the folder “{folder}” at the top of your Nextcloud files. The app writes there all the time, so please leave it as it is: don’t rename, move or change anything in it. And better not share it, since every attachment is in it.",
+  "@appFolderNotice": {
+    "placeholders": {
+      "folder": {
+        "type": "String"
+      }
+    }
+  },
+  "appFolderNumbered": "There was a folder “Tasks” already; the app leaves it alone.",
+  "appFolderOk": "Got it",
   "syncNow": "Sync now",
   "syncStatusSyncing": "Syncing…",
   "syncStatusSynced": "Synced at {time}",
@@ -592,7 +611,7 @@
   "placesEmpty": "None yet. Save places such as “Home” here, or when you pick a place for a reminder.",
   "placeAdd": "Add Place",
   "placeNew": "New Place",
-  "placesFooter": "Tap a place to rename it. With Nextcloud, saved places sync through “Tasks/data/places” in your files.",
+  "placesFooter": "Tap a place to rename it. With Nextcloud, saved places sync through the app’s folder in your files.",
   "placeRename": "Rename {name}",
   "placeRemove": "Remove {name}",
   "placeName": "Name",

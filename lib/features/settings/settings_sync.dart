@@ -1,19 +1,19 @@
 /// The [syncedSettings] synced through the user's Nextcloud files: one
-/// readable JSON file, `Tasks/data/settings.json`, beside the saved places.
+/// readable JSON file, `data/settings.json` in the app's folder, beside the
+/// saved places.
 library;
 
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 
-import '../attachments/attachment_service.dart';
 import '../attachments/nextcloud_files.dart';
 import '../sync/dav_client.dart';
 import '../sync/nextcloud_account.dart';
 import 'app_settings_store.dart';
 
-/// The file in the user's files.
-const settingsFile = '${AttachmentService.remoteRoot}/data/settings.json';
+/// The file in the user's files, in the app's [folder].
+String settingsFileIn(String folder) => '$folder/data/settings.json';
 
 /// The entries as this device last synced them ([settingEntries]), to tell
 /// which side changed one since.
@@ -34,13 +34,16 @@ abstract interface class SettingsFile {
   Future<void> createFolder();
 }
 
-/// [SettingsFile] in [account]'s Nextcloud, at [settingsFile].
+/// [SettingsFile] in [account]'s Nextcloud, at [settingsFileIn] its app
+/// folder, which it must have.
 class NextcloudSettingsFile implements SettingsFile {
   NextcloudSettingsFile(this.dav, this.account)
-    : _href = nextcloudFileUrl(account, settingsFile).path;
+    : _path = settingsFileIn(account.folder!),
+      _href = nextcloudFileUrl(account, settingsFileIn(account.folder!)).path;
 
   final DavClient dav;
   final NextcloudAccount account;
+  final String _path;
   final String _href;
 
   @override
@@ -63,7 +66,7 @@ class NextcloudSettingsFile implements SettingsFile {
   Future<void> createFolder() => makeNextcloudFolders(
     dav,
     account,
-    settingsFile.substring(0, settingsFile.lastIndexOf('/')),
+    _path.substring(0, _path.lastIndexOf('/')),
   );
 }
 
@@ -209,6 +212,8 @@ Future<void> syncStoredSettings(
   DavClient? dav,
   @visibleForTesting SettingsFile? file,
 }) async {
+  // The file lives in the app's folder, set up before the sync.
+  if (file == null && account.folder == null) return;
   final client = dav ?? DavClient(account);
   try {
     final before = await store.load();

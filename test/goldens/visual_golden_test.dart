@@ -279,6 +279,57 @@ void main() {
     );
   });
 
+  // Where the app's files went, right after signing in.
+  Future<void> signIn(WidgetTester tester) async {
+    await openSettings(tester);
+    await tester.tap(find.text('Mit Nextcloud verbinden'));
+    await tester.pumpAndSettle();
+    final fields = find.descendant(
+      of: find.byType(ShellPage).last,
+      matching: find.byType(CupertinoTextField),
+    );
+    await tester.enterText(fields.at(0), 'https://cloud.example.com');
+    await tester.enterText(fields.at(1), 'anna');
+    await tester.enterText(fields.at(2), 'app-password');
+    await tester.ensureVisible(find.text('Verbinden'));
+    await tester.tap(find.text('Verbinden'));
+    await tester.pumpAndSettle();
+  }
+
+  AccountController connecting(String folder) => AccountController(
+    check: (_) async => (result: ConnectionResult.connected, userId: 'anna'),
+    setUpFolder: (_) async => folder,
+  );
+
+  testGolden('app folder notice after signing in, light', (tester) async {
+    final accounts = connecting('Tasks');
+    await pumpTestApp(tester, accountController: accounts);
+    await signIn(tester);
+    expect(accounts.account?.folder, 'Tasks');
+    await expectLater(
+      find.byType(CupertinoApp),
+      matchesGoldenFile('app_folder_notice_light.png'),
+    );
+  });
+
+  testGolden(
+    'app folder notice on a phone, a numbered folder, dark',
+    (tester) async {
+      await pumpTestApp(
+        tester,
+        mode: AppThemeMode.dark,
+        size: const Size(390, 760),
+        accountController: connecting('Tasks (2)'),
+      );
+      await signIn(tester);
+      await expectLater(
+        find.byType(CupertinoApp),
+        matchesGoldenFile('app_folder_notice_phone_dark.png'),
+      );
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
+
   testGolden('app details attachments light', (tester) async {
     final dir = Directory.systemTemp.createTempSync('golden_attachments');
     addTearDown(() => dir.deleteSync(recursive: true));

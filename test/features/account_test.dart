@@ -80,6 +80,7 @@ void main() {
         password: 'made-for-the-app',
         userId: 'anna',
         fromBrowser: true,
+        folder: 'Tasks (2)',
       );
       second.account = signedIn;
       await pumpEventQueue();

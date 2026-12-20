@@ -345,17 +345,43 @@ needs ATL, which Visual Studio lacks for ARM64 (`PATCHED.md`). Windows silently 
 of a sender that never showed one; `install_windows.ps1` shows one without a banner and removes it. A
 clicked toast starts the app through a COM class the runner registers on every start.
 
+### The app's folder in Nextcloud
+
+Everything the app keeps in the user's Nextcloud files (attachments, saved places, settings) is in one
+folder at the top of the files, the **app folder** (`lib/features/sync/app_folder.dart`). It is `Tasks`,
+or `Tasks (2)`, `Tasks (3)`, … when a folder or file of that name is the user's own: a `Tasks` the user
+made, perhaps shared with others, is never written to, so no private file lands in it unnoticed. The app
+marks its folder with a hidden file, `.tasks-app`, by which every other device of the account finds the
+same one instead of numbering another. A `Tasks` holding `data/settings.json` or `data/places` from
+before 0.19.0, when the folder was always `Tasks`, is taken over and marked. The folder is set up right
+after signing in, which then names it in a notice (don't rename, move or share it), or at the start of
+the next sync if the server could not then; it is stored with the account (`account.folder`, per
+device) and shown in the account page and the sync footer. Until it is known, nothing in the files is
+read or written; the tasks sync regardless.
+
+**The guard:** every request to the server passes `FileGuard` (`DavClient.send` for each redirect hop
+and a `MOVE`'s destination, `NextcloudFiles._request`). In the user's files it lets through the app
+folder and what is in it, plus a `PROPFIND` of the top folder to find it; it refuses anything else
+there, other users' files, the old `remote.php/webdav`, uploads, trash, versions, `public.php`, other
+hosts and `.`/`..` segments, throwing `FileAccessDenied` before anything is sent. Calendars and the
+rest of the server pass. So a mistake elsewhere in the app can at worst touch the app folder. On the
+device no guard is needed in that sense: the app writes only to its own support folder and to files the
+user picks in a save dialog. The one deletion whose path comes from data, a task's not yet uploaded
+copy (`pendingPath`, which a backup from another device carries), is checked to lie inside the app's
+own `pending`/`cache` folders (`AttachmentService._deleteOwn`, `isInside`).
+
 ### Attachments
 
 Drop files from Explorer onto a task row or its details, or use "Add File" in the details. The file is
 copied into the app's folder at once, so it is safe offline and the original may move; the next sync
-uploads it to `Tasks/<task title> (<id>)/` in the user's Nextcloud files (WebDAV, never overwriting: a
-name that exists gets " (2)") and the task keeps only the link, as an iCalendar `ATTACH` with `FILENAME`,
+uploads it to `<app folder>/<task title> (<id>)/` in the user's Nextcloud files (WebDAV, never
+overwriting: a name that exists gets " (2)") and the task keeps only the link, as an iCalendar `ATTACH` with `FILENAME`,
 `FMTTYPE` and `SIZE` (RFC 8607 parameters, as Nextcloud and Apple write them). Other devices download a
 file when it is shown, into a cache; images preview in the details, decoded at display size. A click
 opens the file in its app, the arrow saves a copy, and on Windows a file can be dragged out of the
-details into Explorer (`windows/runner/file_drag.cpp`, OLE drag and drop). Links to other servers
-open in the browser and are never fetched with the Nextcloud password.
+details into Explorer (`windows/runner/file_drag.cpp`, OLE drag and drop). Links outside the app
+folder, on other servers or elsewhere in the files, open in the browser and are never fetched with the
+Nextcloud password.
 
 A file no task links to any more, as its task was deleted (here or on another device) or the
 attachment removed, is deleted from Nextcloud 14 days later, with its task's folder once that is empty
@@ -363,9 +389,9 @@ attachment removed, is deleted from Nextcloud 14 days later, with its task's fol
 back, say from Nextcloud's trash, still finds its files; after that Nextcloud's own trash keeps them a
 while. Each device notes after its syncs which links went (`attachments.cleanup` in its settings, not
 synced), so it never deletes a file a task synced back meanwhile links to. Only files in a task's
-folder, `Tasks/<title> (<id>)/`, of the account's own files are deleted: never a link elsewhere, never
-`Tasks/data`, never a folder holding anything else, and not the files of tasks deleted before the
-device first ran this (it never knew them).
+folder, `<app folder>/<title> (<id>)/`, are deleted: never a link elsewhere, never `data`, never a
+folder holding anything else, and not the files of tasks deleted before the device first ran this (it
+never knew them).
 
 ### Location reminders
 
@@ -394,7 +420,7 @@ checked with a fresh high-accuracy fix, then up to five more times two minutes a
 also renamed or removed; they are listed first in the place sheet. A task picked from one takes its name, and any place within 50 m of a saved one
 shows under the saved name. With a Nextcloud account they sync through the user's files
 (`lib/features/reminders/places_sync.dart`), after the tasks: one readable JSON file per place in
-`Tasks/data/places/` (`Home.json`: id, name, latitude, longitude, address, modified), named after the
+`<app folder>/data/places/` (`Home.json`: id, name, latitude, longitude, address, modified), named after the
 place, while the id inside says which place it is. Only files whose ETag changed are read; writes use
 `If-Match`/`If-None-Match`, a rename is a WebDAV `MOVE`, a removal a `DELETE` with `If-Match`, so nothing
 is overwritten unseen. Files are fetched uncompressed (`Accept-Encoding: identity`, `DavClient.get`):
@@ -404,7 +430,7 @@ removal elsewhere, places saved under the same name on two devices before they s
 deleted folder makes every device upload its places again. Locally they stay offline-first in the
 settings table (`places.saved`, with what changed since the last sync).
 
-**Settings** sync the same way, in one readable file beside the places, `Tasks/data/settings.json`
+**Settings** sync the same way, in one readable file beside the places, `<app folder>/data/settings.json`
 (`lib/features/settings/settings_sync.dart`): the appearance (light/dark, density, separation, corners,
 Liquid Glass), the language, folded subtasks (one entry per task, so folding on two devices merges), the
 all-day reminder time and the deadline settings. Each entry carries when it changed; a sync compares with

@@ -221,6 +221,7 @@ void main() {
         server: account.server,
         user: account.user,
         password: 'changed',
+        folder: account.folder,
       ),
     );
     await expectLater(

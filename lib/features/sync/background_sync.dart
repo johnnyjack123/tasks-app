@@ -14,6 +14,7 @@ import '../tasks/data/task_database.dart';
 import '../tasks/data/task_persistence.dart';
 import '../tasks/data/task_store.dart';
 import '../../platform/secret_cipher.dart';
+import 'app_folder.dart';
 import 'dav_client.dart';
 import 'nextcloud_account.dart';
 import 'sync_engine.dart';
@@ -71,27 +72,33 @@ Future<BackgroundSyncResult> runBackgroundSync({
     return BackgroundSyncResult.noAccount;
   }
   var result = BackgroundSyncResult.synced;
-  final dav = DavClient(account);
   final attachments = attachmentDirectory == null
       ? null
       : AttachmentService(store: store, directory: attachmentDirectory);
+  DavClient? dav;
   try {
+    // As the app does at the start of a sync (SyncController).
+    final ready = await withAppFolder(account, setUpAppFolder).timeout(timeout);
+    if (ready.folder != account.folder) {
+      await settings.save({accountFolderKey: ready.folder!});
+    }
+    final client = dav = DavClient(ready);
     // Files dropped on a task while offline go up with it.
-    await attachments?.uploadPendingFor(account).timeout(timeout);
-    await SyncEngine(local: persistence, dav: dav).sync().timeout(timeout);
-    await _syncPlaces(settings, values, account, dav).timeout(timeout);
-    await syncStoredSettings(account, settings, dav: dav).timeout(timeout);
+    await attachments?.uploadPendingFor(ready).timeout(timeout);
+    await SyncEngine(local: persistence, dav: client).sync().timeout(timeout);
+    await _syncPlaces(settings, values, ready, client).timeout(timeout);
+    await syncStoredSettings(ready, settings, dav: client).timeout(timeout);
     await AttachmentCleanup(
       store: store,
       loadState: () async => (await settings.load())[attachmentCleanupKey],
       saveState: (state) => settings.save({attachmentCleanupKey: state}),
       forgetCached: attachments?.forgetCached,
-    ).runFor(account).timeout(timeout);
+    ).runFor(ready).timeout(timeout);
   } on Object {
     // Offline or the server refused: the app shows why when it next syncs.
     result = BackgroundSyncResult.failed;
   } finally {
-    dav.close();
+    dav?.close();
   }
 
   // As the sync left them: another device may have changed them.
@@ -126,6 +133,7 @@ Future<void> _syncPlaces(
   NextcloudAccount account,
   DavClient dav,
 ) async {
+  if (account.folder == null) return;
   final before = PlacesState.decode(values[savedPlacesKey]);
   final PlacesState after;
   try {

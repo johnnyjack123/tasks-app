@@ -525,7 +525,27 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get syncFooter =>
-      'Neben Listen und Aufgaben wandern gespeicherte Orte, Darstellung, Sprache, eingeklappte Unteraufgaben sowie die Einstellungen für Erinnerungen und Fristen auf deine anderen Geräte mit. Sie liegen in „Tasks/data“ in deinen Dateien.';
+      'Neben Listen und Aufgaben wandern gespeicherte Orte, Darstellung, Sprache, eingeklappte Unteraufgaben sowie die Einstellungen für Erinnerungen und Fristen auf deine anderen Geräte mit, über einen eigenen Ordner der App in deinen Dateien.';
+
+  @override
+  String syncFooterFolder(String folder) {
+    return 'Neben Listen und Aufgaben wandern gespeicherte Orte, Darstellung, Sprache, eingeklappte Unteraufgaben sowie die Einstellungen für Erinnerungen und Fristen auf deine anderen Geräte mit. Sie liegen mit den Anhängen im Ordner „$folder“ ganz oben in deinen Dateien.';
+  }
+
+  @override
+  String get appFolderTitle => 'Ordner der App in Nextcloud';
+
+  @override
+  String appFolderNotice(String folder) {
+    return 'Anhänge, gespeicherte Orte und Einstellungen liegen im Ordner „$folder“ ganz oben in deinen Nextcloud-Dateien. Die App schreibt dort laufend hinein, lass ihn also bitte, wie er ist: nichts umbenennen, verschieben oder darin ändern. Und teile ihn besser nicht, denn alle Anhänge liegen darin.';
+  }
+
+  @override
+  String get appFolderNumbered =>
+      'Einen Ordner „Tasks“ gab es schon; den lässt die App in Ruhe.';
+
+  @override
+  String get appFolderOk => 'Verstanden';
 
   @override
   String get syncNow => 'Jetzt synchronisieren';
@@ -1037,7 +1057,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get placesFooter =>
-      'Tippe auf einen Ort, um ihn umzubenennen. Mit Nextcloud werden gespeicherte Orte über „Tasks/data/places“ in deinen Dateien abgeglichen.';
+      'Tippe auf einen Ort, um ihn umzubenennen. Mit Nextcloud werden gespeicherte Orte über den Ordner der App in deinen Dateien abgeglichen.';
 
   @override
   String placeRename(String name) {

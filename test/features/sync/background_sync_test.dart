@@ -99,10 +99,14 @@ void main() {
     expect(followedTitle, 'Zahnarzt');
   });
 
-  test('the saved places and settings sync too', () async {
+  test('the saved places and settings sync too, into the app folder it '
+      'sets up', () async {
     final server = await FakeCalDav.start();
     addTearDown(server.close);
     server.addCalendar('tasks', 'Privat', components: {'VTODO'});
+    // The user's own "Tasks", which the app leaves alone.
+    server.files['Tasks/'] = const [];
+    server.putFile('Tasks/shopping.txt', 'milk');
     final db = TaskDatabase(NativeDatabase.memory());
     addTearDown(db.close);
     final settings = AppSettingsStore(db);
@@ -124,13 +128,18 @@ void main() {
       timeout: const Duration(seconds: 5),
     );
     expect(result, BackgroundSyncResult.synced);
-    expect(server.files.keys, contains('Tasks/data/places/Zuhause.json'));
+    expect((await settings.load())['account.folder'], 'Tasks (2)');
+    expect(server.files.keys, contains('Tasks (2)/data/places/Zuhause.json'));
+    expect(server.files.keys.where((p) => p.startsWith('Tasks/')), [
+      'Tasks/',
+      'Tasks/shopping.txt',
+    ]);
     final stored = PlacesState.decode((await settings.load())[savedPlacesKey]);
     expect(stored.changed, isEmpty);
     expect(stored.files.values.single.name, 'Zuhause.json');
     // And the settings that follow the user.
     expect(
-      server.fileText('Tasks/data/settings.json'),
+      server.fileText('Tasks (2)/data/settings.json'),
       contains('"theme.mode"'),
     );
   });

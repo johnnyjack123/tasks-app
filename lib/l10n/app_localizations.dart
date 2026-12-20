@@ -959,8 +959,38 @@ abstract class AppLocalizations {
   /// No description provided for @syncFooter.
   ///
   /// In en, this message translates to:
-  /// **'Besides lists and tasks, saved places, the appearance, the language, folded subtasks and the reminder and deadline settings follow you to your other devices. They are kept in “Tasks/data” in your files.'**
+  /// **'Besides lists and tasks, saved places, the appearance, the language, folded subtasks and the reminder and deadline settings follow you to your other devices, through a folder of the app’s own in your files.'**
   String get syncFooter;
+
+  /// No description provided for @syncFooterFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Besides lists and tasks, saved places, the appearance, the language, folded subtasks and the reminder and deadline settings follow you to your other devices. They are kept with the attachments in “{folder}” at the top of your files.'**
+  String syncFooterFolder(String folder);
+
+  /// No description provided for @appFolderTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'The app’s folder in Nextcloud'**
+  String get appFolderTitle;
+
+  /// No description provided for @appFolderNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'Attachments, saved places and settings are kept in the folder “{folder}” at the top of your Nextcloud files. The app writes there all the time, so please leave it as it is: don’t rename, move or change anything in it. And better not share it, since every attachment is in it.'**
+  String appFolderNotice(String folder);
+
+  /// No description provided for @appFolderNumbered.
+  ///
+  /// In en, this message translates to:
+  /// **'There was a folder “Tasks” already; the app leaves it alone.'**
+  String get appFolderNumbered;
+
+  /// No description provided for @appFolderOk.
+  ///
+  /// In en, this message translates to:
+  /// **'Got it'**
+  String get appFolderOk;
 
   /// No description provided for @syncNow.
   ///
@@ -1679,7 +1709,7 @@ abstract class AppLocalizations {
   /// No description provided for @placesFooter.
   ///
   /// In en, this message translates to:
-  /// **'Tap a place to rename it. With Nextcloud, saved places sync through “Tasks/data/places” in your files.'**
+  /// **'Tap a place to rename it. With Nextcloud, saved places sync through the app’s folder in your files.'**
   String get placesFooter;
 
   /// No description provided for @placeRename.

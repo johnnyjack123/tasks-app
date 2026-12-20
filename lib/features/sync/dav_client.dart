@@ -10,6 +10,7 @@ import 'dart:typed_data';
 import 'package:xml/xml.dart';
 
 import '../tasks/domain/models.dart' show newUid;
+import 'app_folder.dart';
 import 'nextcloud_account.dart';
 
 /// Why talking to the server failed.
@@ -110,6 +111,7 @@ class DavClient {
   final Duration timeout;
   final HttpClient _http;
   final bool _ownsClient;
+  late final FileGuard _guard = FileGuard(account);
 
   late final String _authorization =
       'Basic ${base64.encode(utf8.encode('${account.user}:${account.password}'))}';
@@ -138,6 +140,11 @@ class DavClient {
   }) async {
     try {
       for (var hop = 0; hop < 3; hop++) {
+        // Each hop of a redirect, and where a MOVE puts the file.
+        _guard.check(method, uri);
+        if (headers['Destination'] case final destination?) {
+          _guard.check(method, Uri.parse(destination));
+        }
         final request = await _http.openUrl(method, uri).timeout(timeout);
         request
           ..followRedirects = false
@@ -424,12 +431,45 @@ class DavClient {
     return etags;
   }
 
-  /// Creates the folder [href]; one that exists counts as made.
-  Future<void> makeFolder(String href) async {
+  /// The names of what is directly in the folder [href], files and
+  /// folders; null if it does not exist.
+  Future<({Set<String> folders, Set<String> files})?> folderContents(
+    String href,
+  ) async {
+    final response = await send(
+      'PROPFIND',
+      uriOf(href),
+      body: _xml(
+        '<d:propfind $_namespaces><d:prop><d:resourcetype/></d:prop>'
+        '</d:propfind>',
+      ),
+      headers: {'Depth': '1'},
+    );
+    if (response.status == 404) return null;
+    final folder = _trimSlash(canonical(href));
+    final folders = <String>{};
+    final files = <String>{};
+    for (final entry in _entries(response, 'PROPFIND $href')) {
+      if (_trimSlash(entry.href) == folder) continue;
+      final isFolder =
+          entry.props['{$_dav}resourcetype']?.getElement(
+            'collection',
+            namespaceUri: _dav,
+          ) !=
+          null;
+      (isFolder ? folders : files).add(_lastSegment(entry.href));
+    }
+    return (folders: folders, files: files);
+  }
+
+  /// Creates the folder [href]; one that exists counts as made. Returns
+  /// false if there was something at [href] already.
+  Future<bool> makeFolder(String href) async {
     final response = await send('MKCOL', uriOf(href));
     // 405: there is something at the path already.
-    if (response.status == 405) return;
+    if (response.status == 405) return false;
     _expectOk(response, 'MKCOL $href');
+    return true;
   }
 
   /// Creates a calendar for tasks in [home] and returns its href.

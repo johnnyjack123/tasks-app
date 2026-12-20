@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import '../../design/design.dart';
 import '../../l10n/app_localizations.dart';
 import '../shell/shell_page.dart';
+import 'app_folder.dart';
 import 'nextcloud_account.dart';
 import 'nextcloud_login.dart';
 
@@ -169,7 +170,12 @@ class _AccountPageState extends State<_AccountPage> {
     );
   }
 
-  /// Saves [account] if it works, and closes the page; says why otherwise.
+  /// Saves [account] if it works, with the app's folder in its files, and
+  /// closes the page; says why otherwise.
+  ///
+  /// A folder made or found just now is announced ([_showAppFolder]), so
+  /// that it is no surprise in the files. One the server could not give
+  /// now is set up by the next sync, without the notice.
   Future<bool> _checkAndSave(NextcloudAccount account, _Way way) async {
     final l10n = AppLocalizations.of(context);
     setState(() {
@@ -181,7 +187,32 @@ class _AccountPageState extends State<_AccountPage> {
     final (:result, :userId) = await widget.controller.check(account);
     if (!mounted) return false;
     if (result == ConnectionResult.connected) {
-      widget.controller.account = account.withUserId(userId);
+      var connected = account.withUserId(userId);
+      final stored = _stored;
+      // The same files as before: the folder stays, nothing to announce.
+      final sameFiles =
+          stored != null &&
+          stored.server == connected.server &&
+          stored.pathUser == connected.pathUser;
+      if (sameFiles && stored.folder != null) {
+        connected = connected.withFolder(stored.folder);
+      } else {
+        try {
+          connected = await withAppFolder(
+            connected,
+            widget.controller.setUpFolder,
+          );
+        } on Object {
+          // Lost the connection right after the check: the sync tries again.
+        }
+      }
+      if (!mounted) return false;
+      widget.controller.account = connected;
+      if (connected.folder case final folder? when stored?.folder != folder) {
+        await _showAppFolder(folder);
+        if (!mounted) return true;
+      }
+      // After the notice, which it would cover on a phone.
       AppToastHost.show(context, message: l10n.accountConnected);
       Navigator.of(context).pop();
       return true;
@@ -197,6 +228,15 @@ class _AccountPageState extends State<_AccountPage> {
       _ => l10n.accountErrorUnreachable,
     });
     return false;
+  }
+
+  Future<void> _showAppFolder(String folder) {
+    final l10n = AppLocalizations.of(context);
+    return showAppModal<void>(
+      context: context,
+      dismissLabel: l10n.appFolderOk,
+      builder: (_) => _AppFolderNotice(folder: folder),
+    );
   }
 
   void _fail(_Way way, String? message) => setState(() {
@@ -322,9 +362,15 @@ class _AccountPageState extends State<_AccountPage> {
           ],
         ),
       ),
-      if (_stored != null)
+      if (_stored case final stored?)
         AppFormSection(
+          footer: switch (stored.folder) {
+            final folder? => l10n.appFolderNotice(folder),
+            null => null,
+          },
           children: [
+            if (stored.folder case final folder?)
+              AppFormRow(title: l10n.appFolderTitle, value: folder),
             AppFormRow(
               title: l10n.accountSignOut,
               destructive: true,
@@ -333,5 +379,59 @@ class _AccountPageState extends State<_AccountPage> {
           ],
         ),
     ];
+  }
+}
+
+/// Where the app keeps its files in Nextcloud, and why to leave them be:
+/// shown once, right after signing in.
+class _AppFolderNotice extends StatelessWidget {
+  const _AppFolderNotice({required this.folder});
+
+  final String folder;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    final colors = tokens.colors;
+    final spacing = tokens.spacing;
+    final l10n = AppLocalizations.of(context);
+    return AppModalPanel(
+      width: tokens.metrics.inspectorWidth,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            l10n.appFolderTitle,
+            style: tokens.typography.headline.copyWith(
+              color: colors.textPrimary,
+            ),
+          ),
+          SizedBox(height: spacing.sm),
+          Text(
+            l10n.appFolderNotice(folder),
+            style: tokens.typography.body.copyWith(color: colors.textPrimary),
+          ),
+          if (folder != appFolderName) ...[
+            SizedBox(height: spacing.sm),
+            Text(
+              l10n.appFolderNumbered,
+              style: tokens.typography.body.copyWith(
+                color: colors.textSecondary,
+              ),
+            ),
+          ],
+          SizedBox(height: spacing.lg),
+          Align(
+            alignment: AlignmentDirectional.centerEnd,
+            child: AppButton(
+              label: l10n.appFolderOk,
+              variant: AppButtonVariant.filled,
+              onPressed: () => Navigator.of(context).pop(),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }

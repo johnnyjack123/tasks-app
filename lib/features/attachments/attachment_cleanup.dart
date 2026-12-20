@@ -3,7 +3,7 @@ import 'dart:convert';
 import '../sync/dav_client.dart';
 import '../sync/nextcloud_account.dart';
 import '../tasks/data/task_store.dart';
-import 'attachment_service.dart';
+import 'attachment_service.dart' show remoteFolderOf;
 import 'nextcloud_files.dart';
 
 /// Deletes the files this app uploaded once no task has linked to them for
@@ -12,9 +12,9 @@ import 'nextcloud_files.dart';
 ///
 /// Until then a task that comes back, from Nextcloud's trash for instance,
 /// still finds its files; after that Nextcloud keeps them in its own trash
-/// for a while longer. Only files in a task's folder of
-/// [AttachmentService.remoteRoot] in this account are ever deleted, never
-/// a link to anything else.
+/// for a while longer. Only files in a task's folder in the app's folder
+/// ([NextcloudAccount.folder]) are ever deleted, never a link to anything
+/// else.
 ///
 /// Each device notes on its own, after each sync, which links went
 /// ([loadState]), so a deletion made elsewhere is noticed as well; a task
@@ -41,8 +41,9 @@ class AttachmentCleanup {
   final Duration delay;
   final DateTime Function() _clock;
 
-  /// [run] against [account]'s files.
+  /// [run] against [account]'s files, once it has its app folder.
   Future<void> runFor(NextcloudAccount account) async {
+    if (account.folder == null) return;
     final files = NextcloudFiles(account);
     try {
       await run(files);
@@ -121,14 +122,16 @@ class AttachmentCleanup {
   };
 
   /// Whether [url] is a file this app uploaded: in a task's folder,
-  /// `<title> (<id>)` ([remoteFolderOf]), of [AttachmentService.remoteRoot]
-  /// in this account's files. Not `data`, where places and settings sync.
+  /// `<title> (<id>)` ([remoteFolderOf]), in the app's folder. Not `data`,
+  /// where places and settings sync.
   static bool isDeletable(NextcloudFiles files, Uri url) {
     if (!files.owns(url)) return false;
-    final root = '${files.urlOf('').path}/';
-    final segments = Uri.decodeFull(url.path.substring(root.length)).split('/');
+    final segments = url.pathSegments
+        .where((s) => s.isNotEmpty)
+        .skip(files.account.filesRoot.pathSegments.length)
+        .toList();
     return segments.length == 3 &&
-        segments[0] == AttachmentService.remoteRoot &&
+        segments[0] == files.account.folder &&
         _taskFolder.hasMatch(segments[1]) &&
         segments[2].isNotEmpty;
   }

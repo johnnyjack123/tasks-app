@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 
 import '../../platform/open_url.dart';
+import 'app_folder.dart';
 import 'dav_client.dart';
 import 'nextcloud_login.dart';
 
@@ -16,6 +17,7 @@ class NextcloudAccount {
     required this.password,
     this.userId,
     this.fromBrowser = false,
+    this.folder,
   });
 
   /// Base address of the Nextcloud without a trailing slash, e.g.
@@ -37,6 +39,12 @@ class NextcloudAccount {
   /// so nothing else uses it and it goes when the app signs out.
   final bool fromBrowser;
 
+  /// The app's own folder at the top of the user's files, such as `Tasks`
+  /// or `Tasks (2)`, which every file the app keeps there is in; null until
+  /// one was set up (setUpAppFolder). The FileGuard lets nothing else in
+  /// the files be read or written.
+  final String? folder;
+
   /// The user in paths on the server.
   String get pathUser => userId ?? user;
 
@@ -46,10 +54,32 @@ class NextcloudAccount {
     password: password,
     userId: userId,
     fromBrowser: fromBrowser,
+    folder: folder,
+  );
+
+  NextcloudAccount withFolder(String? folder) => NextcloudAccount(
+    server: server,
+    user: user,
+    password: password,
+    userId: userId,
+    fromBrowser: fromBrowser,
+    folder: folder,
   );
 
   /// The WebDAV root; CalDAV calendars live below it.
   Uri get davRoot => server.replace(path: '${server.path}/remote.php/dav/');
+
+  /// The top of the user's files over WebDAV,
+  /// `…/remote.php/dav/files/<user>`, without a trailing slash.
+  Uri get filesRoot => server.replace(
+    pathSegments: [
+      ...server.pathSegments.where((s) => s.isNotEmpty),
+      'remote.php',
+      'dav',
+      'files',
+      pathUser,
+    ],
+  );
 
   /// Basic authentication sends the password readable to anyone on the way.
   bool get unencrypted => server.isScheme('http');
@@ -61,10 +91,12 @@ class NextcloudAccount {
       other.user == user &&
       other.password == password &&
       other.userId == userId &&
-      other.fromBrowser == fromBrowser;
+      other.fromBrowser == fromBrowser &&
+      other.folder == folder;
 
   @override
-  int get hashCode => Object.hash(server, user, password, userId, fromBrowser);
+  int get hashCode =>
+      Object.hash(server, user, password, userId, fromBrowser, folder);
 
   // Without the password, so it cannot end up in a log.
   @override
@@ -201,11 +233,12 @@ class AccountController extends ChangeNotifier {
     this.check = checkConnection,
     this.login = _loginInBrowser,
     this.revoke = revokeAppPassword,
+    this.setUpFolder = setUpAppFolder,
   });
 
   NextcloudAccount? _account;
 
-  // Tests replace these three.
+  // Tests replace these.
 
   /// Tried before an account is saved.
   final ConnectionCheck check;
@@ -216,6 +249,10 @@ class AccountController extends ChangeNotifier {
   /// Withdraws the password of an account that came from the browser once
   /// it is signed out or replaced.
   final Future<void> Function(NextcloudAccount account) revoke;
+
+  /// Finds or makes the app's folder in the account's files, and returns
+  /// its name ([NextcloudAccount.folder]).
+  final Future<String> Function(NextcloudAccount account) setUpFolder;
 
   static NextcloudLogin _loginInBrowser(Uri server) =>
       NextcloudLogin(server: server, openBrowser: openUrl);

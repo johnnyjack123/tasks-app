@@ -16,10 +16,8 @@ subtasks, details, drag & drop, Mica/Glass and CalDAV sync it has:
 - background sync on Windows (Task Scheduler), Android (WorkManager) and Linux (`tasks_agent`);
 - Nextcloud sign-in in the browser (Login Flow v2) or with an app password;
 - attachments uploaded to Nextcloud (a clip in the row), deleted there 14 days after no task links to
-  them any more; location reminders on Android and (opt-in,
-  Wi-Fi, every 5/15 min) Windows, shown in the row, counting from the task's time if it has one, once
-  across devices (`ACKNOWLEDGED`); places saved under names (also added in Settings → Saved Places) and
-  synced as files in `Tasks/data/places`;
+  them; location reminders on Android and (opt-in, Wi-Fi, 5/15 min) Windows, from the task's time if it
+  has one, once across devices; places saved under names, synced in `Tasks/data/places`;
 - appearance, language, folded subtasks, all-day time and deadline settings synced in
   `Tasks/data/settings.json`;
 - deadlines written into a task ("bis 24. Dezember") remind ahead, lead and frequency settable;
@@ -65,13 +63,10 @@ Nothing.
   `todo_app/quick_add`, 800 ms fallback; Android 12+ animates a task's window its own way, which moved
   the backdrop and lost a keyboard asked for meanwhile); `TextInput.show` again after 320 ms and on
   `onResume`.
-- **Widget strike-through**: only the CheckBox changes in the launcher without a round trip. A widget
-  cannot clip an animating view, so the struck title lies under an opaque cover with the unstruck one;
-  the cover translates to the end while its title translates back (two `ViewFlipper`s). Flippers
-  animate whenever told a child, and a list gives a row views another row had: so they are told only
-  as a tick plays (`Tick.STRIKING`/`TAKEN_BACK`, then a plain update after `STRIKE_MS`), otherwise
-  their children (ids in the layout) are shown or hidden directly. `ListView.setupChild` jumps the
-  check box's drawable on views moved to another position, so a reused one does not animate.
+- **Widget strike-through**: a widget cannot clip an animating view, so an opaque cover with the
+  unstruck title slides off the struck one (two `ViewFlipper`s). Flippers animate whenever told, and a
+  list hands a row another row's views, so they are told only as a tick plays (`Tick.STRIKING`/
+  `TAKEN_BACK`), otherwise their children are shown or hidden directly.
 - **0.15–0.16, in short**: the user's Apache gzips answers and tags them `"…-gzip"`, so `DavClient.get`
   asks for `identity` (`FakeCalDav.compressesLikeApache`); README with screenshots from
   `tool/screenshots/`, MIT license under the GitHub name; `showPlaceSaver` for places in the settings.
@@ -83,19 +78,12 @@ Nothing.
   (opt-in, 5/15 min, 250 m accuracy limit, no search); `ACKNOWLEDGED` on the location VALARM so one
   device reminds; a place with a date counts from then, arrivals need DWELL plus a fresh fix; widget
   taps go through `WidgetClickActivity`, "+" is the transparent `QuickAddActivity`.
-- **Earlier sessions, in short** (docs/DEVELOPMENT.md has the details): Linux uses `tasks_agent` from XDG autostart
-  (whole plan via `NotificationBackend.settle`), not systemd timers; login name and user id are separate
-  (`NextcloudAccount.user`/`.userId`), browser passwords are withdrawn at sign-out; `-Embedding` marks a
-  toast start on Windows (window hidden until the click says what it wants); `packages/engine_channels`
-  gives every Android engine the app's channels; double tap flags, a long press holds then opens the menu
-  (`_HoldThenDrag`); new tasks go to the top; touchpad rubber band integrated per pixel
-  (`DesktopBouncingScrollPhysics`), pages use `AppScrollView`; flag glide pinned for
-  `AppMotion.flagLinger`; `AppHaptics` (`vibrate` is Android's strongest click); ticked repeats show in
-  Scheduled and undone ones catch up (`TaskStore.catchUpRepeats`, `follows` replaces the shown
-  notification); touch pickers are Material grid + Cupertino wheels, desktop ones popovers; no real Liquid
-  Glass on Windows (user, do not raise again); hidden repeats are marked (`Task.hiddenUntilDue`, synced);
-  Android reminder buttons run in the plugin's engine and forward to the app's `DatabaseLease`; sheets
-  complete after their exit animation (`route.completed`).
+- **Earlier sessions, in short** (docs/DEVELOPMENT.md has the details): Linux `tasks_agent` from XDG
+  autostart, not systemd timers; `NextcloudAccount.user`/`.userId` differ; `-Embedding` marks a toast
+  start on Windows; `packages/engine_channels` for every Android engine; `_HoldThenDrag`,
+  `DesktopBouncingScrollPhysics`, `AppScrollView`, `AppMotion.flagLinger`, `AppHaptics`;
+  `TaskStore.catchUpRepeats`; no real Liquid Glass on Windows (user, do not raise again);
+  `Task.hiddenUntilDue` synced; reminder buttons forward to `DatabaseLease`; `route.completed`.
 - **Attachment cleanup (0.18.0)**, as the user asked ("delayed by two weeks or so, in case I restore
   it"): `AttachmentCleanup` runs after each sync (app `afterSync`, `runBackgroundSync`), diffing the
   links of all tasks against the last run's (`attachments.cleanup`, per device), and deletes a file 14
@@ -135,11 +123,12 @@ None.
   DankMaterialShell, gnome-keyring; `ssh linux-laptop`, login shell fish). The agent starts from
   `~/Dokumente/Programmieren/hyprshell/hyprland.lua` (`hl.on("hyprland.start", …)`), as that session runs
   no XDG autostart. A background sync with an account there is untested.
-- **0.17.2's widget** is untested on a device: `TasksWidget.kt` and `WidgetActions.kt` were
-  type-checked locally (kotlinc 2.2.20 from the Gradle cache against android-37, the Flutter embedding
-  and WorkManager jars, with stubs) and the resources linked with aapt2; the real build is CI's. Rows
-  close up without animation; at most the snapshot's 50 tasks (`HomeWidgetSnapshot.taskLimit`). A tick
-  starts a windowless activity, as before 0.15; a launcher may animate that like an app opening.
+- **Widget (0.17.2)**: the tap fix is untested on a device (local check: kotlinc 2.2.20 from the
+  Gradle cache against android-37 with stubs, aapt2). Rows close up without animation; at most 50 tasks
+  (`HomeWidgetSnapshot.taskLimit`); a tick starts a windowless activity, which a launcher may animate.
+- **Attachment cleanup (0.18.0)** ran only against `FakeCalDav`; a real Nextcloud's PROPFIND and
+  DELETE on a folder are untested. Files of tasks deleted before 0.18.0 stay (the user may delete them
+  in `Tasks/` by hand).
 - **0.12.0's Android side is untested on a device and only compiled by CI**: widget chevron/+/tick,
   `QuickAddActivity` transparency and keyboard, gated fences and their alarms, DWELL and the rechecks.
   After an app update, `widgetQuickAdd` may be the first to open the database and run a migration
@@ -147,15 +136,15 @@ None.
 - **Glass on Windows/Linux** stays an imitation, by the user's choice (see the decision above).
 - Per-monitor wallpapers, snap layouts.
 - **Goldens** only compare on Windows ARM64.
-- **0.13.0 untested on devices**: the Windows location channel compiled locally (MSVC, /W4 /WX) and a
-  probe got a 106 m fix with the coroutine back on the STA thread, but the runner itself is built only by
-  CI; two devices may both remind within the sync delay.
+- **0.13.0**: the Windows location runner is built only by CI (a local probe got a fix); two devices
+  may both remind within the sync delay.
 
 ## Verification state
 
 - 0.18.0: `flutter analyze` no issues; `flutter test -j 3` 510 passed, 2 skipped, with 8 new
   `attachment_cleanup_test.dart` cases (14-day delay, restore, folder kept with a hand-put file, a
-  second link, nothing outside `Tasks/<title> (<id>)/`, first run, refused sign-in). Against a real
+  second link, nothing outside `Tasks/<title> (<id>)/`, first run, refused sign-in). Released by run
+  50638957856 (7 assets, all green first time, the new Gradle cache saved); CI green. Against a real
   Nextcloud: not run.
 - 0.17.0–0.17.2: widget Kotlin type-checked (kotlinc) and resources linked (aapt2) locally; 0.17.2's
   cause read in the SDK's android-36 sources (`AbsListView.onTouchUp`, `RemoteViews`
@@ -164,8 +153,8 @@ None.
   and fade fine, a tapped row opened nothing; 0.17.2 not yet tried.
 - 0.16.0: `flutter analyze` clean, 502 passed, 2 skipped, run 50545820199; 0.15.0: 500 passed (the
   sync test fails without the `identity` fix), new place goldens reviewed, run 50539379505.
-- 0.14.0: 493 passed, released by run 50513980055; 0.13.0: 485 passed, run 50510716629; 0.12.0: 446,
-  run 50494925950; v0.11.x runs 49888505679/49563527434 with the Linux install and agent tests green.
+- 0.12.0–0.14.0: 446/485/493 passed, runs 50494925950/50510716629/50513980055; v0.11.x with the
+  Linux install and agent tests green.
 - Repo public since 2026-12-11 (history audited: noreply identity only, no keys or personal data).
 - **Not verified on devices**: haptic strength, the flag glide, the touchpad band on the laptop, a
   follow-up notification replacing a shown one (Windows and Android); the notification icon; older: the
@@ -179,10 +168,8 @@ None.
 ### 2026-12-20
 - v0.18.0: files no task links to are deleted from Nextcloud after 14 days; the Gradle cache follows
   the packages.
-- v0.17.2: the widget row's check box is not focusable, so a tapped row opens its task.
-- v0.17.1: widget rows tap through `WidgetClickActivity` again, so a tapped row opens its task.
-- v0.17.0: the widget's rows scroll on Android 12+ too; a second tap takes a tick back (the receiver
-  held the broadcast); a ticked row fades before it goes.
+- v0.17.x: the widget's rows scroll on Android 12+ too, a second tap takes a tick back, a ticked row
+  fades; a tapped row opens its task again (0.17.2: the check box was focusable).
 
 ### 2026-12-19
 - v0.16.0 widget strike-through, quick add after its window, MIT; v0.15.0 compressing proxies, places

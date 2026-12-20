@@ -429,18 +429,21 @@ animates a new task's window its own way whatever the app asks; the sheet theref
 window has come in (`onEnterAnimationComplete`, channel `todo_app/quick_add`), so its dimmed backdrop
 fades in place and the keyboard is not asked for during the window's animation, which dropped it.
 
-From Android 12 on, a tick plays out as in the app (`layout-v31/widget_task_row_check.xml`): the circle
-fills with the app's spring at once, in the launcher; then the title is struck through. A widget cannot
-clip a view as it animates, so the struck title lies under an opaque cover with the unstruck one, and
-the cover moves off to the end while its title moves back as far (two `ViewFlipper`s): the line seems
-drawn from start to end, greying the title behind it. The row stays for the app's 800 ms (a second tap
-takes it back, the cover returning), then is hidden: it fades quickly while the rows below move up at
-once. The rows are the widget's own views (`layout-v31/widget_tasks_rows.xml`, kept by stable ids,
-`animateLayoutChanges`), so they do not scroll. Android's layout animation makes rows wait for a hidden
-one to fade before they move, unless the first change of the update adds a view: an empty one is put
-above the rows as a row is hidden, and updates wait the 300 ms of the movement (`SETTLE_MS`), as one that
-adds or removes a row would restart it after a pause. Before Android 12 the widget is a scrolling list
-the tick leaves at once. Then a short-lived engine (`WidgetTickWorker`, Dart entry `widgetTickInBackground`) completes the task; like a new task from the sheet, it goes to the app if the
+The rows are a list that scrolls (`layout/widget_tasks.xml`), with at most the snapshot's 50 tasks.
+From Android 12 on, the update carries the rows itself (`RemoteCollectionItems`, stable ids, so a row
+keeps its views and the list its place), and a tick plays out as in the app
+(`layout-v31/widget_task_row_check.xml`): the circle fills with the app's spring at once, in the
+launcher; then the title is struck through. A widget cannot clip a view as it animates, so the struck
+title lies under an opaque cover with the unstruck one, and the cover moves off to the end while its
+title moves back as far (two `ViewFlipper`s): the line seems drawn from start to end, greying the title
+behind it. The row stays for the app's 800 ms (a second tap takes it back, the cover returning), fades,
+and goes; a list does not animate rows, so those below then move up at once. A list's rows share one
+tap template, here a broadcast (`WidgetTickReceiver`), which also opens a tapped task. Its receiver must
+not hold the broadcast (`goAsync`): Android hands an app's receivers one broadcast at a time, so the
+second tap came only after the row had gone. A list may give a row the views another row had, so the
+flippers are only told what to show as a tick plays (they animate whenever told); otherwise their
+children are shown or hidden directly. Before Android 12 a service hands out the rows, and the tick
+leaves at once. Then a short-lived engine (`WidgetTickWorker`, Dart entry `widgetTickInBackground`) completes the task; like a new task from the sheet, it goes to the app if the
 app holds the database (`DatabaseLease`), otherwise into the database directly. The app writes a snapshot of every list whenever tasks
 change (`lib/features/widget/home_widget.dart`), so the widget needs no process of its own and never
 wakes the phone. Windows has no equivalent for an unpackaged app: its widgets board only takes apps with

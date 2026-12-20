@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- A task row of the widget from Android 12 on (TasksWidget.checkRow).
-     Its own flipper, so it can fade as it leaves (widget_row_out.xml) while
-     the rows below already move up. The flippers only change what they show
-     when TasksWidget says so; their first child is the one shown. -->
+     Its own flipper, so it can fade as it leaves (widget_row_out.xml). A
+     list hands a row the views another row had, so the flippers' children
+     have ids: TasksWidget shows or hides them directly, and tells a flipper
+     what to show only as a tick plays, as it animates whenever told. -->
 <ViewFlipper xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/widget_task_row"
     android:layout_width="match_parent"
@@ -10,6 +11,7 @@
     android:outAnimation="@anim/widget_row_out">
 
     <LinearLayout
+        android:id="@+id/widget_task_row_content"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:gravity="center_vertical"
@@ -68,6 +70,7 @@
                     android:outAnimation="@anim/widget_strike_cover_out">
 
                     <FrameLayout
+                        android:id="@+id/widget_task_cover_title"
                         android:layout_width="match_parent"
                         android:layout_height="match_parent"
                         android:background="@color/widget_background">
@@ -89,12 +92,14 @@
                                 android:textSize="15sp" />
 
                             <FrameLayout
+                                android:id="@+id/widget_task_title_gone"
                                 android:layout_width="match_parent"
                                 android:layout_height="match_parent" />
                         </ViewFlipper>
                     </FrameLayout>
 
                     <FrameLayout
+                        android:id="@+id/widget_task_uncovered"
                         android:layout_width="match_parent"
                         android:layout_height="match_parent" />
                 </ViewFlipper>
@@ -110,6 +115,7 @@
     </LinearLayout>
 
     <FrameLayout
+        android:id="@+id/widget_task_row_gone"
         android:layout_width="match_parent"
         android:layout_height="wrap_content" />
 </ViewFlipper>

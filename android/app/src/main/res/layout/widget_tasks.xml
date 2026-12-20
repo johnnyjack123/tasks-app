@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The home-screen widget (TasksWidget.kt) before Android 12: the header,
-     then the open tasks in a list that scrolls. -->
+<!-- The home-screen widget (TasksWidget.kt): the header, then the open tasks
+     in a list that scrolls. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@android:id/background"
     android:layout_width="match_parent"

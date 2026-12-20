@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- A ticked row fades as it leaves, quickly, as the rows below already
-     move up over it (TasksWidget.ownRowsOf). -->
+<!-- A ticked row fades as it leaves, quickly, as the rows below then move up
+     at once (TasksWidget.checkRow). -->
 <alpha xmlns:android="http://schemas.android.com/apk/res/android"
     android:duration="150"
     android:fromAlpha="1"

@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: 2026-12-20 · v0.17.0: the widget scrolls again (Android 12+ too), a second tap takes a tick back_
+_Last updated: 2026-12-20 · v0.17.1: a tapped widget row opens its task again; scrolling and untick kept_
 
 ## Where we are
 
@@ -32,10 +32,10 @@ subtasks, details, drag & drop, Mica/Glass and CalDAV sync it has:
 
 ## Next step
 
-The user tests 0.17.0 on the phone (confirmed: the widget's keyboard every time, the strike-through
-over two lines): the widget scrolling, a second tap within 800 ms keeping the task, a tapped row still
-opening the task (now through `WidgetTickReceiver`), a ticked row fading before the rows close up
-(they jump: a list does not animate). Fix what they report.
+The user tests 0.17.1 on the phone (confirmed with 0.17.0: scrolling, a second tap keeping the task,
+the fade, the keyboard every time, the strike-through over two lines; a tapped row opened nothing):
+a tapped row opening the task again, and ticks still smooth now that they start `WidgetClickActivity`
+(watch for the launcher's app-open animation or a flicker on a tick). Fix what they report.
 Still unconfirmed from 0.12.0: widget chevron/+/tick, no false arrival after airplane mode, a dated place
 reminding only after its time; from before: browser sign-in against the real Nextcloud, Mark as done on a
 Windows toast with the app closed, haptic strength, the flag glide, the notification icon.
@@ -53,12 +53,14 @@ Nothing.
 - **Widget rows from Android 12 (0.17.0)**: a `ListView` again, filled by `RemoteCollectionItems` in
   the update (stable ids), as the user wants to scroll; RemoteViews have no ScrollView. 0.15/0.16 used
   the widget's own views with `animateLayoutChanges` so rows could slide up, but on the user's phone
-  they jumped anyway (cause unknown, maybe the launcher inflating anew). One tap template per list:
-  a broadcast to `WidgetTickReceiver`, which also starts `MainActivity` for a tapped row (allowed as
-  the launcher sent it; Launcher3 even animates such trampolines). The receiver must not `goAsync`:
-  manifest receivers get an app's broadcasts one at a time, so the untick waited until the row had
-  gone (the user's "a second tap does not keep it"). `completing`/`gone` stamps keep stale snapshots
-  from bringing rows back; the tick's time tells a later tick of the same task apart.
+  they jumped anyway (cause unknown, maybe the launcher inflating anew). One tap template per list,
+  the windowless `WidgetClickActivity` for ticks too (0.17.1): 0.17.0's broadcast to a receiver that
+  started `MainActivity` opened nothing on the user's phone, as a receiver may start an activity only
+  if the launcher lends it the right (Launcher3 does). The linger is a `Handler` post
+  (`TasksWidget.tick`), never a held broadcast: manifest receivers get an app's broadcasts one at a
+  time, so 0.16's `goAsync` made the untick wait until the row had gone. `completing`/`gone` stamps
+  keep stale snapshots from bringing rows back; the tick's time tells a later tick of the same task
+  apart.
 - **Widget "+"**: the sheet opens after `QuickAddActivity.onEnterAnimationComplete` (channel
   `todo_app/quick_add`, 800 ms fallback): the activity is a task of its own, whose window Android 12+
   animates its own way (`overridePendingTransition` is ignored across tasks), so the backdrop moved
@@ -124,10 +126,11 @@ None.
   DankMaterialShell, gnome-keyring; `ssh linux-laptop`, login shell fish). The agent starts from
   `~/Dokumente/Programmieren/hyprshell/hyprland.lua` (`hl.on("hyprland.start", …)`), as that session runs
   no XDG autostart. A background sync with an account there is untested.
-- **0.17.0's widget** is untested on a device: `TasksWidget.kt` was type-checked locally (kotlinc
-  2.2.20 from the Gradle cache against android-37 and the Flutter embedding jar, with stubs) and the
-  resources linked with aapt2; the real build is CI's. Rows close up without animation; at most the
-  snapshot's 50 tasks (`HomeWidgetSnapshot.taskLimit`).
+- **0.17.1's widget** is untested on a device: `TasksWidget.kt` and `WidgetActions.kt` were
+  type-checked locally (kotlinc 2.2.20 from the Gradle cache against android-37, the Flutter embedding
+  and WorkManager jars, with stubs) and the resources linked with aapt2; the real build is CI's. Rows
+  close up without animation; at most the snapshot's 50 tasks (`HomeWidgetSnapshot.taskLimit`). A tick
+  starts a windowless activity, as before 0.15; a launcher may animate that like an app opening.
 - **0.12.0's Android side is untested on a device and only compiled by CI**: widget chevron/+/tick,
   `QuickAddActivity` transparency and keyboard, gated fences and their alarms, DWELL and the rechecks.
   After an app update, `widgetQuickAdd` may be the first to open the database and run a migration
@@ -141,16 +144,12 @@ None.
 
 ## Verification state
 
-- 0.17.0: widget Kotlin and resources checked locally (kotlinc, aapt2); no Dart changes. Released by
-  run 50616939302 (7 assets, all jobs green, the APK included); CI green. Not run on a device.
-- 0.16.0: `flutter analyze` no issues; `flutter test -j 3` 502 passed, 2 skipped; the new keyboard
-  test fails without the second request. Widget Kotlin and resources checked locally as noted above.
-  Released by run 50545820199 (7 assets, all jobs green, the APK included); CI green.
-- 0.15.0: `flutter analyze` no issues; `flutter test -j 3` 500 passed, 2 skipped. The sync test
-  fails without the `identity` fix (`Expected: contains '"light"'`), the keyboard test without its
-  listener. New goldens for the place row and place sheet, reviewed. Widget Kotlin and resources checked
-  locally as noted above; not run on a device. Released by run 50539379505 (7 assets, all jobs green
-  first time, the APK included); CI green.
+- 0.17.1: widget Kotlin (now with `WidgetActions.kt`) and resources checked locally (kotlinc exit 0,
+  aapt2 link 0), the manifest parsed; no Dart changes. Not run on a device.
+- 0.17.0: the same local checks. Released by run 50616939302 (7 assets, all jobs green, the APK
+  included); CI green. On the phone: scrolling, untick and fade fine, a tapped row opened nothing.
+- 0.16.0: `flutter analyze` clean, 502 passed, 2 skipped, run 50545820199; 0.15.0: 500 passed (the
+  sync test fails without the `identity` fix), new place goldens reviewed, run 50539379505.
 - 0.14.0: 493 passed, released by run 50513980055; 0.13.0: 485 passed, run 50510716629; 0.12.0: 446,
   run 50494925950; v0.11.x runs 49888505679/49563527434 with the Linux install and agent tests green.
 - Repo public since 2026-12-11 (history audited: noreply identity only, no keys or personal data).
@@ -164,6 +163,7 @@ None.
 ## Log
 
 ### 2026-12-20
+- v0.17.1: widget rows tap through `WidgetClickActivity` again, so a tapped row opens its task.
 - v0.17.0: the widget's rows scroll on Android 12+ too; a second tap takes a tick back (the receiver
   held the broadcast); a ticked row fades before it goes.
 

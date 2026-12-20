@@ -11,6 +11,7 @@ import 'package:path_provider/path_provider.dart';
 
 import 'app.dart';
 import 'design/design.dart';
+import 'features/attachments/attachment_cleanup.dart';
 import 'features/attachments/attachment_service.dart';
 import 'features/attachments/file_drop.dart';
 import 'features/google/google_client_controller.dart';
@@ -181,6 +182,12 @@ Future<void> main(List<String> args) async {
     directory: await attachmentDirectory(),
     accounts: accountController,
   );
+  final cleanup = AttachmentCleanup(
+    store: store,
+    loadState: () async => (await settings.load())[attachmentCleanupKey],
+    saveState: (state) => settings.save({attachmentCleanupKey: state}),
+    forgetCached: attachments.forgetCached,
+  );
 
   // The demo data above never syncs; only the real database does.
   final sync = accountController == null
@@ -203,6 +210,8 @@ Future<void> main(List<String> args) async {
                 view.collapsed = collapsedFromSettings(values);
               },
             );
+            // Last: it reads the tasks as this sync left them.
+            await cleanup.runFor(account);
           },
           otherEdits: Listenable.merge([
             savedPlaces.edits,

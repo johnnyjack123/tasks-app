@@ -249,6 +249,11 @@ Set<String> collapsedFromSettings(Map<String, String> values) {
   }
 }
 
+/// Which files the tasks linked to at the last sync, and since when the
+/// ones no task links to any more are unlinked (AttachmentCleanup), as
+/// JSON. Per device: each notices on its own.
+const attachmentCleanupKey = 'attachments.cleanup';
+
 /// What the reminder scheduler handed to the platform, as JSON.
 ///
 /// v2: reminders carry a "Mark as done" button. Under a new key the state

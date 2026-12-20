@@ -117,6 +117,9 @@ class TaskStore extends ChangeNotifier {
 
   Task? taskById(String id) => _tasks[id];
 
+  /// Every task, in no particular order.
+  Iterable<Task> get allTasks => _tasks.values;
+
   /// Direct children of [parentId] in [listId]; top-level tasks when
   /// [parentId] is null.
   List<Task> childrenOf(

@@ -9,6 +9,7 @@ import '../sync/dav_client.dart';
 import '../sync/nextcloud_account.dart';
 import '../tasks/data/task_store.dart';
 import '../tasks/domain/models.dart';
+import 'attachment_cleanup.dart' show AttachmentCleanup;
 import 'nextcloud_files.dart';
 
 /// Files of tasks: taken in, uploaded to Nextcloud, and kept at hand on
@@ -70,8 +71,8 @@ class AttachmentService extends ChangeNotifier {
     store.updateTask(taskId, attachments: [...task.attachments, ...added]);
   }
 
-  /// Removes [attachment] from [taskId]. The file in Nextcloud stays:
-  /// removing a link never destroys a file.
+  /// Removes [attachment] from [taskId]. The file in Nextcloud stays until
+  /// no task has linked to it for a while ([AttachmentCleanup]).
   Future<void> remove(String taskId, Attachment attachment) async {
     final task = store.taskById(taskId);
     if (task == null) return;
@@ -206,11 +207,16 @@ class AttachmentService extends ChangeNotifier {
     }
   }
 
-  File _cacheFileOf(Attachment attachment) {
-    final hash = sha1.convert(utf8.encode(attachment.url.toString()));
-    return File(
-      '${_cacheDir.path}$_sep${hash.toString().substring(0, 16)}$_sep'
-      '${attachment.name}',
+  /// Drops this device's copy of the file at [url], deleted in Nextcloud.
+  Future<void> forgetCached(Uri url) => _deleteQuietly(_cacheFolderOf(url));
+
+  File _cacheFileOf(Attachment attachment) =>
+      File('${_cacheFolderOf(attachment.url!).path}$_sep${attachment.name}');
+
+  Directory _cacheFolderOf(Uri url) {
+    final hash = sha1.convert(utf8.encode(url.toString()));
+    return Directory(
+      '${_cacheDir.path}$_sep${hash.toString().substring(0, 16)}',
     );
   }
 

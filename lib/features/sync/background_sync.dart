@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import '../attachments/attachment_cleanup.dart';
 import '../attachments/attachment_service.dart';
 import '../reminders/deadlines.dart';
 import '../reminders/places_sync.dart';
@@ -71,17 +72,21 @@ Future<BackgroundSyncResult> runBackgroundSync({
   }
   var result = BackgroundSyncResult.synced;
   final dav = DavClient(account);
+  final attachments = attachmentDirectory == null
+      ? null
+      : AttachmentService(store: store, directory: attachmentDirectory);
   try {
     // Files dropped on a task while offline go up with it.
-    if (attachmentDirectory != null) {
-      await AttachmentService(
-        store: store,
-        directory: attachmentDirectory,
-      ).uploadPendingFor(account).timeout(timeout);
-    }
+    await attachments?.uploadPendingFor(account).timeout(timeout);
     await SyncEngine(local: persistence, dav: dav).sync().timeout(timeout);
     await _syncPlaces(settings, values, account, dav).timeout(timeout);
     await syncStoredSettings(account, settings, dav: dav).timeout(timeout);
+    await AttachmentCleanup(
+      store: store,
+      loadState: () async => (await settings.load())[attachmentCleanupKey],
+      saveState: (state) => settings.save({attachmentCleanupKey: state}),
+      forgetCached: attachments?.forgetCached,
+    ).runFor(account).timeout(timeout);
   } on Object {
     // Offline or the server refused: the app shows why when it next syncs.
     result = BackgroundSyncResult.failed;

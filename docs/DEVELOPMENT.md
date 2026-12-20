@@ -354,9 +354,18 @@ name that exists gets " (2)") and the task keeps only the link, as an iCalendar 
 `FMTTYPE` and `SIZE` (RFC 8607 parameters, as Nextcloud and Apple write them). Other devices download a
 file when it is shown, into a cache; images preview in the details, decoded at display size. A click
 opens the file in its app, the arrow saves a copy, and on Windows a file can be dragged out of the
-details into Explorer (`windows/runner/file_drag.cpp`, OLE drag and drop). Removing an attachment
-removes the link only; the file stays in Nextcloud. Links to other servers open in the browser and are
-never fetched with the Nextcloud password.
+details into Explorer (`windows/runner/file_drag.cpp`, OLE drag and drop). Links to other servers
+open in the browser and are never fetched with the Nextcloud password.
+
+A file no task links to any more, as its task was deleted (here or on another device) or the
+attachment removed, is deleted from Nextcloud 14 days later, with its task's folder once that is empty
+(`AttachmentCleanup`, after each sync, in the app and in background runs). Until then a task that comes
+back, say from Nextcloud's trash, still finds its files; after that Nextcloud's own trash keeps them a
+while. Each device notes after its syncs which links went (`attachments.cleanup` in its settings, not
+synced), so it never deletes a file a task synced back meanwhile links to. Only files in a task's
+folder, `Tasks/<title> (<id>)/`, of the account's own files are deleted: never a link elsewhere, never
+`Tasks/data`, never a folder holding anything else, and not the files of tasks deleted before the
+device first ran this (it never knew them).
 
 ### Location reminders
 

@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:xml/xml.dart';
+
 import '../sync/dav_client.dart';
 import '../sync/nextcloud_account.dart';
 
@@ -45,7 +47,8 @@ class NextcloudFiles {
     return url.scheme == root.scheme &&
         url.host == root.host &&
         url.port == root.port &&
-        url.path.startsWith(root.path);
+        // With the slash, so another user whose name starts alike is not.
+        url.path.startsWith('${root.path}/');
   }
 
   /// Uploads [file] to [path], creating missing folders; returns its URL.
@@ -87,9 +90,43 @@ class NextcloudFiles {
     await partial.rename(target.path);
   }
 
+  /// Deletes the file or folder [url]; Nextcloud keeps it in its trash
+  /// for a while. One that is gone already counts as deleted.
   Future<void> delete(Uri url) async {
     final status = await _request('DELETE', url);
     _check('DELETE', url, status, const {200, 204, 404});
+  }
+
+  /// Whether the folder [url] holds nothing, no file and no folder; false
+  /// if it is gone.
+  Future<bool> isEmptyFolder(Uri url) async {
+    final body = <int>[];
+    // No body: all properties (RFC 4918 §9.1); only the entries count.
+    final status = await _request(
+      'PROPFIND',
+      url,
+      headers: const {'Depth': '1'},
+      into: body,
+    );
+    if (status == 404) return false;
+    _check('PROPFIND', url, status, const {207});
+    final XmlDocument document;
+    try {
+      document = XmlDocument.parse(utf8.decode(body, allowMalformed: true));
+    } on XmlException catch (error) {
+      throw DavException(SyncFailure.server, 'PROPFIND $url: ${error.message}');
+    }
+    String folderOf(String path) =>
+        Uri.decodeFull(path.endsWith('/') ? path : '$path/');
+    final self = folderOf(url.path);
+    // The folder answers for itself and for each thing in it.
+    return document.findAllElements('response', namespaceUri: 'DAV:').every((
+      entry,
+    ) {
+      final href = entry.getElement('href', namespaceUri: 'DAV:');
+      return href == null ||
+          folderOf(Uri.parse(href.innerText.trim()).path) == self;
+    });
   }
 
   Future<void> _ensureFolders(List<String> segments) async {
@@ -107,6 +144,7 @@ class NextcloudFiles {
     Map<String, String> headers = const {},
     Stream<List<int>>? body,
     File? saveTo,
+    List<int>? into,
   }) async {
     try {
       final request = await _http.openUrl(method, url).timeout(timeout);
@@ -123,6 +161,8 @@ class NextcloudFiles {
         } finally {
           await sink.close();
         }
+      } else if (into != null) {
+        await response.timeout(timeout).forEach(into.addAll);
       } else {
         await response.drain<void>().timeout(timeout);
       }

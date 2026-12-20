@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: 2026-12-20 · v0.17.2: a tapped widget row opens its task (the check box blocked it)_
+_Last updated: 2026-12-20 · v0.18.0: files no task links to are deleted from Nextcloud after 14 days_
 
 ## Where we are
 
@@ -15,7 +15,8 @@ subtasks, details, drag & drop, Mica/Glass and CalDAV sync it has:
 - time reminders (also with the app closed) with a Mark as done button, on Windows, Android and Linux;
 - background sync on Windows (Task Scheduler), Android (WorkManager) and Linux (`tasks_agent`);
 - Nextcloud sign-in in the browser (Login Flow v2) or with an app password;
-- attachments uploaded to Nextcloud (a clip in the row); location reminders on Android and (opt-in,
+- attachments uploaded to Nextcloud (a clip in the row), deleted there 14 days after no task links to
+  them any more; location reminders on Android and (opt-in,
   Wi-Fi, every 5/15 min) Windows, shown in the row, counting from the task's time if it has one, once
   across devices (`ACKNOWLEDGED`); places saved under names (also added in Settings → Saved Places) and
   synced as files in `Tasks/data/places`;
@@ -32,10 +33,11 @@ subtasks, details, drag & drop, Mica/Glass and CalDAV sync it has:
 
 ## Next step
 
-The user tests 0.17.2 on the phone (confirmed with 0.17.x: scrolling, a second tap keeping the task,
-the fade, the keyboard every time, the strike-through over two lines; a tapped row opened nothing in
-0.17.0 and 0.17.1): a tapped row opening the task, and ticks still smooth through `WidgetClickActivity`
-(watch for the launcher's app-open animation or a flicker on a tick). Fix what they report.
+The user tests 0.17.2/0.18.0 on the phone (confirmed with 0.17.x: scrolling, a second tap keeping the
+task, the fade, the keyboard every time, the strike-through over two lines; a tapped row opened nothing
+in 0.17.0 and 0.17.1): a tapped row opening the task, ticks still smooth through `WidgetClickActivity`
+(watch for an app-open animation or a flicker on a tick). The attachment cleanup shows only 14 days
+after a deletion; the user may check `Tasks/` in Nextcloud then. Fix what they report.
 Still unconfirmed from 0.12.0: widget chevron/+/tick, no false arrival after airplane mode, a dated place
 reminding only after its time; from before: browser sign-in against the real Nextcloud, Mark as done on a
 Windows toast with the app closed, haptic strength, the flag glide, the notification icon.
@@ -46,10 +48,6 @@ Nothing.
 
 ## Decisions made this session
 
-- **Proxy-compressed ETags** (0.15.0): the user's Apache (mod_deflate, behind openresty) gives a gzip
-  answer the ETag `"…-gzip"`, so every `If-Match` after the first write got 412. `DavClient.get` asks
-  for `identity`; `FakeCalDav.compressesLikeApache` (default on) keeps the tests honest. A synced key
-  missing from the file takes its default (`applyThemeSettings`), except the per-device backdrop.
 - **Widget rows from Android 12 (0.17.0)**: a `ListView` again, filled by `RemoteCollectionItems` in
   the update (stable ids), as the user wants to scroll; RemoteViews have no ScrollView. 0.15/0.16 used
   the widget's own views with `animateLayoutChanges` so rows could slide up, but on the user's phone
@@ -64,11 +62,9 @@ Nothing.
   keep stale snapshots from bringing rows back; the tick's time tells a later tick of the same task
   apart.
 - **Widget "+"**: the sheet opens after `QuickAddActivity.onEnterAnimationComplete` (channel
-  `todo_app/quick_add`, 800 ms fallback): the activity is a task of its own, whose window Android 12+
-  animates its own way (`overridePendingTransition` is ignored across tasks), so the backdrop moved
-  with it, and a keyboard asked for during it was lost (it worked once, on a cold start, when the sheet
-  came after the animation). Then `TextInput.show` once more after the sheet's 320 ms, and on
-  `onResume`. `main.dart` gives the draft its id and puts it into the widget snapshot first.
+  `todo_app/quick_add`, 800 ms fallback; Android 12+ animates a task's window its own way, which moved
+  the backdrop and lost a keyboard asked for meanwhile); `TextInput.show` again after 320 ms and on
+  `onResume`.
 - **Widget strike-through**: only the CheckBox changes in the launcher without a round trip. A widget
   cannot clip an animating view, so the struck title lies under an opaque cover with the unstruck one;
   the cover translates to the end while its title translates back (two `ViewFlipper`s). Flippers
@@ -76,9 +72,9 @@ Nothing.
   as a tick plays (`Tick.STRIKING`/`TAKEN_BACK`, then a plain update after `STRIKE_MS`), otherwise
   their children (ids in the layout) are shown or hidden directly. `ListView.setupChild` jumps the
   check box's drawable on views moved to another position, so a reused one does not animate.
-- **README**: short and public, screenshots rendered by `tool/screenshots/` with English sample tasks;
-  the handbook is `docs/DEVELOPMENT.md`; MIT license (holder: the GitHub name, not a real name).
-- **Places in the settings**: `showPlaceSaver` (`_LocationSheet(onlySaving: true)`).
+- **0.15–0.16, in short**: the user's Apache gzips answers and tags them `"…-gzip"`, so `DavClient.get`
+  asks for `identity` (`FakeCalDav.compressesLikeApache`); README with screenshots from
+  `tool/screenshots/`, MIT license under the GitHub name; `showPlaceSaver` for places in the settings.
 - **0.12–0.14, in short**: deadlines need a keyword plus a date with a month, remind at the all-day
   time under `<task>#deadline:<date>`; places sync as one JSON file each in `Tasks/data/places` (later
   `modified` wins, a change beats a removal), settings in `Tasks/data/settings.json` (three-way against
@@ -100,8 +96,19 @@ Nothing.
   Glass on Windows (user, do not raise again); hidden repeats are marked (`Task.hiddenUntilDue`, synced);
   Android reminder buttons run in the plugin's engine and forward to the app's `DatabaseLease`; sheets
   complete after their exit animation (`route.completed`).
+- **Attachment cleanup (0.18.0)**, as the user asked ("delayed by two weeks or so, in case I restore
+  it"): `AttachmentCleanup` runs after each sync (app `afterSync`, `runBackgroundSync`), diffing the
+  links of all tasks against the last run's (`attachments.cleanup`, per device), and deletes a file 14
+  days after its link went, then its folder if empty (PROPFIND). Only `Tasks/<title> (<id>)/<file>` in
+  the account's own files (`isDeletable`), never `Tasks/data`; the first run only records, so files of
+  tasks deleted before stay. A diff, not a hook on deletion, so deletions from other devices and
+  removed attachments count too. The app has no "recently deleted" list; a task comes back by undo or
+  from Nextcloud's trash. `NextcloudFiles.owns` now needs the slash after the user's root.
+- **Gradle cache in release.yml**: keyed by Flutter version + Gradle files + `pubspec.lock` with
+  `restore-keys`; the old key never changed, so newer plugin artifacts were fetched every build and
+  Maven Central answered 429 twice on 2026-12-20 (rerun of the failed job fixed it).
 - **Older, in short** (docs/DEVELOPMENT.md): Task Scheduler background sync behind named mutexes; attachments copied
-  in, uploaded before the sync, never overwritten or deleted remotely; Apple's location alarm format;
+  in, uploaded before the sync, never overwritten remotely; Apple's location alarm format;
   WorkManager on Android; IExpress setup; Secret Service on Linux; no Windows widgets (user declined).
 - **Touch rows**: the check circle takes taps over gutter and gap (`AppPressable.hitPadding`).
 - **Builds run on GitHub, not locally** (the user's request: the machine ran out of memory). Each job
@@ -146,13 +153,15 @@ None.
 
 ## Verification state
 
-- 0.17.2: the cause read in the SDK's android-36 sources (`AbsListView.onTouchUp`, `RemoteViews`
-  `SetOnClickResponse` on a row's root); resources linked with aapt2 (exit 0). Not run on a device.
-- 0.17.1: widget Kotlin (now with `WidgetActions.kt`) and resources checked locally (kotlinc exit 0,
-  aapt2 link 0), the manifest parsed; no Dart changes. Released by run 50628631013 (the APK job
-  rerun once after Maven Central answered 429; then all green, 7 assets); CI green. Not run on a device.
-- 0.17.0: the same local checks. Released by run 50616939302 (7 assets, all jobs green, the APK
-  included); CI green. On the phone: scrolling, untick and fade fine, a tapped row opened nothing.
+- 0.18.0: `flutter analyze` no issues; `flutter test -j 3` 510 passed, 2 skipped, with 8 new
+  `attachment_cleanup_test.dart` cases (14-day delay, restore, folder kept with a hand-put file, a
+  second link, nothing outside `Tasks/<title> (<id>)/`, first run, refused sign-in). Against a real
+  Nextcloud: not run.
+- 0.17.0–0.17.2: widget Kotlin type-checked (kotlinc) and resources linked (aapt2) locally; 0.17.2's
+  cause read in the SDK's android-36 sources (`AbsListView.onTouchUp`, `RemoteViews`
+  `SetOnClickResponse`). Runs 50616939302, 50628631013 and 50637678706 (the last two after one rerun
+  of the APK job, Maven Central 429), 7 assets each. On the phone, 0.17.0/0.17.1: scrolling, untick
+  and fade fine, a tapped row opened nothing; 0.17.2 not yet tried.
 - 0.16.0: `flutter analyze` clean, 502 passed, 2 skipped, run 50545820199; 0.15.0: 500 passed (the
   sync test fails without the `identity` fix), new place goldens reviewed, run 50539379505.
 - 0.14.0: 493 passed, released by run 50513980055; 0.13.0: 485 passed, run 50510716629; 0.12.0: 446,
@@ -168,6 +177,8 @@ None.
 ## Log
 
 ### 2026-12-20
+- v0.18.0: files no task links to are deleted from Nextcloud after 14 days; the Gradle cache follows
+  the packages.
 - v0.17.2: the widget row's check box is not focusable, so a tapped row opens its task.
 - v0.17.1: widget rows tap through `WidgetClickActivity` again, so a tapped row opens its task.
 - v0.17.0: the widget's rows scroll on Android 12+ too; a second tap takes a tick back (the receiver

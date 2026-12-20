@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: 2026-12-20 · v0.17.1: a tapped widget row opens its task again; scrolling and untick kept_
+_Last updated: 2026-12-20 · v0.17.2: a tapped widget row opens its task (the check box blocked it)_
 
 ## Where we are
 
@@ -32,9 +32,9 @@ subtasks, details, drag & drop, Mica/Glass and CalDAV sync it has:
 
 ## Next step
 
-The user tests 0.17.1 on the phone (confirmed with 0.17.0: scrolling, a second tap keeping the task,
-the fade, the keyboard every time, the strike-through over two lines; a tapped row opened nothing):
-a tapped row opening the task again, and ticks still smooth now that they start `WidgetClickActivity`
+The user tests 0.17.2 on the phone (confirmed with 0.17.x: scrolling, a second tap keeping the task,
+the fade, the keyboard every time, the strike-through over two lines; a tapped row opened nothing in
+0.17.0 and 0.17.1): a tapped row opening the task, and ticks still smooth through `WidgetClickActivity`
 (watch for the launcher's app-open animation or a flicker on a tick). Fix what they report.
 Still unconfirmed from 0.12.0: widget chevron/+/tick, no false arrival after airplane mode, a dated place
 reminding only after its time; from before: browser sign-in against the real Nextcloud, Mark as done on a
@@ -54,9 +54,11 @@ Nothing.
   the update (stable ids), as the user wants to scroll; RemoteViews have no ScrollView. 0.15/0.16 used
   the widget's own views with `animateLayoutChanges` so rows could slide up, but on the user's phone
   they jumped anyway (cause unknown, maybe the launcher inflating anew). One tap template per list,
-  the windowless `WidgetClickActivity` for ticks too (0.17.1): 0.17.0's broadcast to a receiver that
-  started `MainActivity` opened nothing on the user's phone, as a receiver may start an activity only
-  if the launcher lends it the right (Launcher3 does). The linger is a `Handler` post
+  the windowless `WidgetClickActivity` for ticks too (0.17.1), as a receiver may start an activity
+  only if the launcher lends it the right. A tapped row opened nothing in 0.17.0/0.17.1 for another
+  reason: the template on a row's root goes through the list's item click, which a list skips for a
+  row holding a focusable view (`AbsListView.isItemClickable`), here the `CheckBox`; it is
+  `focusable="false"` since 0.17.2. The linger is a `Handler` post
   (`TasksWidget.tick`), never a held broadcast: manifest receivers get an app's broadcasts one at a
   time, so 0.16's `goAsync` made the untick wait until the row had gone. `completing`/`gone` stamps
   keep stale snapshots from bringing rows back; the tick's time tells a later tick of the same task
@@ -126,7 +128,7 @@ None.
   DankMaterialShell, gnome-keyring; `ssh linux-laptop`, login shell fish). The agent starts from
   `~/Dokumente/Programmieren/hyprshell/hyprland.lua` (`hl.on("hyprland.start", …)`), as that session runs
   no XDG autostart. A background sync with an account there is untested.
-- **0.17.1's widget** is untested on a device: `TasksWidget.kt` and `WidgetActions.kt` were
+- **0.17.2's widget** is untested on a device: `TasksWidget.kt` and `WidgetActions.kt` were
   type-checked locally (kotlinc 2.2.20 from the Gradle cache against android-37, the Flutter embedding
   and WorkManager jars, with stubs) and the resources linked with aapt2; the real build is CI's. Rows
   close up without animation; at most the snapshot's 50 tasks (`HomeWidgetSnapshot.taskLimit`). A tick
@@ -144,6 +146,8 @@ None.
 
 ## Verification state
 
+- 0.17.2: the cause read in the SDK's android-36 sources (`AbsListView.onTouchUp`, `RemoteViews`
+  `SetOnClickResponse` on a row's root); resources linked with aapt2 (exit 0). Not run on a device.
 - 0.17.1: widget Kotlin (now with `WidgetActions.kt`) and resources checked locally (kotlinc exit 0,
   aapt2 link 0), the manifest parsed; no Dart changes. Released by run 50628631013 (the APK job
   rerun once after Maven Central answered 429; then all green, 7 assets); CI green. Not run on a device.
@@ -164,6 +168,7 @@ None.
 ## Log
 
 ### 2026-12-20
+- v0.17.2: the widget row's check box is not focusable, so a tapped row opens its task.
 - v0.17.1: widget rows tap through `WidgetClickActivity` again, so a tapped row opens its task.
 - v0.17.0: the widget's rows scroll on Android 12+ too; a second tap takes a tick back (the receiver
   held the broadcast); a ticked row fades before it goes.

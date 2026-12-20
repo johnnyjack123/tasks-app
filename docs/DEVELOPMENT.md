@@ -357,7 +357,10 @@ before 0.19.0, when the folder was always `Tasks`, is taken over and marked. The
 after signing in, which then names it in a notice (don't rename, move or share it), or at the start of
 the next sync if the server could not then; it is stored with the account (`account.folder`, per
 device) and shown in the account page and the sync footer. Until it is known, nothing in the files is
-read or written; the tasks sync regardless.
+read or written; the tasks sync regardless. The first sync of each app start puts a `README.txt` into
+the folder, in every language of the app (`appFolderReadme` in the ARB files), saying what it is and to
+leave it be; one that is there already, perhaps edited, is never overwritten
+(`ensureAppFolderReadme`).
 
 **The guard:** every request to the server passes `FileGuard` (`DavClient.send` for each redirect hop
 and a `MOVE`'s destination, `NextcloudFiles._request`). In the user's files it lets through the app
@@ -414,6 +417,13 @@ position's uncertainty, so a coarse fix from cell towers, as after a night in ai
 "arrive" kilometres away. An arrival therefore needs two minutes inside (`GEOFENCE_TRANSITION_DWELL`),
 and every arrival or departure is checked against the position behind it; one too vague to tell is
 checked with a fresh high-accuracy fix, then up to five more times two minutes apart, before it reminds.
+
+**Against false departures (0.20.0):** such a coarse "inside" followed by the next good fix outside made
+Android report leaving a place the phone had never been near, and the check, "is the phone outside
+now?", agreed. A leaving place therefore reports stays too (`EXIT | DWELL`, and `INITIAL_TRIGGER_DWELL`
+for when the phone is there already), and a departure reminds only after a stay of two minutes that a
+precise position placed inside (`KEY_PRESENT` in `GeofenceReminders.kt`); a precise position clearly
+elsewhere clears it. Windows already needed a look inside before one outside (`checkPlaces`).
 
 **Saved places:** a place found or taken from the current position can be saved under a name such as
 "Home" (in the place sheet, "Save Place"), or added in Settings → Saved Places → Add Place, where they are

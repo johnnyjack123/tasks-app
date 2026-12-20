@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: 2026-12-20 · v0.19.0: the app's Nextcloud files in a folder of its own, behind a guard_
+_Last updated: 2026-12-20 · v0.20.0: no departure reminder without a stay first; README in the app folder_
 
 ## Where we are
 
@@ -21,7 +21,8 @@ subtasks, details, drag & drop, Mica/Glass and CalDAV sync it has:
 - appearance, language, folded subtasks, all-day time and deadline settings synced in its
   `data/settings.json`;
 - an app folder of its own in Nextcloud (`Tasks`, numbered when the name is taken, marked
-  `.tasks-app`), named in a notice after signing in; `FileGuard` keeps every file request inside it;
+  `.tasks-app`, with a `README.txt`), named in a notice after signing in; `FileGuard` keeps every file
+  request inside it;
 - deadlines written into a task ("bis 24. Dezember") remind ahead, lead and frequency settable;
 - an Android home-screen widget whose rows scroll: "+" opens the quick add sheet with the keyboard;
   ticks play out as in the app from Android 12 on (fill, strike-through, 800 ms linger, fade);
@@ -33,9 +34,10 @@ subtasks, details, drag & drop, Mica/Glass and CalDAV sync it has:
 
 ## Next step
 
-The user tests 0.19.0: the first sync should take over their existing `Tasks` (it holds
-`data/settings.json`) and put `.tasks-app` in it; the account page then shows the folder. The notice
-shows after a new sign-in (sign out and in again to see it). Also open from 0.17.2/0.18.0: a tapped
+The user tests 0.20.0: a leaving reminder for a place far away stays quiet (0.19.0 reminded of one
+the phone had never been near); one set while at the place reminds on leaving after two minutes there.
+`README.txt` appears in their `Tasks` (taken over by 0.19.0, `.tasks-app` in it); the notice shows
+after a new sign-in. Also open from 0.17.2/0.18.0: a tapped
 widget row opening the task, ticks smooth through `WidgetClickActivity`; the attachment cleanup shows
 only 14 days after a deletion. Fix what they report.
 Still unconfirmed from 0.12.0: widget chevron/+/tick, no false arrival after airplane mode, a dated place
@@ -48,19 +50,12 @@ Nothing.
 
 ## Decisions made this session
 
-- **Widget rows from Android 12 (0.17.0)**: a `ListView` again, filled by `RemoteCollectionItems` in
-  the update (stable ids), as the user wants to scroll; RemoteViews have no ScrollView. 0.15/0.16 used
-  the widget's own views with `animateLayoutChanges` so rows could slide up, but on the user's phone
-  they jumped anyway (cause unknown, maybe the launcher inflating anew). One tap template per list,
-  the windowless `WidgetClickActivity` for ticks too (0.17.1), as a receiver may start an activity
-  only if the launcher lends it the right. A tapped row opened nothing in 0.17.0/0.17.1 for another
-  reason: the template on a row's root goes through the list's item click, which a list skips for a
-  row holding a focusable view (`AbsListView.isItemClickable`), here the `CheckBox`; it is
-  `focusable="false"` since 0.17.2. The linger is a `Handler` post
-  (`TasksWidget.tick`), never a held broadcast: manifest receivers get an app's broadcasts one at a
-  time, so 0.16's `goAsync` made the untick wait until the row had gone. `completing`/`gone` stamps
-  keep stale snapshots from bringing rows back; the tick's time tells a later tick of the same task
-  apart.
+- **Widget rows from Android 12 (0.17.0)**: a `ListView` filled by `RemoteCollectionItems` (stable
+  ids), as the user wants to scroll; 0.15/0.16's `animateLayoutChanges` rows jumped anyway. One tap
+  template per list, `WidgetClickActivity` for ticks too. The row's `CheckBox` is `focusable="false"`
+  (0.17.2): a list skips item clicks on rows holding a focusable view (`AbsListView.isItemClickable`).
+  The linger is a `Handler` post (`TasksWidget.tick`), never a held broadcast (they queue per app);
+  `completing`/`gone` stamps keep stale snapshots from bringing rows back.
 - **Widget "+"** opens the sheet after `QuickAddActivity.onEnterAnimationComplete` (800 ms fallback),
   `TextInput.show` again after 320 ms and on `onResume`. **Strike-through**: an opaque cover slides off
   the struck title (two `ViewFlipper`s), told to animate only as a tick plays (`Tick.STRIKING`).
@@ -78,6 +73,11 @@ Nothing.
   `TaskStore.catchUpRepeats`; no real Liquid Glass on Windows (user, do not raise again);
   `Task.hiddenUntilDue` synced; reminder buttons forward to `DatabaseLease`; `route.completed`; Task
   Scheduler sync behind named mutexes; IExpress setup; no Windows widgets (user declined).
+- **Departures (0.20.0)**: the user got a leaving reminder for a place many kilometres away they had
+  not been to. Android's "inside" can come from a fix kilometres wide (see the arrivals), and the
+  departure check only asked whether the phone was outside now. A departure now needs a confirmed
+  stay (DWELL plus a precise fix inside, `KEY_PRESENT`); an unsure stay counts as none. Not testable
+  here: the logic needs Android's Context and Play services, only type-checked with kotlinc.
 - **App folder and guard (0.19.0)**, the user's design: never reuse a `Tasks` of the user's, as it may
   be cluttered unnoticed or shared, leaking private attachments; take `Tasks`, else `Tasks (2)`, … (files
   of the name count as taken; MKCOL's 405 skips to the next name). A hidden marker lets a second device
@@ -91,11 +91,9 @@ Nothing.
 - **Attachment cleanup (0.18.0)**, as the user asked ("delayed by two weeks or so, in case I restore
   it"): `AttachmentCleanup` runs after each sync (app `afterSync`, `runBackgroundSync`), diffing the
   links of all tasks against the last run's (`attachments.cleanup`, per device), and deletes a file 14
-  days after its link went, then its folder if empty (PROPFIND). Only `<app folder>/<title> (<id>)/<file>`
-  (`isDeletable`), never `data`; the first run only records, so files of
-  tasks deleted before stay. A diff, not a hook on deletion, so deletions from other devices and
-  removed attachments count too. The app has no "recently deleted" list; a task comes back by undo or
-  from Nextcloud's trash. `NextcloudFiles.owns` now needs the slash after the user's root.
+  days after its link went, then its folder if empty. Only `<app folder>/<title> (<id>)/<file>`
+  (`isDeletable`); the first run only records. A diff, not a hook on deletion, so deletions from other
+  devices and removed attachments count too.
 - **Gradle cache in release.yml**: keyed by Flutter version + Gradle files + `pubspec.lock` with
   `restore-keys`; the old key never changed, so newer plugin artifacts were fetched every build and
   Maven Central answered 429 twice on 2026-12-20 (rerun of the failed job fixed it).
@@ -143,6 +141,9 @@ None.
 
 ## Verification state
 
+- 0.20.0: `GeofenceReminders.kt` type-checked with kotlinc 2.2.20 against android-37 and the Play
+  services jars from the Gradle transforms cache (resources linked with aapt2); README tests added to
+  `app_folder_test.dart` (both languages, once per run, an existing one kept). Not run on a phone.
 - 0.19.0: `flutter analyze` no issues; `flutter test -j 3` 529 passed, 2 skipped, with
   `test/features/sync/app_folder_test.dart` (guard rules, nothing sent for a refused request, numbered
   folder, a file of the name, second device by marker, takeover, no files), the background run setting
@@ -163,6 +164,7 @@ None.
 ## Log
 
 ### 2026-12-20
+- v0.20.0: a departure reminds only after a confirmed stay at the place; `README.txt` in the app folder.
 - v0.19.0: the app's Nextcloud files in its own folder (`Tasks`, else numbered), a notice after
   signing in, `FileGuard` around every file request, local deletions only in the app's folders.
 - v0.18.0: files no task links to are deleted from Nextcloud after 14 days; the Gradle cache follows

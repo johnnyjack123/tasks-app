@@ -141,6 +141,8 @@ None.
 
 ## Verification state
 
+- 0.17.0: widget Kotlin and resources checked locally (kotlinc, aapt2); no Dart changes. Released by
+  run 50616939302 (7 assets, all jobs green, the APK included); CI green. Not run on a device.
 - 0.16.0: `flutter analyze` no issues; `flutter test -j 3` 502 passed, 2 skipped; the new keyboard
   test fails without the second request. Widget Kotlin and resources checked locally as noted above.
   Released by run 50545820199 (7 assets, all jobs green, the APK included); CI green.

@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: 2026-12-20 · v0.18.0: files no task links to are deleted from Nextcloud after 14 days_
+_Last updated: 2026-12-20 · v0.19.0: the app's Nextcloud files in a folder of its own, behind a guard_
 
 ## Where we are
 
@@ -17,9 +17,11 @@ subtasks, details, drag & drop, Mica/Glass and CalDAV sync it has:
 - Nextcloud sign-in in the browser (Login Flow v2) or with an app password;
 - attachments uploaded to Nextcloud (a clip in the row), deleted there 14 days after no task links to
   them; location reminders on Android and (opt-in, Wi-Fi, 5/15 min) Windows, from the task's time if it
-  has one, once across devices; places saved under names, synced in `Tasks/data/places`;
-- appearance, language, folded subtasks, all-day time and deadline settings synced in
-  `Tasks/data/settings.json`;
+  has one, once across devices; places saved under names, synced in `data/places` of the app folder;
+- appearance, language, folded subtasks, all-day time and deadline settings synced in its
+  `data/settings.json`;
+- an app folder of its own in Nextcloud (`Tasks`, numbered when the name is taken, marked
+  `.tasks-app`), named in a notice after signing in; `FileGuard` keeps every file request inside it;
 - deadlines written into a task ("bis 24. Dezember") remind ahead, lead and frequency settable;
 - an Android home-screen widget whose rows scroll: "+" opens the quick add sheet with the keyboard;
   ticks play out as in the app from Android 12 on (fill, strike-through, 800 ms linger, fade);
@@ -31,11 +33,11 @@ subtasks, details, drag & drop, Mica/Glass and CalDAV sync it has:
 
 ## Next step
 
-The user tests 0.17.2/0.18.0 on the phone (confirmed with 0.17.x: scrolling, a second tap keeping the
-task, the fade, the keyboard every time, the strike-through over two lines; a tapped row opened nothing
-in 0.17.0 and 0.17.1): a tapped row opening the task, ticks still smooth through `WidgetClickActivity`
-(watch for an app-open animation or a flicker on a tick). The attachment cleanup shows only 14 days
-after a deletion; the user may check `Tasks/` in Nextcloud then. Fix what they report.
+The user tests 0.19.0: the first sync should take over their existing `Tasks` (it holds
+`data/settings.json`) and put `.tasks-app` in it; the account page then shows the folder. The notice
+shows after a new sign-in (sign out and in again to see it). Also open from 0.17.2/0.18.0: a tapped
+widget row opening the task, ticks smooth through `WidgetClickActivity`; the attachment cleanup shows
+only 14 days after a deletion. Fix what they report.
 Still unconfirmed from 0.12.0: widget chevron/+/tick, no false arrival after airplane mode, a dated place
 reminding only after its time; from before: browser sign-in against the real Nextcloud, Mark as done on a
 Windows toast with the app closed, haptic strength, the flag glide, the notification icon.
@@ -59,45 +61,44 @@ Nothing.
   time, so 0.16's `goAsync` made the untick wait until the row had gone. `completing`/`gone` stamps
   keep stale snapshots from bringing rows back; the tick's time tells a later tick of the same task
   apart.
-- **Widget "+"**: the sheet opens after `QuickAddActivity.onEnterAnimationComplete` (channel
-  `todo_app/quick_add`, 800 ms fallback; Android 12+ animates a task's window its own way, which moved
-  the backdrop and lost a keyboard asked for meanwhile); `TextInput.show` again after 320 ms and on
-  `onResume`.
-- **Widget strike-through**: a widget cannot clip an animating view, so an opaque cover with the
-  unstruck title slides off the struck one (two `ViewFlipper`s). Flippers animate whenever told, and a
-  list hands a row another row's views, so they are told only as a tick plays (`Tick.STRIKING`/
-  `TAKEN_BACK`), otherwise their children are shown or hidden directly.
-- **0.15–0.16, in short**: the user's Apache gzips answers and tags them `"…-gzip"`, so `DavClient.get`
-  asks for `identity` (`FakeCalDav.compressesLikeApache`); README with screenshots from
-  `tool/screenshots/`, MIT license under the GitHub name; `showPlaceSaver` for places in the settings.
-- **0.12–0.14, in short**: deadlines need a keyword plus a date with a month, remind at the all-day
-  time under `<task>#deadline:<date>`; places sync as one JSON file each in `Tasks/data/places` (later
-  `modified` wins, a change beats a removal), settings in `Tasks/data/settings.json` (three-way against
-  `sync.settings.base`, change times in `sync.changed.<key>`; per device: reminders on/off, backdrop,
-  `places.watchHere`, account, Google client); Windows place reminders over an own C++/WinRT channel
-  (opt-in, 5/15 min, 250 m accuracy limit, no search); `ACKNOWLEDGED` on the location VALARM so one
-  device reminds; a place with a date counts from then, arrivals need DWELL plus a fresh fix; widget
-  taps go through `WidgetClickActivity`, "+" is the transparent `QuickAddActivity`.
+- **Widget "+"** opens the sheet after `QuickAddActivity.onEnterAnimationComplete` (800 ms fallback),
+  `TextInput.show` again after 320 ms and on `onResume`. **Strike-through**: an opaque cover slides off
+  the struck title (two `ViewFlipper`s), told to animate only as a tick plays (`Tick.STRIKING`).
+- **0.12–0.16, in short**: `DavClient.get` asks for `identity`, as the user's Apache gzips and tags
+  `"…-gzip"`; README screenshots from `tool/screenshots/`, MIT under the GitHub name; deadlines need a
+  keyword plus a date with a month (`<task>#deadline:<date>`); places one JSON file each (later
+  `modified` wins, a change beats a removal), settings three-way against `sync.settings.base` (per
+  device: reminders on/off, backdrop, `places.watchHere`, account, Google client); Windows place
+  reminders over an own C++/WinRT channel (opt-in, 250 m accuracy limit); `ACKNOWLEDGED` on the
+  location VALARM; arrivals need DWELL plus a fresh fix.
 - **Earlier sessions, in short** (docs/DEVELOPMENT.md has the details): Linux `tasks_agent` from XDG
   autostart, not systemd timers; `NextcloudAccount.user`/`.userId` differ; `-Embedding` marks a toast
   start on Windows; `packages/engine_channels` for every Android engine; `_HoldThenDrag`,
   `DesktopBouncingScrollPhysics`, `AppScrollView`, `AppMotion.flagLinger`, `AppHaptics`;
   `TaskStore.catchUpRepeats`; no real Liquid Glass on Windows (user, do not raise again);
-  `Task.hiddenUntilDue` synced; reminder buttons forward to `DatabaseLease`; `route.completed`.
+  `Task.hiddenUntilDue` synced; reminder buttons forward to `DatabaseLease`; `route.completed`; Task
+  Scheduler sync behind named mutexes; IExpress setup; no Windows widgets (user declined).
+- **App folder and guard (0.19.0)**, the user's design: never reuse a `Tasks` of the user's, as it may
+  be cluttered unnoticed or shared, leaking private attachments; take `Tasks`, else `Tasks (2)`, … (files
+  of the name count as taken; MKCOL's 405 skips to the next name). A hidden marker lets a second device
+  find the folder instead of numbering one more; a `Tasks` with `data/settings.json` or `data/places`
+  (every install before 0.19.0) is taken over and marked, so no data moves. Set up at sign-in, then a
+  notice (`_AppFolderNotice`, the toast only after it, as it covered the button on a phone), else by
+  the next sync (`withAppFolder` in `SyncController.forPersistence` and `runBackgroundSync`; a found
+  folder starts no extra sync). `FileGuard` is the one gate (`DavClient.send`, every redirect hop and a
+  MOVE destination; `NextcloudFiles._request`); it tells the server by host only, as a redirect may
+  switch to TLS or another path. Locally only `pendingPath` deletions needed a check (`isInside`).
 - **Attachment cleanup (0.18.0)**, as the user asked ("delayed by two weeks or so, in case I restore
   it"): `AttachmentCleanup` runs after each sync (app `afterSync`, `runBackgroundSync`), diffing the
   links of all tasks against the last run's (`attachments.cleanup`, per device), and deletes a file 14
-  days after its link went, then its folder if empty (PROPFIND). Only `Tasks/<title> (<id>)/<file>` in
-  the account's own files (`isDeletable`), never `Tasks/data`; the first run only records, so files of
+  days after its link went, then its folder if empty (PROPFIND). Only `<app folder>/<title> (<id>)/<file>`
+  (`isDeletable`), never `data`; the first run only records, so files of
   tasks deleted before stay. A diff, not a hook on deletion, so deletions from other devices and
   removed attachments count too. The app has no "recently deleted" list; a task comes back by undo or
   from Nextcloud's trash. `NextcloudFiles.owns` now needs the slash after the user's root.
 - **Gradle cache in release.yml**: keyed by Flutter version + Gradle files + `pubspec.lock` with
   `restore-keys`; the old key never changed, so newer plugin artifacts were fetched every build and
   Maven Central answered 429 twice on 2026-12-20 (rerun of the failed job fixed it).
-- **Older, in short** (docs/DEVELOPMENT.md): Task Scheduler background sync behind named mutexes; attachments copied
-  in, uploaded before the sync, never overwritten remotely; Apple's location alarm format;
-  WorkManager on Android; IExpress setup; Secret Service on Linux; no Windows widgets (user declined).
 - **Touch rows**: the check circle takes taps over gutter and gap (`AppPressable.hitPadding`).
 - **Builds run on GitHub, not locally** (the user's request: the machine ran out of memory). Each job
   on a runner of its own architecture (`windows-11-arm` for arm64 and for the tests, since goldens are
@@ -126,9 +127,10 @@ None.
 - **Widget (0.17.2)**: the tap fix is untested on a device (local check: kotlinc 2.2.20 from the
   Gradle cache against android-37 with stubs, aapt2). Rows close up without animation; at most 50 tasks
   (`HomeWidgetSnapshot.taskLimit`); a tick starts a windowless activity, which a launcher may animate.
-- **Attachment cleanup (0.18.0)** ran only against `FakeCalDav`; a real Nextcloud's PROPFIND and
-  DELETE on a folder are untested. Files of tasks deleted before 0.18.0 stay (the user may delete them
-  in `Tasks/` by hand).
+- **Attachment cleanup (0.18.0) and the app folder (0.19.0)** ran only against `FakeCalDav`; a real
+  Nextcloud's PROPFIND of the files root and DELETE on a folder are untested. Files of tasks deleted
+  before 0.18.0 stay. A device still on 0.18 or older writes to `Tasks` whatever the folder is: update
+  all devices before signing in a new account.
 - **0.12.0's Android side is untested on a device and only compiled by CI**: widget chevron/+/tick,
   `QuickAddActivity` transparency and keyboard, gated fences and their alarms, DWELL and the rechecks.
   After an app update, `widgetQuickAdd` may be the first to open the database and run a migration
@@ -141,31 +143,27 @@ None.
 
 ## Verification state
 
-- 0.18.0: `flutter analyze` no issues; `flutter test -j 3` 510 passed, 2 skipped, with 8 new
-  `attachment_cleanup_test.dart` cases (14-day delay, restore, folder kept with a hand-put file, a
-  second link, nothing outside `Tasks/<title> (<id>)/`, first run, refused sign-in). Released by run
-  50638957856 (7 assets, all green first time, the new Gradle cache saved); CI green. Against a real
-  Nextcloud: not run.
-- 0.17.0–0.17.2: widget Kotlin type-checked (kotlinc) and resources linked (aapt2) locally; 0.17.2's
-  cause read in the SDK's android-36 sources (`AbsListView.onTouchUp`, `RemoteViews`
-  `SetOnClickResponse`). Runs 50616939302, 50628631013 and 50637678706 (the last two after one rerun
-  of the APK job, Maven Central 429), 7 assets each. On the phone, 0.17.0/0.17.1: scrolling, untick
-  and fade fine, a tapped row opened nothing; 0.17.2 not yet tried.
-- 0.16.0: `flutter analyze` clean, 502 passed, 2 skipped, run 50545820199; 0.15.0: 500 passed (the
-  sync test fails without the `identity` fix), new place goldens reviewed, run 50539379505.
-- 0.12.0–0.14.0: 446/485/493 passed, runs 50494925950/50510716629/50513980055; v0.11.x with the
-  Linux install and agent tests green.
+- 0.19.0: `flutter analyze` no issues; `flutter test -j 3` 529 passed, 2 skipped, with
+  `test/features/sync/app_folder_test.dart` (guard rules, nothing sent for a refused request, numbered
+  folder, a file of the name, second device by marker, takeover, no files), the background run setting
+  up `Tasks (2)` beside a user's `Tasks`, no extra sync, the stored folder; goldens
+  `app_folder_notice_light`/`_phone_dark` reviewed, footer goldens updated. Real Nextcloud: not run.
+- 0.18.0: 510 passed, 8 new cleanup cases, run 50638957856. 0.17.x: widget Kotlin checked with kotlinc
+  and aapt2 locally, the cause read in android-36's `AbsListView`; runs 50616939302, 50628631013,
+  50637678706; on the phone 0.17.0/0.17.1 scrolled, unticked and faded, a tapped row opened nothing.
+- 0.12.0–0.16.0: 446/485/493/500/502 passed, all released by CI; v0.11.x Linux tests green.
 - Repo public since 2026-12-11 (history audited: noreply identity only, no keys or personal data).
-- **Not verified on devices**: haptic strength, the flag glide, the touchpad band on the laptop, a
-  follow-up notification replacing a shown one (Windows and Android); the notification icon; older: the
-  Android background run, Linux desktop, setup exe end to end, real Nextcloud, toast click with the app
-  closed.
+- **Not verified on devices**: haptic strength, the flag glide, the touchpad band, a follow-up
+  notification replacing a shown one, the notification icon, the Android background run, setup exe end
+  to end, real Nextcloud, toast click with the app closed.
 
 ---
 
 ## Log
 
 ### 2026-12-20
+- v0.19.0: the app's Nextcloud files in its own folder (`Tasks`, else numbered), a notice after
+  signing in, `FileGuard` around every file request, local deletions only in the app's folders.
 - v0.18.0: files no task links to are deleted from Nextcloud after 14 days; the Gradle cache follows
   the packages.
 - v0.17.x: the widget's rows scroll on Android 12+ too, a second tap takes a tick back, a ticked row

@@ -147,7 +147,8 @@ None.
   `test/features/sync/app_folder_test.dart` (guard rules, nothing sent for a refused request, numbered
   folder, a file of the name, second device by marker, takeover, no files), the background run setting
   up `Tasks (2)` beside a user's `Tasks`, no extra sync, the stored folder; goldens
-  `app_folder_notice_light`/`_phone_dark` reviewed, footer goldens updated. Real Nextcloud: not run.
+  `app_folder_notice_light`/`_phone_dark` reviewed, footer goldens updated. Released by run
+  50651004715 (7 assets, all green first time); CI green. Real Nextcloud: not run.
 - 0.18.0: 510 passed, 8 new cleanup cases, run 50638957856. 0.17.x: widget Kotlin checked with kotlinc
   and aapt2 locally, the cause read in android-36's `AbsListView`; runs 50616939302, 50628631013,
   50637678706; on the phone 0.17.0/0.17.1 scrolled, unticked and faded, a tapped row opened nothing.

@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: 2026-12-19 · v0.16.0: widget strike-through and rows moving up at once, quick add after its window, MIT license_
+_Last updated: 2026-12-20 · v0.17.0: the widget scrolls again (Android 12+ too), a second tap takes a tick back_
 
 ## Where we are
 
@@ -22,8 +22,8 @@ subtasks, details, drag & drop, Mica/Glass and CalDAV sync it has:
 - appearance, language, folded subtasks, all-day time and deadline settings synced in
   `Tasks/data/settings.json`;
 - deadlines written into a task ("bis 24. Dezember") remind ahead, lead and frequency settable;
-- an Android home-screen widget: "+" opens the quick add sheet with the keyboard; ticks play out as in
-  the app from Android 12 on (fill, strike-through, 800 ms linger, the rows below moving up);
+- an Android home-screen widget whose rows scroll: "+" opens the quick add sheet with the keyboard;
+  ticks play out as in the app from Android 12 on (fill, strike-through, 800 ms linger, fade);
 - a public `README.md` with rendered screenshots, MIT license; the handbook is `docs/DEVELOPMENT.md`;
 - settings pages with grouped rows; an undo toast after ticking; flagged tasks first; new tasks at the
   top; rows cut after two lines with a fade; a flag pops on and the task glides up; haptics on phones;
@@ -32,10 +32,10 @@ subtasks, details, drag & drop, Mica/Glass and CalDAV sync it has:
 
 ## Next step
 
-The user tests 0.16.0 on the phone (confirmed in 0.15.0: theme sync, places, the place row, the tick
-in general): the widget's "+" opening the keyboard every time (it did only once after placing the
-widget), its backdrop fading rather than moving, the strike-through on a tick and back on a second
-tap, the rows below moving up at once. Fix what they report.
+The user tests 0.17.0 on the phone (confirmed: the widget's keyboard every time, the strike-through
+over two lines): the widget scrolling, a second tap within 800 ms keeping the task, a tapped row still
+opening the task (now through `WidgetTickReceiver`), a ticked row fading before the rows close up
+(they jump: a list does not animate). Fix what they report.
 Still unconfirmed from 0.12.0: widget chevron/+/tick, no false arrival after airplane mode, a dated place
 reminding only after its time; from before: browser sign-in against the real Nextcloud, Mark as done on a
 Windows toast with the app closed, haptic strength, the flag glide, the notification icon.
@@ -50,24 +50,28 @@ Nothing.
   answer the ETag `"…-gzip"`, so every `If-Match` after the first write got 412. `DavClient.get` asks
   for `identity`; `FakeCalDav.compressesLikeApache` (default on) keeps the tests honest. A synced key
   missing from the file takes its default (`applyThemeSettings`), except the per-device backdrop.
-- **Widget rows from Android 12** (0.15.0): the widget's own views (`addStableView` by task id,
-  `animateLayoutChanges`), a `CheckBox` with an animated selector; `WidgetTickReceiver` holds the row
-  800 ms (`goAsync`), then `WidgetTickWorker`; `completing`/`gone` stamps keep stale snapshots from
-  bringing rows back. Cost: no scrolling (at most 25 rows). Before 12 the old `ListView`.
+- **Widget rows from Android 12 (0.17.0)**: a `ListView` again, filled by `RemoteCollectionItems` in
+  the update (stable ids), as the user wants to scroll; RemoteViews have no ScrollView. 0.15/0.16 used
+  the widget's own views with `animateLayoutChanges` so rows could slide up, but on the user's phone
+  they jumped anyway (cause unknown, maybe the launcher inflating anew). One tap template per list:
+  a broadcast to `WidgetTickReceiver`, which also starts `MainActivity` for a tapped row (allowed as
+  the launcher sent it; Launcher3 even animates such trampolines). The receiver must not `goAsync`:
+  manifest receivers get an app's broadcasts one at a time, so the untick waited until the row had
+  gone (the user's "a second tap does not keep it"). `completing`/`gone` stamps keep stale snapshots
+  from bringing rows back; the tick's time tells a later tick of the same task apart.
 - **Widget "+"**: the sheet opens after `QuickAddActivity.onEnterAnimationComplete` (channel
   `todo_app/quick_add`, 800 ms fallback): the activity is a task of its own, whose window Android 12+
   animates its own way (`overridePendingTransition` is ignored across tasks), so the backdrop moved
   with it, and a keyboard asked for during it was lost (it worked once, on a cold start, when the sheet
   came after the animation). Then `TextInput.show` once more after the sheet's 320 ms, and on
   `onResume`. `main.dart` gives the draft its id and puts it into the widget snapshot first.
-- **Widget strike-through and leaving (0.16.0)**: only the CheckBox changes in the launcher without a
-  round trip; everything else is an update. A widget cannot clip an animating view, so the struck
-  title lies under an opaque cover (`@color/widget_background`) with the unstruck one; the cover
-  translates to the end while its title translates back (two `ViewFlipper`s), a wipe from start to
-  end. Flippers animate whenever told a child, so they are told only on change (`Tick`). A leaving row
-  is set GONE with a quick fade (row flipper) rather than removed; an empty view with a new stable id
-  is added first, so LayoutTransition sets the others up with CHANGE_APPEARING (no delay) rather than
-  CHANGE_DISAPPEARING (300 ms delay; the first change of an update wins); updates wait `SETTLE_MS`.
+- **Widget strike-through**: only the CheckBox changes in the launcher without a round trip. A widget
+  cannot clip an animating view, so the struck title lies under an opaque cover with the unstruck one;
+  the cover translates to the end while its title translates back (two `ViewFlipper`s). Flippers
+  animate whenever told a child, and a list gives a row views another row had: so they are told only
+  as a tick plays (`Tick.STRIKING`/`TAKEN_BACK`, then a plain update after `STRIKE_MS`), otherwise
+  their children (ids in the layout) are shown or hidden directly. `ListView.setupChild` jumps the
+  check box's drawable on views moved to another position, so a reused one does not animate.
 - **README**: short and public, screenshots rendered by `tool/screenshots/` with English sample tasks;
   the handbook is `docs/DEVELOPMENT.md`; MIT license (holder: the GitHub name, not a real name).
 - **Places in the settings**: `showPlaceSaver` (`_LocationSheet(onlySaving: true)`).
@@ -120,10 +124,10 @@ None.
   DankMaterialShell, gnome-keyring; `ssh linux-laptop`, login shell fish). The agent starts from
   `~/Dokumente/Programmieren/hyprshell/hyprland.lua` (`hl.on("hyprland.start", …)`), as that session runs
   no XDG autostart. A background sync with an account there is untested.
-- **0.16.0's widget** is untested on a device: `TasksWidget.kt` and `QuickAddActivity` were
-  type-checked locally (kotlinc 2.2.20 from the Gradle cache against android-37 and the Flutter
-  embedding jar, with stubs) and the resources linked with aapt2; the real build is CI's. The rows'
-  movement is Android's (300 ms, decelerating), not the app's 220 ms.
+- **0.17.0's widget** is untested on a device: `TasksWidget.kt` was type-checked locally (kotlinc
+  2.2.20 from the Gradle cache against android-37 and the Flutter embedding jar, with stubs) and the
+  resources linked with aapt2; the real build is CI's. Rows close up without animation; at most the
+  snapshot's 50 tasks (`HomeWidgetSnapshot.taskLimit`).
 - **0.12.0's Android side is untested on a device and only compiled by CI**: widget chevron/+/tick,
   `QuickAddActivity` transparency and keyboard, gated fences and their alarms, DWELL and the rechecks.
   After an app update, `widgetQuickAdd` may be the first to open the database and run a migration
@@ -157,20 +161,16 @@ None.
 
 ## Log
 
+### 2026-12-20
+- v0.17.0: the widget's rows scroll on Android 12+ too; a second tap takes a tick back (the receiver
+  held the broadcast); a ticked row fades before it goes.
+
 ### 2026-12-19
-- v0.16.0: widget strike-through and rows moving up at once; quick add opens after its window
-  (keyboard, backdrop); MIT license.
-- v0.15.0: settings and places write through compressing proxies; places added in the settings; place
-  row like the others; widget "+" with keyboard and instant task; widget tick animation (Android 12+);
-  public README with screenshots.
-- v0.14.0: appearance, language, folded subtasks, all-day time and deadline settings synced.
-- v0.13.0: deadline reminders from text; saved places synced through `Tasks/data/places`; place
-  reminders on Windows (opt-in) and `ACKNOWLEDGED` so only one device reminds.
-- v0.12.0: places saved under names; place and attachments shown in rows; a place with a date counts
-  from then; arrivals checked against the position (false arrival after airplane mode); fields stay
-  above the keyboard; sentence capitals; widget list choice, "+" and ticking.
+- v0.16.0 widget strike-through, quick add after its window, MIT; v0.15.0 compressing proxies, places
+  in settings, widget "+" and tick animation, README; v0.14.0 synced settings; v0.13.0 deadlines,
+  synced places, Windows place reminders; v0.12.0 named places, widget list choice, "+" and ticking.
 - hyprshell (the user's Hyprland config on the laptop): 15 commits rewritten to the noreply address
-  (dates kept, repo-local `user.email` set) and pushed to github.com/johnnyjack123/hyprland (private).
+  and pushed to github.com/johnnyjack123/hyprland (private).
 
 ### Earlier
 - 2026-12-16/15: v0.11.x, Linux reminders, background sync and agent, browser sign-in, Mark as done

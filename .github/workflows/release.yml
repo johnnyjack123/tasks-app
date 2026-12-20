@@ -58,12 +58,17 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+      # A cache is saved only under a new key. The packages' and Flutter's
+      # versions are in it, so what they need is saved too: downloading it
+      # on every build ran into Maven Central's rate limit (HTTP 429). A new
+      # key starts from the latest cache.
       - uses: actions/cache@v4
         with:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: gradle-${{ hashFiles('android/**/*.gradle.kts', 'android/gradle/wrapper/gradle-wrapper.properties') }}
+          key: gradle-${{ env.FLUTTER_VERSION }}-${{ hashFiles('android/**/*.gradle.kts', 'android/gradle/wrapper/gradle-wrapper.properties', 'pubspec.lock') }}
+          restore-keys: gradle-
       - name: Install Flutter
         run: |
           git clone --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"

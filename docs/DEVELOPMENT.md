@@ -44,7 +44,10 @@ The script pushes, tags the commit `v<version>` with the notes as the tag messag
 That starts `.github/workflows/release.yml`, whose jobs run in parallel, each on a runner of its own
 architecture (nothing emulated): tests and analysis on Windows on ARM (where the goldens are made),
 Windows arm64 and x64, Linux x64 and arm64 (with the keyring test against a real gnome-keyring), and
-the arm64 APK. When all are green it publishes the release. Started by hand from the Actions tab, it
+the arm64 APK. When all are green it publishes the release. The APK job keeps Gradle's downloads in a
+cache keyed by the Flutter version, the Gradle files and `pubspec.lock`, so each set of packages is
+downloaded once: fetched on every build, they ran into Maven Central's rate limit (HTTP 429, a failed
+APK job; "Re-run failed jobs" helps). Started by hand from the Actions tab, it
 builds a branch and keeps the files as run artifacts instead. `.github/workflows/ci.yml` runs analysis
 and tests on every push to `main`.
 

@@ -14,12 +14,17 @@ import android.content.pm.PackageManager
 import android.location.Location
 import android.os.Build
 import android.os.PowerManager
+import android.os.SystemClock
 import com.google.android.gms.location.CurrentLocationRequest
 import com.google.android.gms.location.Geofence
+import com.google.android.gms.location.GeofenceStatusCodes
+import com.google.android.gms.location.GeofencingClient
 import com.google.android.gms.location.GeofencingEvent
 import com.google.android.gms.location.GeofencingRequest
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
+import com.google.android.gms.tasks.Task
+import com.google.android.gms.tasks.Tasks
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -34,15 +39,21 @@ import org.json.JSONObject
  * Android also reports a transition from a coarse position. Its geofences
  * count a position as inside when the place lies within the position's
  * uncertainty, so the first fix from cell towers after a night in airplane
- * mode, kilometres wide, can "arrive" anywhere near. Each transition is
- * therefore checked against the position behind it, and where that is too
- * vague, against a fresh fix ([verify]).
+ * mode, kilometres wide, can "arrive" anywhere near. Each report is
+ * therefore checked with a fresh fix of the phone's own ([freshFix]), and
+ * again later while that is too vague to tell ([recheck]). Where the fix
+ * shows Android wrong, the place is given to Android anew, so that it starts
+ * over and notices a real arrival or departure later ([startOver]).
  *
  * Leaving a place reminds only if the phone was there before, stayed two
  * minutes and was placed inside by a precise position ([KEY_PRESENT]). Such
  * a coarse "inside" followed by the next good fix outside makes Android
- * report a departure from a place kilometres away, which the position, far
- * outside, then seemed to bear out.
+ * report a departure from a place kilometres away.
+ *
+ * Android forgets which side of a place the phone is on, and how long it has
+ * been there, whenever the place is added anew; so places are only added and
+ * removed as they change ([register]), not all again each time the app
+ * starts, which lost an arrival when the app was opened right after it.
  *
  * A reminder that fires while the screen is off or locked is held back and
  * shown once the phone is unlocked, so it is seen when the user looks at the
@@ -53,16 +64,61 @@ object GeofenceReminders {
     private const val KEY_FENCES = "fences"
     private const val KEY_FIRED = "fired"
     private const val KEY_HELD = "held"
-    private const val KEY_ARMED = "armed"
-    private const val KEY_CHECKS = "checks"
     private const val KEY_TO_REPORT = "toReport"
 
     /**
+     * Keys of the places with a date that were given to Android since their
+     * time came: one given then counts the phone being there already as
+     * arriving, one given again later (after location was off, say) not.
+     */
+    private const val KEY_ARMED = "armed"
+
+    /** Checks still unsure, each with its kind, attempt and when it is due. */
+    private const val KEY_CHECKS = "pendingChecks"
+
+    /** Where 0.20 and older kept unsure checks; dropped, as they are minutes old at most. */
+    private const val KEY_OLD_CHECKS = "checks"
+
+    /**
      * Keys of the leaving places the phone was confirmed at: only a
-     * departure from one of them reminds. Kept across registrations, as
-     * Android forgets which side a place is on each time it is added.
+     * departure from one of them reminds. Kept across registrations, unless
+     * Android lost the places, when the phone may have left unseen.
      */
     private const val KEY_PRESENT = "present"
+
+    /** The places Android holds, by id, as [signature]s. */
+    private const val KEY_REGISTERED = "registered"
+
+    /** When every place was last given to Android anew. */
+    private const val KEY_REFRESHED = "refreshed"
+
+    /**
+     * How often every place is given to Android anew all the same: Play
+     * services loses them when its data is cleared, which the app may not
+     * tell. Rare, as each time forgets an arrival under way.
+     */
+    private const val REFRESH_INTERVAL_MS = 7 * 24 * 60 * 60 * 1000L
+
+    /**
+     * How soon a registration that failed (location off, say) is tried
+     * again, the delay doubling up to [RETRY_MAX_MS] while it keeps failing,
+     * as it does for good with Google's location accuracy turned off.
+     */
+    private const val RETRY_MS = 30 * 60 * 1000L
+    private const val RETRY_MAX_MS = 12 * 60 * 60 * 1000L
+    private const val KEY_RETRY_DELAY = "retryDelay"
+
+    /**
+     * When each place was last given to Android anew because Android was
+     * wrong about it ([startOver]), by key.
+     */
+    private const val KEY_RESTARTED = "restarted"
+
+    /**
+     * A place is given anew for being wrong at most this often: a phone
+     * lying near it may have Android report a stay again and again.
+     */
+    private const val RESTART_INTERVAL_MS = 30 * 60 * 1000L
     private const val CHANNEL = "places"
     const val EXTRA_TASK_ID = "dev.todoapp.todo_app.TASK_ID"
 
@@ -73,12 +129,58 @@ object GeofenceReminders {
      */
     private const val ARRIVAL_DWELL_MS = 2 * 60 * 1000
 
-    /** Positions less certain than this (metres) decide nothing. */
+    /**
+     * Positions less certain than this (metres), or than the place's radius
+     * if larger, up to [MAX_ACCURACY_LIMIT], decide nothing.
+     */
     private const val MIN_ACCURACY_LIMIT = 100f
 
-    /** How often a transition still unsure is checked again, and how long apart. */
-    private const val CHECK_ATTEMPTS = 5
-    private const val CHECK_INTERVAL_MS = 2 * 60 * 1000L
+    /**
+     * However large a place, a position vaguer than this decides nothing: a
+     * place a kilometre wide must not take a cell tower's fix for "there".
+     */
+    private const val MAX_ACCURACY_LIMIT = 200f
+
+    /**
+     * How old the position Android reported with may be to stand in for a
+     * fresh fix the phone could not get: Android gives apps in the
+     * background a new position only a few times an hour.
+     */
+    private const val REPORTED_MAX_AGE_NANOS = 5 * 60 * 1_000_000_000L
+
+    /**
+     * How old a position kept by Android may be for a recheck: minutes after
+     * the report, it is not the one reported, and a fix measured anew may
+     * not be had in the background.
+     */
+    private const val RECHECK_MAX_AGE_MS = 60_000L
+
+    /**
+     * Minutes until an unsure check is made again, one per attempt: about an
+     * hour in all, so a place reached indoors, where a precise fix may take
+     * a while, still reminds.
+     */
+    private val CHECK_DELAYS_MINUTES = longArrayOf(2, 3, 5, 10, 15, 30)
+
+    /**
+     * A check missed by this much (the phone was off) is past its moment.
+     * Generous, as Android may still hold back an alarm a while.
+     */
+    private const val CHECK_STALE_MS = 2 * 60 * 60 * 1000L
+
+    /** What a report from Android, or a check of one, is about. */
+    private enum class Kind {
+        /** Android saw the phone stay at a place to remind of arriving at. */
+        ARRIVE,
+
+        /** Android saw the phone stay at a place to remind of leaving. */
+        STAY,
+
+        /** Android saw the phone leave a place it was confirmed at. */
+        LEAVE,
+    }
+
+    private class Check(val fence: JSONObject, val kind: Kind, val attempt: Int)
 
     /** Stores [json] (a list of fences) and registers them with Android. */
     fun set(context: Context, json: String) {
@@ -100,41 +202,163 @@ object GeofenceReminders {
     }
 
     /**
-     * Registers the stored fences whose time has come, e.g. after a reboot,
-     * and sets an alarm for the next one to come.
+     * Gives Android the stored fences whose time has come, adding and
+     * removing only those that changed, and sets an alarm for the next one
+     * to come; then calls [done]. [all]: Android holds none, after a reboot
+     * or an app update.
      */
     @SuppressLint("MissingPermission")
-    fun register(context: Context) {
+    fun register(context: Context, all: Boolean = false, done: () -> Unit = {}) {
+        // A reboot or a force stop (some battery savers do that) takes the
+        // places' PendingIntent along, and with it every place Android held.
+        val lost = all || PendingIntent.getBroadcast(
+            context,
+            0,
+            Intent(context, GeofenceReceiver::class.java),
+            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_MUTABLE,
+        ) == null
+        if (lost) {
+            forgetPlaces(context)
+            // Their alarms went too.
+            savePendingChecks(context, pendingChecks(context))
+        }
+        val now = System.currentTimeMillis()
+        val fired = firedKeys(context)
+        val open = fences(context).filter { key(it) !in fired }
+        armAt(context, open.map { notBefore(it) }.filter { it > now }.minOrNull())
+        prefs(context).edit()
+            .putStringSet(KEY_PRESENT, present(context).intersect(open.map { key(it) }.toSet()))
+            .apply()
+        if (!hasPermission(context)) {
+            // Android watches nothing for the app without it; once it is
+            // given again, every place is added anew.
+            forgetPlaces(context)
+            done()
+            return
+        }
+        val refresh = lost || now - prefs(context).getLong(KEY_REFRESHED, 0L) > REFRESH_INTERVAL_MS
+        if (refresh) {
+            forgetPlaces(context)
+            prefs(context).edit().putLong(KEY_REFRESHED, now).apply()
+        }
+        val due = open.filter { notBefore(it) <= now }
+        val gated = due.filter { it.has("notBefore") }.map { key(it) }.toSet()
+        val armed = prefs(context).getStringSet(KEY_ARMED, emptySet())!!.intersect(gated)
+        prefs(context).edit().putStringSet(KEY_ARMED, armed).apply()
+
         val client = LocationServices.getGeofencingClient(context)
-        val intent = geofenceIntent(context)
-        client.removeGeofences(intent).addOnCompleteListener {
-            val now = System.currentTimeMillis()
-            val fired = firedKeys(context)
-            val open = fences(context).filter { key(it) !in fired }
-            armAt(context, open.map { notBefore(it) }.filter { it > now }.minOrNull())
-            if (!hasPermission(context)) return@addOnCompleteListener
-            val due = open.filter { notBefore(it) <= now }
-            // A place whose time came since it was last registered: already
-            // there then, the user has arrived as far as the task goes.
-            val armed = prefs(context).getStringSet(KEY_ARMED, emptySet())!!
-            val gated = due.filter { it.has("notBefore") }
-            val (leaving, arriving) = due.partition { it.getBoolean("leaving") }
+        val wanted = due.associateBy { it.getString("id") }
+        val registered = registered(context)
+        val stale = registered.keys.filter { id -> wanted[id]?.let { signature(it) } != registered[id] }
+        val added = wanted.values.filter { registered[it.getString("id")] != signature(it) }
+        val removal: Task<Void>? = when {
+            refresh -> client.removeGeofences(geofenceIntent(context))
+            stale.isNotEmpty() -> client.removeGeofences(stale)
+            else -> null
+        }
+        val addAll = {
+            forgetRegistered(context, stale)
+            val (leaving, arriving) = added.partition { it.getBoolean("leaving") }
+            // A place whose time came since it was last given to Android:
+            // already there then, the user has arrived as far as the task
+            // goes.
             val fresh = arriving.filter { it.has("notBefore") && key(it) !in armed }
-            prefs(context).edit()
-                .putStringSet(KEY_ARMED, gated.map { key(it) }.toSet())
-                .putStringSet(KEY_PRESENT, present(context).intersect(open.map { key(it) }.toSet()))
-                .apply()
-            val rest = arriving - fresh.toSet()
-            if (rest.isNotEmpty()) client.addGeofences(request(rest, 0), intent)
-            if (fresh.isNotEmpty()) {
-                client.addGeofences(request(fresh, GeofencingRequest.INITIAL_TRIGGER_DWELL), intent)
-            }
-            // Also when the phone is there already, so that leaving soon
-            // after counts: two minutes there confirm it was.
-            if (leaving.isNotEmpty()) {
-                client.addGeofences(request(leaving, GeofencingRequest.INITIAL_TRIGGER_DWELL), intent)
+            val adding = listOfNotNull(
+                add(context, client, arriving - fresh.toSet(), 0),
+                add(context, client, fresh, GeofencingRequest.INITIAL_TRIGGER_DWELL),
+                // Also when the phone is there already, so that leaving
+                // soon after counts: two minutes there confirm it was.
+                add(context, client, leaving, GeofencingRequest.INITIAL_TRIGGER_DWELL),
+            )
+            if (adding.isEmpty()) {
+                done()
+            } else {
+                Tasks.whenAllComplete(adding).addOnCompleteListener {
+                    // Location off, say: the places failed are not noted, so
+                    // the retry adds them. Once per registration, so that
+                    // its delay doubles once.
+                    if (adding.any { !it.isSuccessful }) retryLater(context)
+                    done()
+                }
             }
         }
+        if (removal == null) addAll() else removal.addOnCompleteListener { addAll() }
+    }
+
+    /** Adds [fences] to Android, noting them once it took them; null for none. */
+    @SuppressLint("MissingPermission")
+    private fun add(
+        context: Context,
+        client: GeofencingClient,
+        fences: List<JSONObject>,
+        initialTrigger: Int,
+    ): Task<Void>? {
+        if (fences.isEmpty()) return null
+        return client.addGeofences(request(fences, initialTrigger), geofenceIntent(context))
+            .addOnSuccessListener { noteRegistered(context, fences) }
+    }
+
+    /**
+     * Android dropped every place, as when location is turned off
+     * ([GeofenceStatusCodes.GEOFENCE_NOT_AVAILABLE]): they are added again
+     * by the next registration, tried in a while.
+     */
+    fun onPlacesLost(context: Context) {
+        forgetPlaces(context)
+        retryLater(context)
+    }
+
+    /**
+     * Forgets what Android held, and that the phone was at any leaving
+     * place: it may have left while Android was not watching.
+     */
+    private fun forgetPlaces(context: Context) {
+        forgetRegistered(context)
+        prefs(context).edit().remove(KEY_PRESENT).apply()
+    }
+
+    /** Forgets that Android holds [ids], or any place without them. */
+    @Synchronized
+    private fun forgetRegistered(context: Context, ids: Collection<String>? = null) {
+        if (ids == null) {
+            prefs(context).edit().remove(KEY_REGISTERED).apply()
+            return
+        }
+        val registered = JSONObject(prefs(context).getString(KEY_REGISTERED, "{}")!!)
+        ids.forEach { registered.remove(it) }
+        prefs(context).edit().putString(KEY_REGISTERED, registered.toString()).apply()
+    }
+
+    @Synchronized
+    private fun noteRegistered(context: Context, fences: List<JSONObject>) {
+        val registered = JSONObject(prefs(context).getString(KEY_REGISTERED, "{}")!!)
+        fences.forEach { registered.put(it.getString("id"), signature(it)) }
+        val armed = prefs(context).getStringSet(KEY_ARMED, emptySet())!! +
+            fences.filter { it.has("notBefore") }.map { key(it) }
+        prefs(context).edit()
+            .putString(KEY_REGISTERED, registered.toString())
+            .putStringSet(KEY_ARMED, armed)
+            .remove(KEY_RETRY_DELAY)
+            .apply()
+    }
+
+    private fun registered(context: Context): Map<String, String> {
+        val registered = JSONObject(prefs(context).getString(KEY_REGISTERED, "{}")!!)
+        return registered.keys().asSequence().associateWith { registered.getString(it) }
+    }
+
+    /** What Android was given for [fence]: a change means adding it anew. */
+    private fun signature(fence: JSONObject) = "${key(fence)}|${fence.getDouble("radius")}"
+
+    /** Registers again in a while ([GeofenceArmReceiver]), later each time it fails. */
+    private fun retryLater(context: Context) {
+        val delay = prefs(context).getLong(KEY_RETRY_DELAY, RETRY_MS)
+        prefs(context).edit().putLong(KEY_RETRY_DELAY, (delay * 2).coerceAtMost(RETRY_MAX_MS)).apply()
+        context.getSystemService(AlarmManager::class.java).setAndAllowWhileIdle(
+            AlarmManager.RTC_WAKEUP,
+            System.currentTimeMillis() + delay,
+            retryIntent(context),
+        )
     }
 
     private fun request(fences: List<JSONObject>, initialTrigger: Int): GeofencingRequest =
@@ -181,113 +405,152 @@ object GeofenceReminders {
     }
 
     /**
-     * Android reported [ids] staying at (dwell) or leaving ([transition]) a
-     * place, from [location]: remind of the arrivals and departures the
-     * position bears out, note the stays at leaving places, check the unsure
-     * ones with a fresh fix, then call [done].
+     * Android reported the phone staying at (dwell) or leaving
+     * ([transition]) the places [ids], from [reported]: checks each with a
+     * fresh fix, then calls [done].
      */
     fun onTransition(
         context: Context,
         ids: List<String>,
         transition: Int,
-        location: Location?,
+        reported: Location?,
         done: () -> Unit,
     ) {
         val byId = fences(context).associateBy { it.getString("id") }
         val fired = firedKeys(context)
-        val now = System.currentTimeMillis()
-        val triggered = ids.mapNotNull { byId[it] }
-            .filter { key(it) !in fired && notBefore(it) <= now }
-        val exit = transition == Geofence.GEOFENCE_TRANSITION_EXIT
         val present = present(context)
-        // A stay at a leaving place only notes that the phone was there.
-        val stays = triggered.filter { it.getBoolean("leaving") && !exit }
-        val transitions = (triggered - stays.toSet()).filter {
-            when {
-                // Android's own "inside" may have come from a fix kilometres
-                // wide; without a stay confirmed here there was no departure.
-                it.getBoolean("leaving") -> exit && key(it) in present
-                else -> !exit
+        val now = System.currentTimeMillis()
+        val exit = transition == Geofence.GEOFENCE_TRANSITION_EXIT
+        val checks = ids.mapNotNull { byId[it] }
+            .filter { key(it) !in fired && notBefore(it) <= now }
+            .mapNotNull { fence ->
+                val leaving = fence.getBoolean("leaving")
+                when {
+                    !exit -> Check(fence, if (leaving) Kind.STAY else Kind.ARRIVE, attempt = 0)
+                    // Android's own "inside" may have come from a fix
+                    // kilometres wide; without a stay confirmed here there
+                    // was no departure.
+                    leaving && key(fence) in present -> Check(fence, Kind.LEAVE, attempt = 0)
+                    else -> null
+                }
             }
-        }
-        val unsureStays = stays.filter { !notePresence(context, it, verify(it, location, inside = true)) }
-        val unsure = mutableListOf<JSONObject>()
-        val confirmed = mutableListOf<JSONObject>()
-        for (fence in transitions) {
-            when (verify(fence, location, inside = !fence.getBoolean("leaving"))) {
-                Verdict.YES -> confirmed.add(fence)
-                Verdict.UNSURE -> unsure.add(fence)
-                Verdict.NO -> {}
-            }
-        }
-        onTriggered(context, confirmed)
-        if (unsure.isEmpty() && unsureStays.isEmpty()) {
+        if (checks.isEmpty()) {
             done()
             return
         }
-        freshFix(context) { fix ->
-            // A stay still unsure counts as none; Android reports the next.
-            unsureStays.forEach { notePresence(context, it, verify(it, fix, inside = true)) }
-            val again = mutableListOf<JSONObject>()
-            val nowConfirmed = unsure.filter {
-                when (verify(it, fix, inside = !it.getBoolean("leaving"))) {
-                    Verdict.YES -> true
-                    Verdict.UNSURE -> { again.add(it); false }
-                    Verdict.NO -> false
-                }
+        // Measured anew, never the very position Android reported.
+        freshFix(context, maxAgeMs = 0) { fix ->
+            val wrong = settle(context, checks, fix, reported)
+            startOver(context, wrong, done)
+        }
+    }
+
+    /** Makes the checks that are due again, with a fresh fix. */
+    fun recheck(context: Context, done: () -> Unit) {
+        val now = System.currentTimeMillis()
+        val (due, later) = pendingChecks(context).partition { it.getLong("due") <= now + 30_000 }
+        savePendingChecks(context, later)
+        val byKey = fences(context).associateBy { key(it) }
+        val fired = firedKeys(context)
+        val present = present(context)
+        val checks = due.mapNotNull { stored ->
+            val fence = byKey[stored.getString("key")] ?: return@mapNotNull null
+            val kind = Kind.valueOf(stored.getString("kind"))
+            if (key(fence) in fired || (kind == Kind.LEAVE && key(fence) !in present)) return@mapNotNull null
+            // Missed by far, as the phone was off: where it is now says
+            // nothing about then.
+            if (stored.getLong("due") < now - CHECK_STALE_MS) {
+                if (kind == Kind.LEAVE) notePresence(context, fence, false)
+                return@mapNotNull null
             }
-            onTriggered(context, nowConfirmed)
-            checkLater(context, again.map { key(it) }, attempt = 1)
+            Check(fence, kind, stored.getInt("attempt"))
+        }
+        if (checks.isEmpty()) {
             done()
+            return
+        }
+        freshFix(context, maxAgeMs = RECHECK_MAX_AGE_MS) { fix ->
+            val wrong = settle(context, checks, fix, reported = null)
+            startOver(context, wrong, done)
         }
     }
 
     /**
-     * Notes whether the phone is at the leaving place [fence], as [verdict]
-     * says; false if the verdict was unsure and nothing was noted.
+     * Decides [checks] by [fix]: reminds of arrivals and departures it bears
+     * out, notes stays, and asks again later about those still unsure.
+     * Returns the places Android is wrong about.
      */
-    private fun notePresence(context: Context, fence: JSONObject, verdict: Verdict): Boolean {
-        val present = present(context)
-        val updated = when (verdict) {
-            Verdict.YES -> present + key(fence)
-            // Clearly elsewhere now: a departure reported later would not
-            // be from a stay there.
-            Verdict.NO -> present - key(fence)
-            Verdict.UNSURE -> return false
+    private fun settle(
+        context: Context,
+        checks: List<Check>,
+        fix: Location?,
+        reported: Location?,
+    ): List<JSONObject> {
+        val reminded = mutableListOf<JSONObject>()
+        val unsure = mutableListOf<Check>()
+        val wrong = mutableListOf<JSONObject>()
+        for (check in checks) {
+            when (judge(check, fix, reported)) {
+                Verdict.YES -> if (check.kind == Kind.STAY) notePresence(context, check.fence, true) else reminded.add(check.fence)
+                Verdict.NO -> {
+                    // Clearly elsewhere now: a departure reported later
+                    // would not be from a stay there.
+                    if (check.kind == Kind.STAY) notePresence(context, check.fence, false)
+                    wrong.add(check.fence)
+                }
+                Verdict.UNSURE -> unsure.add(check)
+            }
         }
-        prefs(context).edit().putStringSet(KEY_PRESENT, updated).apply()
-        return true
+        onTriggered(context, reminded)
+        checkLater(context, unsure)
+        return wrong
     }
 
-    /** Checks transitions left unsure again, with a fresh fix. */
-    fun recheck(context: Context, done: () -> Unit) {
-        val checks = JSONObject(prefs(context).getString(KEY_CHECKS, "{}")!!)
-        prefs(context).edit().remove(KEY_CHECKS).apply()
-        val fired = firedKeys(context)
-        val present = present(context)
-        val pending = fences(context).filter {
-            checks.has(key(it)) && key(it) !in fired &&
-                (!it.getBoolean("leaving") || key(it) in present)
-        }
-        if (pending.isEmpty()) {
+    /**
+     * Gives the places [wrong] to Android anew, then calls [done]: Android
+     * still believes the phone on the side it reported, and would not
+     * report a real arrival or departure until it was proven wrong.
+     */
+    private fun startOver(context: Context, wrong: List<JSONObject>, done: () -> Unit) {
+        val now = System.currentTimeMillis()
+        val restarted = JSONObject(prefs(context).getString(KEY_RESTARTED, "{}")!!)
+        val due = wrong.filter { now - restarted.optLong(key(it), 0L) > RESTART_INTERVAL_MS }
+        if (due.isEmpty()) {
             done()
             return
         }
-        freshFix(context) { fix ->
-            val confirmed = mutableListOf<JSONObject>()
-            for (fence in pending) {
-                when (verify(fence, fix, inside = !fence.getBoolean("leaving"))) {
-                    Verdict.YES -> confirmed.add(fence)
-                    Verdict.UNSURE -> checkLater(context, listOf(key(fence)), checks.getInt(key(fence)) + 1)
-                    Verdict.NO -> {}
-                }
-            }
-            onTriggered(context, confirmed)
-            done()
-        }
+        // Only the places still watched, so the record stays small.
+        val watched = fences(context).map { key(it) }.toSet()
+        val kept = JSONObject()
+        restarted.keys().asSequence().filter { it in watched }.forEach { kept.put(it, restarted.getLong(it)) }
+        due.forEach { kept.put(key(it), now) }
+        prefs(context).edit().putString(KEY_RESTARTED, kept.toString()).apply()
+        forgetRegistered(context, due.map { it.getString("id") })
+        register(context, done = done)
     }
 
     private enum class Verdict { YES, NO, UNSURE }
+
+    /**
+     * What the fresh [fix] says about [check]. Only where it is too vague or
+     * missing, the precise position Android [reported] with may confirm it,
+     * if recent: never deny it, as a fix that only Android saw is what led
+     * astray before.
+     */
+    private fun judge(check: Check, fix: Location?, reported: Location?): Verdict {
+        val inside = check.kind != Kind.LEAVE
+        val fresh = verify(check.fence, fix, inside)
+        if (fresh != Verdict.UNSURE || reported == null) return fresh
+        val age = SystemClock.elapsedRealtimeNanos() - reported.elapsedRealtimeNanos
+        if (age > REPORTED_MAX_AGE_NANOS) return Verdict.UNSURE
+        return if (verify(check.fence, reported, inside) == Verdict.YES) Verdict.YES else Verdict.UNSURE
+    }
+
+    private fun notePresence(context: Context, fence: JSONObject, there: Boolean) {
+        val present = present(context)
+        val updated = if (there) present + key(fence) else present - key(fence)
+        prefs(context).edit().putStringSet(KEY_PRESENT, updated).apply()
+    }
 
     /**
      * Whether [location] shows the phone [inside] [fence] or outside it;
@@ -306,7 +569,8 @@ object GeofenceReminders {
         // Clearly on the wrong side, however vague the position.
         if (inside && distance - accuracy > radius) return Verdict.NO
         if (!inside && distance + accuracy < radius) return Verdict.NO
-        if (accuracy > maxOf(radius, MIN_ACCURACY_LIMIT)) return Verdict.UNSURE
+        val limit = maxOf(radius, MIN_ACCURACY_LIMIT).coerceAtMost(MAX_ACCURACY_LIMIT)
+        if (accuracy > limit) return Verdict.UNSURE
         return when {
             inside && distance <= radius -> Verdict.YES
             !inside && distance > radius -> Verdict.YES
@@ -314,16 +578,21 @@ object GeofenceReminders {
         }
     }
 
-    /** The position now, with GPS if need be; null without one in time. */
+    /**
+     * The position now, with GPS if need be, at most [maxAgeMs] old; null
+     * without one in time. The 20 s fit the minute Android gives a receiver
+     * of a broadcast sent in the background, as Play services' and the
+     * alarms' are.
+     */
     @SuppressLint("MissingPermission")
-    private fun freshFix(context: Context, done: (Location?) -> Unit) {
+    private fun freshFix(context: Context, maxAgeMs: Long, done: (Location?) -> Unit) {
         if (!hasPermission(context)) {
             done(null)
             return
         }
         val request = CurrentLocationRequest.Builder()
             .setPriority(Priority.PRIORITY_HIGH_ACCURACY)
-            .setMaxUpdateAgeMillis(30_000)
+            .setMaxUpdateAgeMillis(maxAgeMs)
             .setDurationMillis(20_000)
             .build()
         LocationServices.getFusedLocationProviderClient(context)
@@ -331,18 +600,56 @@ object GeofenceReminders {
             .addOnCompleteListener { task -> done(if (task.isSuccessful) task.result else null) }
     }
 
-    /** Asks again in a while for [keys], up to [CHECK_ATTEMPTS] times. */
-    private fun checkLater(context: Context, keys: List<String>, attempt: Int) {
-        if (keys.isEmpty() || attempt > CHECK_ATTEMPTS) return
-        val checks = JSONObject(prefs(context).getString(KEY_CHECKS, "{}")!!)
-        keys.forEach { checks.put(it, attempt) }
-        prefs(context).edit().putString(KEY_CHECKS, checks.toString()).apply()
+    /** Asks about [checks] again after their next delay, as long as attempts are left. */
+    private fun checkLater(context: Context, checks: List<Check>) {
+        if (checks.isEmpty()) return
+        val now = System.currentTimeMillis()
+        val pending = pendingChecks(context).toMutableList()
+        for (check in checks) {
+            val next = check.attempt + 1
+            // One check per place and kind: a newer report replaces it.
+            pending.removeAll { it.getString("key") == key(check.fence) && it.getString("kind") == check.kind.name }
+            if (next > CHECK_DELAYS_MINUTES.size) {
+                // Never made out: a stay that cannot be confirmed later
+                // should not let a departure remind days after.
+                if (check.kind == Kind.LEAVE) notePresence(context, check.fence, false)
+                continue
+            }
+            pending.add(
+                JSONObject()
+                    .put("key", key(check.fence))
+                    .put("kind", check.kind.name)
+                    .put("attempt", next)
+                    .put("due", now + CHECK_DELAYS_MINUTES[next - 1] * 60_000),
+            )
+        }
+        savePendingChecks(context, pending)
+    }
+
+    private fun pendingChecks(context: Context): List<JSONObject> {
+        val array = JSONArray(prefs(context).getString(KEY_CHECKS, "[]"))
+        return (0 until array.length()).map { array.getJSONObject(it) }
+    }
+
+    /** Stores [pending] and wakes [GeofenceCheckReceiver] when the first is due. */
+    private fun savePendingChecks(context: Context, pending: List<JSONObject>) {
+        prefs(context).edit()
+            .putString(KEY_CHECKS, JSONArray(pending).toString())
+            .remove(KEY_OLD_CHECKS)
+            .apply()
         val alarms = context.getSystemService(AlarmManager::class.java)
-        alarms.setAndAllowWhileIdle(
-            AlarmManager.RTC_WAKEUP,
-            System.currentTimeMillis() + CHECK_INTERVAL_MS,
-            checkIntent(context),
-        )
+        val next = pending.minOfOrNull { it.getLong("due") }
+        if (next == null) {
+            alarms.cancel(checkIntent(context))
+            return
+        }
+        // Exact where allowed: Android 12+ gives an app it rates as used
+        // rarely only one or two inexact alarms an hour.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarms.canScheduleExactAlarms()) {
+            alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, checkIntent(context))
+        } else {
+            alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, checkIntent(context))
+        }
     }
 
     /**
@@ -512,13 +819,26 @@ object GeofenceReminders {
         Intent(context, GeofenceCheckReceiver::class.java),
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
     )
+
+    private fun retryIntent(context: Context): PendingIntent = PendingIntent.getBroadcast(
+        context,
+        4,
+        Intent(context, GeofenceArmReceiver::class.java),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
 }
 
 /** Receives arrivals and departures from Play services. */
 class GeofenceReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val event = GeofencingEvent.fromIntent(intent) ?: return
-        if (event.hasError()) return
+        if (event.hasError()) {
+            // Location was turned off, and Play services dropped every place.
+            if (event.errorCode == GeofenceStatusCodes.GEOFENCE_NOT_AVAILABLE) {
+                GeofenceReminders.onPlacesLost(context)
+            }
+            return
+        }
         val ids = event.triggeringGeofences?.map { it.requestId } ?: return
         // A fresh fix may take a while; Android gives a receiver a minute.
         val pending = goAsync()
@@ -531,10 +851,12 @@ class GeofenceReceiver : BroadcastReceiver() {
     }
 }
 
-/** Registers places whose time has come. */
+/** Registers places whose time has come, or that failed to register before. */
 class GeofenceArmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        GeofenceReminders.register(context)
+        // Kept alive until Play services took the places.
+        val pending = goAsync()
+        GeofenceReminders.register(context) { pending.finish() }
     }
 }
 
@@ -556,6 +878,7 @@ class HeldReminderReceiver : BroadcastReceiver() {
 /** Geofences do not survive a reboot or an app update. */
 class GeofenceBootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        GeofenceReminders.register(context)
+        val pending = goAsync()
+        GeofenceReminders.register(context, all = true) { pending.finish() }
     }
 }

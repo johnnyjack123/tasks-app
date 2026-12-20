@@ -130,6 +130,7 @@ void main() {
     expect(result, BackgroundSyncResult.synced);
     expect((await settings.load())['account.folder'], 'Tasks (2)');
     expect(server.files.keys, contains('Tasks (2)/data/places/Zuhause.json'));
+    expect(server.fileText('Tasks (2)/README.txt'), contains('Tasks'));
     expect(server.files.keys.where((p) => p.startsWith('Tasks/')), [
       'Tasks/',
       'Tasks/shopping.txt',

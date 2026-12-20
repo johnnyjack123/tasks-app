@@ -547,6 +547,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get appFolderOk => 'Got it';
 
   @override
+  String get appFolderReadme =>
+      'This folder belongs to the app “Tasks”.\n\nThe app keeps the attachments of your tasks here (one folder per task), and in “data” your saved places and settings, so that they are the same on all your devices. It writes here all the time.\n\nPlease don’t rename, move, delete or change anything in it, and better not share the folder: every attachment is in it. The hidden file “.tasks-app” tells each device that the folder is the app’s.\n\nFiles no task links to any more are deleted by the app 14 days later.';
+
+  @override
   String get syncNow => 'Sync now';
 
   @override

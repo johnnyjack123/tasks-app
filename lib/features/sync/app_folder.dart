@@ -3,8 +3,10 @@
 /// that folder.
 library;
 
+import 'dart:async';
 import 'dart:io';
 
+import '../../l10n/app_localizations.dart';
 import 'dav_client.dart';
 import 'nextcloud_account.dart';
 
@@ -16,6 +18,60 @@ const appFolderName = 'Tasks';
 /// same name the user made, so every device of the account finds the same
 /// one. Nextcloud's web pages leave it out unless hidden files are shown.
 const appFolderMarker = '.tasks-app';
+
+/// A note in the app's folder for whoever opens it in Nextcloud: what the
+/// folder is for, and to leave it be.
+const appFolderReadme = 'README.txt';
+
+/// [appFolderReadme]'s text, in every language of the app, as the devices
+/// of one account may each speak another.
+String appFolderReadmeText() {
+  final texts = [
+    for (final locale in AppLocalizations.supportedLocales)
+      lookupAppLocalizations(locale).appFolderReadme,
+  ];
+  return '${texts.join('\n\n----\n\n')}\n';
+}
+
+/// The app folders, by files root and name, whose [appFolderReadme] this
+/// process wrote or found.
+final _readmeDone = <String>{};
+
+/// Puts [appFolderReadme] into [account]'s app folder unless a file of that
+/// name is there, which stays as it is. Once per folder and process, not
+/// at every sync; a problem waits for the next one, as the note is no
+/// reason for a sync to fail.
+Future<void> ensureAppFolderReadme(
+  NextcloudAccount account, {
+  HttpClient? client,
+}) async {
+  final folder = account.folder;
+  if (folder == null) return;
+  final id = '${account.filesRoot}|$folder';
+  if (_readmeDone.contains(id)) return;
+  final dav = DavClient(account, client: client);
+  try {
+    final href =
+        '${account.filesRoot.path}/${Uri.encodeComponent(folder)}/'
+        '$appFolderReadme';
+    try {
+      await dav.put(
+        href,
+        appFolderReadmeText(),
+        contentType: 'text/plain; charset=utf-8',
+      );
+    } on PreconditionFailed {
+      // There already, perhaps changed by the user: left alone.
+    }
+    _readmeDone.add(id);
+  } on DavException {
+    // Offline or refused: the next sync tries again.
+  } on TimeoutException {
+    // Likewise.
+  } finally {
+    dav.close();
+  }
+}
 
 const _markerText =
     'This folder belongs to the Tasks app: the attachments of tasks, saved '

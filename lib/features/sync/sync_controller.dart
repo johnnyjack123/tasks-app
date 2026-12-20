@@ -57,6 +57,7 @@ class SyncController extends ChangeNotifier {
       if (account != given && accounts.account == given) {
         accounts.account = account;
       }
+      await ensureAppFolderReadme(account);
       await beforeSync?.call(account);
       final dav = DavClient(account);
       try {

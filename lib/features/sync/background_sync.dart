@@ -82,6 +82,7 @@ Future<BackgroundSyncResult> runBackgroundSync({
     if (ready.folder != account.folder) {
       await settings.save({accountFolderKey: ready.folder!});
     }
+    await ensureAppFolderReadme(ready).timeout(timeout);
     final client = dav = DavClient(ready);
     // Files dropped on a task while offline go up with it.
     await attachments?.uploadPendingFor(ready).timeout(timeout);

@@ -548,6 +548,10 @@ class AppLocalizationsDe extends AppLocalizations {
   String get appFolderOk => 'Verstanden';
 
   @override
+  String get appFolderReadme =>
+      'Dieser Ordner gehört zur App „Tasks“.\n\nDie App legt hier die Anhänge deiner Aufgaben ab (ein Ordner je Aufgabe) und in „data“ deine gespeicherten Orte und Einstellungen, damit sie auf all deinen Geräten gleich sind. Sie schreibt laufend hinein.\n\nBitte nichts darin umbenennen, verschieben, löschen oder ändern, und den Ordner besser nicht teilen: Alle Anhänge liegen darin. Die versteckte Datei „.tasks-app“ zeigt jedem Gerät, dass der Ordner der App gehört.\n\nDateien, auf die keine Aufgabe mehr verweist, löscht die App 14 Tage später selbst.';
+
+  @override
   String get syncNow => 'Jetzt synchronisieren';
 
   @override

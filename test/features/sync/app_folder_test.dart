@@ -203,6 +203,39 @@ void main() {
     });
   });
 
+  group('the note in the app folder', () {
+    late FakeCalDav server;
+    setUp(() async => server = await FakeCalDav.start());
+    tearDown(() => server.close());
+
+    test('goes in once, in every language', () async {
+      server.files['Tasks/'] = const [];
+      await ensureAppFolderReadme(server.account);
+      final text = server.fileText('Tasks/$appFolderReadme')!;
+      expect(text, contains('Dieser Ordner gehört zur App'));
+      expect(text, contains('This folder belongs to the app'));
+      // Not asked again in this run of the app.
+      final before = server.requests.length;
+      await ensureAppFolderReadme(server.account);
+      expect(server.requests.length, before);
+    });
+
+    test('one there already stays as it is', () async {
+      server.files['Tasks/'] = const [];
+      server.putFile('Tasks/$appFolderReadme', 'my own notes');
+      await ensureAppFolderReadme(server.account);
+      expect(server.fileText('Tasks/$appFolderReadme'), 'my own notes');
+    });
+
+    test('nothing without an app folder, and no failure offline', () async {
+      await ensureAppFolderReadme(server.account.withFolder(null));
+      expect(server.requests, isEmpty);
+      // The folder is missing, so the server refuses: tried again later.
+      await ensureAppFolderReadme(server.account.withFolder('Gone'));
+      expect(server.fileText('Gone/$appFolderReadme'), isNull);
+    });
+  });
+
   group('files on this device', () {
     final sep = Platform.pathSeparator;
     final base = '${Directory.systemTemp.path}${sep}tasks${sep}pending';

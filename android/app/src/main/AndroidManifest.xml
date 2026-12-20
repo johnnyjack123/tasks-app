@@ -77,10 +77,6 @@
         </receiver>
         <!-- The widget's taps and "+" (WidgetActions.kt), each in a task of
              its own, so the app does not come up behind them. -->
-        <!-- A ticked check box of a widget row, from Android 12 on. -->
-        <receiver
-            android:name=".WidgetTickReceiver"
-            android:exported="false" />
         <activity
             android:name=".WidgetClickActivity"
             android:exported="false"

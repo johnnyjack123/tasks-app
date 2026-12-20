@@ -6,6 +6,7 @@ import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.widget.RemoteViews
 import androidx.work.Data
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
@@ -23,15 +24,19 @@ import java.util.concurrent.TimeUnit
 
 /**
  * Where a tap on a row of the home-screen widget goes. A widget's list has
- * a single tap template for all its rows, so both taps, open and tick off,
- * start this activity, which shows nothing (Theme.NoDisplay) and passes on.
+ * a single tap template for all its rows, so every tap, open or tick off,
+ * starts this activity, which shows nothing (Theme.NoDisplay) and passes on.
+ * In a task of its own (manifest), so a tick does not bring the app up.
  */
 class WidgetClickActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val taskId = intent.getStringExtra(GeofenceReminders.EXTRA_TASK_ID)
         if (taskId != null) {
-            if (intent.getBooleanExtra(EXTRA_COMPLETE, false)) {
+            if (intent.hasExtra(RemoteViews.EXTRA_CHECKED)) {
+                // A row's check box, from Android 12 on.
+                TasksWidget.tick(this, taskId, intent.getBooleanExtra(RemoteViews.EXTRA_CHECKED, true))
+            } else if (intent.getBooleanExtra(EXTRA_COMPLETE, false)) {
                 TasksWidget.complete(this, taskId)
             } else {
                 startActivity(

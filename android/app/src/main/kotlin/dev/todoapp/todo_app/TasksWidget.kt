@@ -4,7 +4,6 @@ import android.app.Activity
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
-import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -135,11 +134,29 @@ object TasksWidget {
     }
 
     /**
-     * The check box of [taskId] was ticked (Android 12 on): the row stays,
-     * checked, until [finishCompleting], [LINGER_MS] later. Returns when,
-     * which tells this tick from a later one of the same task.
+     * The check box of [taskId] was ticked or unticked (Android 12 on); the
+     * launcher has changed the box and runs its animation already.
+     *
+     * The linger is a post, not a wait: the second tap that takes a tick
+     * back must not wait behind it. A process ended meanwhile leaves the end
+     * to the next update ([finishStale]).
      */
-    fun startCompleting(context: Context, taskId: String): Long {
+    fun tick(context: Context, taskId: String, checked: Boolean) {
+        if (!checked) {
+            stopCompleting(context, taskId)
+            return
+        }
+        val since = startCompleting(context, taskId)
+        val app = context.applicationContext
+        main.postDelayed({ finishCompleting(app, taskId, since) }, LINGER_MS)
+    }
+
+    /**
+     * The row of [taskId] stays, checked, until [finishCompleting],
+     * [LINGER_MS] later. Returns when, which tells this tick from a later
+     * one of the same task.
+     */
+    private fun startCompleting(context: Context, taskId: String): Long {
         val now = System.currentTimeMillis()
         val completing = stamps(context, KEY_COMPLETING)
         completing[taskId] = now
@@ -150,7 +167,7 @@ object TasksWidget {
     }
 
     /** The check box of [taskId] was unticked while its row lingered. */
-    fun stopCompleting(context: Context, taskId: String) {
+    private fun stopCompleting(context: Context, taskId: String) {
         val completing = stamps(context, KEY_COMPLETING)
         if (completing.remove(taskId) == null) return
         setStamps(context, KEY_COMPLETING, completing)
@@ -165,7 +182,7 @@ object TasksWidget {
      * app's ticks it off in the database, which takes a moment; the
      * snapshot it sends then no longer has it.
      */
-    fun finishCompleting(context: Context, taskId: String, since: Long) {
+    private fun finishCompleting(context: Context, taskId: String, since: Long) {
         if (!moveToGone(context, taskId, since)) return
         redraw(context)
         redrawLater(context, FADE_MS)
@@ -294,20 +311,7 @@ object TasksWidget {
             rows.addItem(id.hashCode().toLong(), checkRow(context, task, accent, tick))
         }
         views.setRemoteAdapter(R.id.widget_list, rows.build())
-        // A list has one template for all its rows' taps. A broadcast, so a
-        // tick starts nothing; a tap that opens the task starts the app from
-        // there (WidgetTickReceiver).
-        views.setPendingIntentTemplate(
-            R.id.widget_list,
-            PendingIntent.getBroadcast(
-                context,
-                widgetId,
-                Intent(context, WidgetTickReceiver::class.java),
-                // Mutable: a row fills in its task, the launcher whether the
-                // box is checked.
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
-            ),
-        )
+        views.setPendingIntentTemplate(R.id.widget_list, rowTaps(context, widgetId))
         val open = tasks.count { it.getString("id").let { id -> id !in completing && id !in gone } }
         views.setTextViewText(R.id.widget_count, if (source == null) "" else "$open")
     }
@@ -389,20 +393,23 @@ object TasksWidget {
         service.data = Uri.parse(service.toUri(Intent.URI_INTENT_SCHEME))
         @Suppress("DEPRECATION")
         views.setRemoteAdapter(R.id.widget_list, service)
-
-        // The rows' taps, to open or tick off, go through one activity: a
-        // list has one template for all its rows.
-        views.setPendingIntentTemplate(
-            R.id.widget_list,
-            PendingIntent.getActivity(
-                context, widgetId,
-                Intent(context, WidgetClickActivity::class.java)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                // Mutable: each row fills in what and which task.
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
-            ),
-        )
+        views.setPendingIntentTemplate(R.id.widget_list, rowTaps(context, widgetId))
     }
+
+    /**
+     * Where the rows' taps go, to open or tick off: a list has one template
+     * for all its rows. An activity ([WidgetClickActivity]), not a
+     * broadcast, though a tick opens nothing: a receiver may start the app
+     * only if the launcher lets it, and not every launcher does.
+     */
+    private fun rowTaps(context: Context, widgetId: Int): PendingIntent = PendingIntent.getActivity(
+        context, widgetId,
+        Intent(context, WidgetClickActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        // Mutable: a row fills in its task and what to do, the launcher
+        // whether a check box is checked.
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
+    )
 
     /** Above the rows: the list's name, its count's colour, "+". */
     private fun header(context: Context, views: RemoteViews, widgetId: Int, source: JSONObject?) {
@@ -491,43 +498,6 @@ class TasksWidgetProvider : AppWidgetProvider() {
 
     override fun onDeleted(context: Context, ids: IntArray) {
         for (id in ids) TasksWidget.forget(context, id)
-    }
-}
-
-/**
- * Where a tap on a row of the widget goes from Android 12 on: a list has
- * one template for its rows' taps. Its check box, ticked or unticked (the
- * launcher has changed the box and runs its animation already), or the
- * rest of the row, which opens the task.
- */
-class WidgetTickReceiver : BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent) {
-        val taskId = intent.getStringExtra(GeofenceReminders.EXTRA_TASK_ID) ?: return
-        if (!intent.hasExtra(RemoteViews.EXTRA_CHECKED)) {
-            // Android lets this start an activity: the launcher, in front,
-            // sent the broadcast just now.
-            context.startActivity(
-                Intent(context, MainActivity::class.java)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                    .putExtra(GeofenceReminders.EXTRA_TASK_ID, taskId),
-            )
-            return
-        }
-        if (!intent.getBooleanExtra(RemoteViews.EXTRA_CHECKED, true)) {
-            TasksWidget.stopCompleting(context, taskId)
-            return
-        }
-        val since = TasksWidget.startCompleting(context, taskId)
-        // Not held with goAsync: Android hands an app's receivers one
-        // broadcast after the other, the next once the one before has
-        // finished, so a second tap that takes the tick back came only after
-        // the row had gone. A process ended meanwhile leaves the end to the
-        // next update (finishStale).
-        val app = context.applicationContext
-        Handler(Looper.getMainLooper()).postDelayed(
-            { TasksWidget.finishCompleting(app, taskId, since) },
-            TasksWidget.LINGER_MS,
-        )
     }
 }
 

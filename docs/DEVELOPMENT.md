@@ -438,9 +438,12 @@ title lies under an opaque cover with the unstruck one, and the cover moves off 
 title moves back as far (two `ViewFlipper`s): the line seems drawn from start to end, greying the title
 behind it. The row stays for the app's 800 ms (a second tap takes it back, the cover returning), fades,
 and goes; a list does not animate rows, so those below then move up at once. A list's rows share one
-tap template, here a broadcast (`WidgetTickReceiver`), which also opens a tapped task. Its receiver must
-not hold the broadcast (`goAsync`): Android hands an app's receivers one broadcast at a time, so the
-second tap came only after the row had gone. A list may give a row the views another row had, so the
+tap template: the activity `WidgetClickActivity` (no window, a task of its own), which opens a tapped
+task or passes a tick on (`TasksWidget.tick`). Not a broadcast: a receiver may start the app only if
+the launcher lends it the right to, which Launcher3 does but the user's launcher did not (0.17.0, a
+tapped row opened nothing). The linger is a post in the process, never a held broadcast (`goAsync`):
+Android hands an app's receivers one broadcast at a time, so a second tap would come only after the
+row had gone. A list may give a row the views another row had, so the
 flippers are only told what to show as a tick plays (they animate whenever told); otherwise their
 children are shown or hidden directly. Before Android 12 a service hands out the rows, and the tick
 leaves at once. Then a short-lived engine (`WidgetTickWorker`, Dart entry `widgetTickInBackground`) completes the task; like a new task from the sheet, it goes to the app if the

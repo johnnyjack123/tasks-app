@@ -143,7 +143,8 @@ None.
 
 - 0.20.0: `GeofenceReminders.kt` type-checked with kotlinc 2.2.20 against android-37 and the Play
   services jars from the Gradle transforms cache (resources linked with aapt2); README tests added to
-  `app_folder_test.dart` (both languages, once per run, an existing one kept). Not run on a phone.
+  `app_folder_test.dart` (both languages, once per run, an existing one kept); 532 passed, 2 skipped.
+  Released by run 50676420944 (7 assets, all green). Not run on a phone.
 - 0.19.0: `flutter analyze` no issues; `flutter test -j 3` 529 passed, 2 skipped, with
   `test/features/sync/app_folder_test.dart` (guard rules, nothing sent for a refused request, numbered
   folder, a file of the name, second device by marker, takeover, no files), the background run setting

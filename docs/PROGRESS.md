@@ -145,7 +145,8 @@ None.
 ## Verification state
 
 - 0.17.1: widget Kotlin (now with `WidgetActions.kt`) and resources checked locally (kotlinc exit 0,
-  aapt2 link 0), the manifest parsed; no Dart changes. Not run on a device.
+  aapt2 link 0), the manifest parsed; no Dart changes. Released by run 50628631013 (the APK job
+  rerun once after Maven Central answered 429; then all green, 7 assets); CI green. Not run on a device.
 - 0.17.0: the same local checks. Released by run 50616939302 (7 assets, all jobs green, the APK
   included); CI green. On the phone: scrolling, untick and fade fine, a tapped row opened nothing.
 - 0.16.0: `flutter analyze` clean, 502 passed, 2 skipped, run 50545820199; 0.15.0: 500 passed (the

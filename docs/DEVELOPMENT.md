@@ -439,9 +439,10 @@ title moves back as far (two `ViewFlipper`s): the line seems drawn from start to
 behind it. The row stays for the app's 800 ms (a second tap takes it back, the cover returning), fades,
 and goes; a list does not animate rows, so those below then move up at once. A list's rows share one
 tap template: the activity `WidgetClickActivity` (no window, a task of its own), which opens a tapped
-task or passes a tick on (`TasksWidget.tick`). Not a broadcast: a receiver may start the app only if
-the launcher lends it the right to, which Launcher3 does but the user's launcher did not (0.17.0, a
-tapped row opened nothing). The linger is a post in the process, never a held broadcast (`goAsync`):
+task or passes a tick on (`TasksWidget.tick`); an activity, as a receiver may start the app only if
+the launcher lends it the right to. The row's check box is not focusable: a list ignores taps on a row
+that holds a focusable view (`AbsListView.isItemClickable`), so with it a tapped row opened nothing
+(0.17.0 and 0.17.1). The linger is a post in the process, never a held broadcast (`goAsync`):
 Android hands an app's receivers one broadcast at a time, so a second tap would come only after the
 row had gone. A list may give a row the views another row had, so the
 flippers are only told what to show as a tick plays (they animate whenever told); otherwise their

@@ -415,8 +415,17 @@ registered ahead the same way.
 **Against false arrivals:** Android counts a position as inside a place when the place lies within the
 position's uncertainty, so a coarse fix from cell towers, as after a night in airplane mode, can
 "arrive" kilometres away. An arrival therefore needs two minutes inside (`GEOFENCE_TRANSITION_DWELL`),
-and every arrival or departure is checked against the position behind it; one too vague to tell is
-checked with a fresh high-accuracy fix, then up to five more times two minutes apart, before it reminds.
+and since 0.21.0 every report from Android is checked with a fix the phone measures anew
+(`getCurrentLocation`, high accuracy, `maxUpdateAge` 0, so never the very position Android reported).
+Only where that cannot be had in 20 s or is too vague, the position Android reported may confirm, if it
+is precise and at most five minutes old; it never denies. A check still unsure is made again after 2, 3,
+5, 10, 15 and 30 minutes (about an hour, for places reached indoors; a position up to 60 s old will do
+then) and then dropped. "Precise" means an accuracy within the place's radius, at least 100 m and at
+most 200 m. Where the fix shows Android wrong, that place is given to Android anew (`startOver`), as
+Android would otherwise keep believing the phone on the wrong side and miss the real arrival; at most
+once per place in 30 minutes, as a phone lying near a place may have Android report a stay again and
+again. The check alarms are exact (Android 12+ allows an app it rates as rarely used only one or two
+inexact alarms an hour); a check missed by more than two hours, as the phone was off, is dropped.
 
 **Against false departures (0.20.0):** such a coarse "inside" followed by the next good fix outside made
 Android report leaving a place the phone had never been near, and the check, "is the phone outside
@@ -424,6 +433,21 @@ now?", agreed. A leaving place therefore reports stays too (`EXIT | DWELL`, and 
 for when the phone is there already), and a departure reminds only after a stay of two minutes that a
 precise position placed inside (`KEY_PRESENT` in `GeofenceReminders.kt`); a precise position clearly
 elsewhere clears it. Windows already needed a look inside before one outside (`checkPlaces`).
+
+**Against missed arrivals (0.21.0):** Android forgets which side of a place the phone is on, and how long
+it has been there, whenever the place is added. The app used to remove and add every place on each start
+and each change to a task with a place, so opening the app within two minutes of arriving (to look at the
+shopping list, say) lost the arrival. Places are now added and removed only as they change
+(`KEY_REGISTERED`, id → signature), and all anew after a reboot or an app update
+(`GeofenceBootReceiver`), when their `PendingIntent` is gone (a force stop, which some battery savers
+do), when location permission was missing, and once a week, as Play services loses them unnoticed when
+its data is cleared. When location is turned off Play services drops them all
+(`GEOFENCE_NOT_AVAILABLE`); the app then tries again after 30 minutes, as it does after any failed
+registration, doubling the wait up to 12 hours while it keeps failing (it does for good with Google's
+location accuracy off). Each time Android lost the places, the confirmed stays at leaving places go
+too, since the phone may have left unseen. Android's reports can still come minutes late, more so while
+the phone sleeps; polling the position instead would not help, as Android gives apps in the background a
+new position only a few times an hour.
 
 **Saved places:** a place found or taken from the current position can be saved under a name such as
 "Home" (in the place sheet, "Save Place"), or added in Settings → Saved Places → Add Place, where they are

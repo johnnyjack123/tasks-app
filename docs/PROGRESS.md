@@ -144,7 +144,7 @@ None.
 ## Verification state
 
 - 0.21.0: kotlinc type check of `GeofenceReminders.kt` after each review round; analyze clean;
-  532 passed, 2 skipped locally; not run on a phone.
+  532 passed, 2 skipped; run 50682622388 all green, 7 assets. Not run on a phone.
 - 0.20.0: kotlinc type check of `GeofenceReminders.kt` (android-37, Play services jars from the Gradle
   transforms cache), README tests; 532 passed, run 50676420944. 0.19.0: 529 passed with
   `app_folder_test.dart` (guard, numbered folder, marker, takeover) and the notice goldens, run

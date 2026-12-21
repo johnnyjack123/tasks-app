@@ -82,15 +82,22 @@ class AppSettingsStore {
   }
 
   /// Restores [controller] from the stored values, then saves every change
-  /// it reports.
-  Future<void> bindTheme(ThemeController controller) async {
-    applyThemeSettings(controller, await load());
+  /// it reports. [stored]: the values, read once for several bindings at
+  /// startup, where each read of the table delays the first frame.
+  Future<void> bindTheme(
+    ThemeController controller, {
+    Map<String, String>? stored,
+  }) async {
+    applyThemeSettings(controller, stored ?? await load());
     controller.addListener(() => save(themeSettings(controller)));
   }
 
   /// Like [bindTheme], for the UI language.
-  Future<void> bindLanguage(LanguageController controller) async {
-    controller.locale = languageFromSettings(await load());
+  Future<void> bindLanguage(
+    LanguageController controller, {
+    Map<String, String>? stored,
+  }) async {
+    controller.locale = languageFromSettings(stored ?? await load());
     controller.addListener(
       () => save({_language: controller.locale?.languageCode ?? _system}),
     );
@@ -100,9 +107,13 @@ class AppSettingsStore {
   /// sealed by [cipher].
   Future<void> bindAccount(
     AccountController controller,
-    SecretCipher cipher,
-  ) async {
-    controller.account = await accountFromSettings(await load(), cipher);
+    SecretCipher cipher, {
+    Map<String, String>? stored,
+  }) async {
+    controller.account = await accountFromSettings(
+      stored ?? await load(),
+      cipher,
+    );
     controller.addListener(() async {
       final account = controller.account;
       if (account == null) {
@@ -131,8 +142,11 @@ class AppSettingsStore {
   }
 
   /// Like [bindTheme], for the Google client used by the import.
-  Future<void> bindGoogleClient(GoogleClientController controller) async {
-    final values = await load();
+  Future<void> bindGoogleClient(
+    GoogleClientController controller, {
+    Map<String, String>? stored,
+  }) async {
+    final values = stored ?? await load();
     controller.client = GoogleClient(
       id: values[_googleClientId] ?? '',
       secret: values[_googleClientSecret] ?? '',
@@ -144,8 +158,11 @@ class AppSettingsStore {
   }
 
   /// Like [bindTheme], for the reminder settings.
-  Future<void> bindReminders(ReminderSettingsController controller) async {
-    controller.settings = reminderSettingsFrom(await load());
+  Future<void> bindReminders(
+    ReminderSettingsController controller, {
+    Map<String, String>? stored,
+  }) async {
+    controller.settings = reminderSettingsFrom(stored ?? await load());
     controller.addListener(() {
       final settings = controller.settings;
       final deadlines = settings.deadlines;
@@ -160,8 +177,13 @@ class AppSettingsStore {
   }
 
   /// Like [bindTheme], for the places saved under a name.
-  Future<void> bindPlaces(SavedPlacesController controller) async {
-    controller.state = PlacesState.decode((await load())[savedPlacesKey]);
+  Future<void> bindPlaces(
+    SavedPlacesController controller, {
+    Map<String, String>? stored,
+  }) async {
+    controller.state = PlacesState.decode(
+      (stored ?? await load())[savedPlacesKey],
+    );
     controller.addListener(() => save({savedPlacesKey: controller.encode()}));
   }
 

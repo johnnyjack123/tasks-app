@@ -92,14 +92,16 @@ Future<void> main(List<String> args) async {
   final db = _demo ? null : TaskDatabase.open();
   final settings = db == null ? null : AppSettingsStore(db);
   if (settings != null) {
-    await settings.bindTheme(themeController);
-    await settings.bindLanguage(languageController);
+    // Read once for all: nothing is saved until a controller changes.
+    final stored = await settings.load();
+    await settings.bindTheme(themeController, stored: stored);
+    await settings.bindLanguage(languageController, stored: stored);
     if (cipher != null) {
-      await settings.bindAccount(accountController!, cipher);
+      await settings.bindAccount(accountController!, cipher, stored: stored);
     }
-    await settings.bindGoogleClient(googleClient);
-    await settings.bindReminders(reminderSettings);
-    await settings.bindPlaces(savedPlaces);
+    await settings.bindGoogleClient(googleClient, stored: stored);
+    await settings.bindReminders(reminderSettings, stored: stored);
+    await settings.bindPlaces(savedPlaces, stored: stored);
   }
   final ticks = ReminderTicks();
   final notifications = settings == null

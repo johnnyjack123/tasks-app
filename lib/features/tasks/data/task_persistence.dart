@@ -38,7 +38,26 @@ class TaskPersistence implements TaskStoreSink {
     DateTime Function()? clock,
   }) async {
     final lists = await db.select(db.listRecords).get();
-    final tasks = await db.select(db.taskRecords).get();
+    // Every column but the server's copy of each task (`baseIcs`, about a
+    // kilobyte a task), which only the sync reads: this runs before the
+    // app's first frame and in every background run. A row read without
+    // it has it null.
+    final table = db.taskRecords;
+    final columns = [
+      for (final column in table.$columns)
+        if (column != table.baseIcs)
+          column.escapedNameFor(db.typeMapping.dialect),
+    ].join(', ');
+    final tasks = [
+      for (final row
+          in await db
+              .customSelect(
+                'SELECT $columns FROM ${table.actualTableName}',
+                readsFrom: {table},
+              )
+              .get())
+        table.map(row.data),
+    ];
     return TaskPersistence._(
       db,
       clock ?? DateTime.now,

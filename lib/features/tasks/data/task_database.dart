@@ -182,6 +182,10 @@ class TaskDatabase extends _$TaskDatabase {
       // Write-ahead logging keeps the frequent small writes (every
       // keystroke in the notes) cheap and readers unblocked.
       await customStatement('PRAGMA journal_mode = WAL');
+      // With WAL, NORMAL syncs to disk at checkpoints instead of on every
+      // commit. It cannot corrupt the database; a power cut (not an app
+      // crash) may lose the last moments' edits.
+      await customStatement('PRAGMA synchronous = NORMAL');
     },
   );
 

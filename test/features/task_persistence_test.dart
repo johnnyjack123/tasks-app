@@ -145,4 +145,43 @@ void main() {
       ids.last,
     );
   });
+
+  test('tasks from the server keep their creation time, are written '
+      'together and reach the store in one change', () async {
+    final first = await open();
+    final firstStore = first.createStore();
+    final list = firstStore.addList(name: 'Privat');
+    final known = firstStore.addTask(listId: list.id, title: 'Alt');
+    await first.flush();
+    await markSynced(known.id);
+    final created = (await record(known.id))!.createdAt;
+    final persistence = await open();
+    final store = persistence.createStore();
+
+    var changes = 0;
+    store.addListener(() => changes++);
+    for (var i = 0; i < 50; i++) {
+      persistence.acceptRemoteTask(
+        Task(id: 'remote-$i', listId: list.id, title: 'Neu $i', sortOrder: i),
+        href: '/remote.php/dav/calendars/me/privat/remote-$i.ics',
+        etag: '"$i"',
+        ics: 'ICS $i',
+      );
+    }
+    persistence.acceptRemoteTask(
+      known.copyWith(title: 'Alt, vom Server'),
+      href: '/remote.php/dav/calendars/me/privat/${known.id}.ics',
+      etag: '"x"',
+      ics: 'ICS x',
+    );
+    await persistence.flush();
+
+    expect(changes, 1);
+    expect(store.tasksOf(list.id), hasLength(51));
+    final row = (await record(known.id))!;
+    expect(row.title, 'Alt, vom Server');
+    expect(row.etag, '"x"');
+    expect(row.createdAt, created);
+    expect((await record('remote-7'))!.baseIcs, 'ICS 7');
+  });
 }

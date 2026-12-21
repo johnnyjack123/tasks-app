@@ -141,13 +141,15 @@ class SyncEngine {
           .where((l) => l.id == row.id)
           .firstOrNull;
       if (current == null) continue;
-      final merged = local.acceptRemoteList(
-        current.copyWith(
-          name: calendar.name,
-          color: listColorOf(calendar.color) ?? current.color,
-        ),
-        href: href,
+      final remoteVersion = current.copyWith(
+        name: calendar.name,
+        color: listColorOf(calendar.color) ?? current.color,
       );
+      // Unchanged on the server, under the same address: nothing to store,
+      // which would otherwise be a write per list on every run.
+      final merged = remoteVersion == current
+          ? current
+          : local.acceptRemoteList(remoteVersion, href: href);
       if (merged == null) continue;
       final edited =
           local.listDirty(row.id) &
@@ -274,7 +276,9 @@ class SyncEngine {
     }
     // An upload changes the calendar's token; the next run lists the
     // ETags again, finds them all known and stores the new token then.
-    if (complete && !pushed) local.setListToken(listId, link.token);
+    if (complete && !pushed && link.token != link.storedToken) {
+      local.setListToken(listId, link.token);
+    }
   }
 
   Future<void> _pull(String listId, String collection) async {

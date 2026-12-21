@@ -98,6 +98,16 @@ class TaskPersistence implements TaskStoreSink {
   Future<void> _writing = Future.value();
   bool _scheduled = false;
 
+  /// The sync's writes queued since the last local one, which run together
+  /// in one transaction ([_enqueue]); null when none is open.
+  List<Future<void> Function()>? _batch;
+  Future<void>? _batchDone;
+
+  /// Tasks from the server not yet handed to the store, which hears of a
+  /// whole batch at once ([_applyRemoteTasks]).
+  final Map<String, Task> _remoteTasks = {};
+  bool _remoteScheduled = false;
+
   /// A store holding the loaded data that reports its changes back here.
   ///
   /// Repeating tasks left undone while nothing ran move on to today's date
@@ -165,6 +175,8 @@ class TaskPersistence implements TaskStoreSink {
 
   /// Writes everything pending; completes when it is on disk.
   Future<void> flush() {
+    // Sync writes queued after this one must also run after it.
+    _batch = null;
     _writing = _writing.then((_) => _write());
     return _writing;
   }
@@ -177,9 +189,47 @@ class TaskPersistence implements TaskStoreSink {
 
   /// Runs [write] after everything queued before it, in order with the
   /// coalesced edits.
+  ///
+  /// The sync's writes queued one after another share a transaction: each
+  /// on its own would be a commit, and a sync of 2,000 tasks thousands of
+  /// them, with the user's edits waiting behind.
   Future<void> _enqueue(Future<void> Function() write) {
-    _writing = _writing.then((_) => write());
+    if (_batch case final batch?) {
+      batch.add(write);
+      return _batchDone!;
+    }
+    final batch = _batch = [write];
+    _writing = _batchDone = _writing.then((_) {
+      // Writes queued from now on start the next batch.
+      if (identical(_batch, batch)) _batch = null;
+      return _db.transaction(() async {
+        for (final write in batch) {
+          await write();
+        }
+      });
+    });
     return _writing;
+  }
+
+  /// Hands a task from the server to the store with the others of its
+  /// batch: each hand-over notifies every listener (the sidebar's counts,
+  /// the reminder planners), which a pull of hundreds of tasks would
+  /// otherwise repeat hundreds of times.
+  void _applyRemoteTask(Task task) {
+    _remoteTasks[task.id] = task;
+    if (_remoteScheduled) return;
+    _remoteScheduled = true;
+    scheduleMicrotask(_applyRemoteTasks);
+  }
+
+  /// Hands the tasks still waiting to the store; before any other change
+  /// from the server, so the store sees them in order.
+  void _applyRemoteTasks() {
+    _remoteScheduled = false;
+    if (_remoteTasks.isEmpty) return;
+    final tasks = _remoteTasks.values.toList();
+    _remoteTasks.clear();
+    _store?.applyRemote(tasks: tasks);
   }
 
   // The sync's side. Values written to the database are computed when the
@@ -218,27 +268,26 @@ class TaskPersistence implements TaskStoreSink {
     if (merged != local) {
       _tasks[id] = merged;
       _pendingTasks[id]?.value = merged;
-      _store?.applyRemote(tasks: [merged]);
+      _applyRemoteTask(merged);
     }
     _enqueue(() async {
       final current = _tasks[id];
       if (current == null) return;
-      final row = await (_db.select(
-        _db.taskRecords,
-      )..where((t) => t.id.equals(id))).getSingleOrNull();
       final now = _clock().toUtc().millisecondsSinceEpoch;
+      final row = _taskCompanion(current, createdAt: now, now: now).copyWith(
+        href: Value(href),
+        etag: Value(etag),
+        baseIcs: Value(ics),
+        dirtyFields: Value(taskDirty(id)),
+      );
+      // One statement, not a read for the creation time first: a task
+      // already stored keeps its own.
       await _db
           .into(_db.taskRecords)
-          .insertOnConflictUpdate(
-            _taskCompanion(
-              current,
-              createdAt: row?.createdAt ?? now,
-              now: now,
-            ).copyWith(
-              href: Value(href),
-              etag: Value(etag),
-              baseIcs: Value(ics),
-              dirtyFields: Value(taskDirty(id)),
+          .insert(
+            row,
+            onConflict: DoUpdate(
+              (_) => row.copyWith(createdAt: const Value.absent()),
             ),
           );
     });
@@ -266,6 +315,8 @@ class TaskPersistence implements TaskStoreSink {
     _tasks.remove(id);
     _taskDirty.remove(id);
     _pendingTasks.remove(id);
+    _remoteTasks.remove(id);
+    _applyRemoteTasks();
     _store?.applyRemote(removedTasks: [id]);
     _enqueue(
       () => (_db.delete(_db.taskRecords)..where((t) => t.id.equals(id))).go(),
@@ -317,6 +368,7 @@ class TaskPersistence implements TaskStoreSink {
     if (merged != local) {
       _lists[id] = merged;
       _pendingLists[id]?.value = merged;
+      _applyRemoteTasks();
       _store?.applyRemote(lists: [merged]);
     }
     _enqueue(() async {
@@ -365,7 +417,9 @@ class TaskPersistence implements TaskStoreSink {
       _tasks.remove(taskId);
       _taskDirty.remove(taskId);
       _pendingTasks.remove(taskId);
+      _remoteTasks.remove(taskId);
     }
+    _applyRemoteTasks();
     _store?.applyRemote(removedLists: [id], removedTasks: taskIds);
     _enqueue(() async {
       await (_db.delete(

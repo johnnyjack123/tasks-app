@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: 2026-12-20 · v0.21.0: every place report checked with a fresh fix; no lost arrivals on app start_
+_Last updated: 2026-12-21 · v0.22.0: location log to save from the settings; performance pass (sync writes, counts, keyboard)_
 
 ## Where we are
 
@@ -34,9 +34,12 @@ subtasks, details, drag & drop, Mica/Glass and CalDAV sync it has:
 
 ## Next step
 
-The user tests 0.21.0 on the phone: no reminder for a place far away; an arrival still reminds when
-the app is opened right after arriving; one reached indoors reminds within the hour of rechecks; a
-leaving reminder set at the place reminds on leaving after two minutes there.
+The user tests 0.21.0/0.22.0 on the phone over the coming days (they cannot walk about now): no
+reminder for a place far away; an arrival still reminds when the app is opened right after arriving;
+one reached indoors reminds within the hour of rechecks; a leaving reminder set at the place reminds on
+leaving after two minutes there. When one misbehaves they save the location log (Settings → "Standort-
+Protokoll sichern") and hand it over: read its header (permissions, location, Wi-Fi scanning, standby
+bucket) and the lines around the time, see "Location log" in docs/DEVELOPMENT.md.
 `README.txt` appears in their `Tasks` (taken over by 0.19.0, `.tasks-app` in it); the notice shows
 after a new sign-in. Also open from 0.17.2/0.18.0: a tapped
 widget row opening the task, ticks smooth through `WidgetClickActivity`; the attachment cleanup shows
@@ -51,12 +54,9 @@ Nothing.
 
 ## Decisions made this session
 
-- **Widget rows from Android 12 (0.17.0)**: a `ListView` filled by `RemoteCollectionItems` (stable
-  ids), as the user wants to scroll; 0.15/0.16's `animateLayoutChanges` rows jumped anyway. One tap
-  template per list, `WidgetClickActivity` for ticks too. The row's `CheckBox` is `focusable="false"`
-  (0.17.2): a list skips item clicks on rows holding a focusable view (`AbsListView.isItemClickable`).
-  The linger is a `Handler` post (`TasksWidget.tick`), never a held broadcast (they queue per app);
-  `completing`/`gone` stamps keep stale snapshots from bringing rows back.
+- **Widget rows from Android 12 (0.17.0)**: a `ListView` from `RemoteCollectionItems`, one tap template,
+  `WidgetClickActivity` for ticks; the `CheckBox` is not focusable (0.17.2, else item clicks are skipped);
+  the linger is a `Handler` post, never a held broadcast.
 - **Widget "+"** opens the sheet after `QuickAddActivity.onEnterAnimationComplete`; the strike-through
   is an opaque cover sliding off the struck title (`Tick.STRIKING`).
 - **0.12–0.16, in short**: `DavClient.get` asks for `identity` (the user's Apache gzips); deadlines
@@ -77,8 +77,14 @@ Nothing.
   An agent review (two rounds) added: presence dropped whenever Android lost the places; a place
   Android is wrong about is re-added (`startOver`, once per 30 min); retries back off to 12 h; exact
   check alarms; accuracy limit capped at 200 m.
-- **Audit before 1.0.0** (user, 2026-12-20): an independent multi-agent audit once everything known is
-  fixed; none done yet apart from that focused review of `GeofenceReminders.kt`.
+- **Audit before 1.0.0** (user, 2026-12-20/21): an independent multi-agent audit once all features are
+  in; none done yet apart from that focused review of `GeofenceReminders.kt` and the 0.22.0
+  performance review. `/code-review ultra` reviews a diff, not a whole repo; the local `/code-review`
+  takes a path.
+- **Location log (0.22.0)**, the user's idea: `PlaceLog.kt` writes distances only, never coordinates,
+  to `noBackupFilesDir` (2 × 256 KB); saved by the user through the document picker.
+- **Performance (0.22.0)**: two agent reviews (data/sync, rendering); what was done and what was left,
+  with reasons, is in docs/DEVELOPMENT.md "Performance". Goldens stayed pixel-identical.
 - **Departures (0.20.0)**: the user got a leaving reminder for a place kilometres away they had not
   been to (a coarse "inside", then EXIT). A departure needs a confirmed stay (`KEY_PRESENT`). Kotlin
   logic needs Android's Context and Play services: only type-checked with kotlinc.
@@ -92,15 +98,11 @@ Nothing.
   folder starts no extra sync). `FileGuard` is the one gate (`DavClient.send`, every redirect hop and a
   MOVE destination; `NextcloudFiles._request`); it tells the server by host only, as a redirect may
   switch to TLS or another path. Locally only `pendingPath` deletions needed a check (`isInside`).
-- **Attachment cleanup (0.18.0)**, as the user asked ("delayed by two weeks or so, in case I restore
-  it"): `AttachmentCleanup` runs after each sync (app `afterSync`, `runBackgroundSync`), diffing the
-  links of all tasks against the last run's (`attachments.cleanup`, per device), and deletes a file 14
-  days after its link went, then its folder if empty. Only `<app folder>/<title> (<id>)/<file>`
-  (`isDeletable`); the first run only records. A diff, not a hook on deletion, so deletions from other
-  devices and removed attachments count too.
-- **Gradle cache in release.yml**: keyed by Flutter version + Gradle files + `pubspec.lock` with
-  `restore-keys`; the old key never changed, so newer plugin artifacts were fetched every build and
-  Maven Central answered 429 twice on 2026-12-20 (rerun of the failed job fixed it).
+- **Attachment cleanup (0.18.0)**, as the user asked: after each sync, links diffed against the last
+  run's (`attachments.cleanup`); a file goes 14 days after its link, only inside the app folder
+  (`isDeletable`); the first run only records.
+- **Gradle cache in release.yml**: keyed by Flutter version + Gradle files + `pubspec.lock` (a fixed key
+  refetched artifacts; Maven Central answered 429).
 - **Touch rows**: the check circle takes taps over gutter and gap (`AppPressable.hitPadding`).
 - **Builds run on GitHub, not locally** (the user's request: the machine ran out of memory). Each job
   on a runner of its own architecture (`windows-11-arm` for arm64 and for the tests, since goldens are
@@ -143,6 +145,8 @@ None.
 
 ## Verification state
 
+- 0.22.0: kotlinc type check of `GeofenceReminders.kt` + `PlaceLog.kt`; analyze clean; 536 passed, 2
+  skipped locally; goldens unchanged by the performance work (two updated for the log's row).
 - 0.21.0: kotlinc type check of `GeofenceReminders.kt` after each review round; analyze clean;
   532 passed, 2 skipped; run 50682622388 all green, 7 assets. Not run on a phone.
 - 0.20.0: kotlinc type check of `GeofenceReminders.kt` (android-37, Play services jars from the Gradle
@@ -159,6 +163,10 @@ None.
 ---
 
 ## Log
+
+### 2026-12-21
+- v0.22.0: location log (Android) to save from the settings; sync writes batched in transactions,
+  counts cached, keyboard no longer rebuilds the list, fewer requests per sync.
 
 ### 2026-12-20
 - v0.21.0: every Android place report checked with a fresh fix, rechecked for an hour; places added

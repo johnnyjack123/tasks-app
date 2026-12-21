@@ -620,6 +620,38 @@ would not change that on Windows: the compositor lends an app what lies behind i
 pixel shader ([Win2D: `DisplacementMapEffect` is NoComposition](https://microsoft.github.io/Win2D/WinUI2/html/T_Microsoft_Graphics_Canvas_Effects_DisplacementMapEffect.htm)),
 so it can blur the desktop behind the window but not bend it.
 
+### Performance
+
+Reviewed by two agents for 0.22.0 (data and sync; rendering). What came of it, so it is not undone:
+
+- **Writes:** local edits of one event-loop turn share a transaction (`TaskPersistence._write`); the
+  sync's writes queued after each other share one too (`_enqueue`, closed by `flush` to keep the order).
+  A task from the server is one upsert that keeps `createdAt`; unchanged lists and change tokens are
+  not written. `PRAGMA synchronous = NORMAL` with WAL: no corruption, a power cut may lose the last
+  moments.
+- **Store notifications:** tasks pulled in one batch reach the store in one `applyRemote`
+  (`_applyRemoteTask`), as every notification runs the sidebar's counts and the planners.
+- **Counts:** `openCount`, `smartCount` and `subtaskCount` come from one pass cached until the next
+  `notifyListeners` or day (`TaskStore._currentCounts`); every mutation ends in `notifyListeners`.
+- **Keyboard:** the insets change on every frame of the keyboard's slide; only small Builders read
+  them (`TaskPane`, `TaskInspector`), and the list and the form are built once outside them. Read
+  `MediaQuery.*Of` aspects, never `MediaQuery.of`, in widgets with large subtrees.
+- **Hidden pages:** `AppPageTurn` keeps the hidden page built (Offstage); the phone's details let go
+  of their task once turned away (`onSettled`). Each page has its own layer while turning.
+- **Text:** date formats are cached per skeleton and locale (`task_presentation.dart`);
+  `AppTextEndFade` measures again only a paragraph that was cut, and ignores colour changes.
+- **Startup:** the settings table is read once for all bindings in `main`; tasks are loaded without
+  `baseIcs`, which only the sync reads (`syncSnapshot`).
+- **Network:** the calendar home is remembered per process (`DavClient.calendarHome`, asked again
+  when it fails); places and settings use the run's `DavClient`; hidden, the app syncs every 15
+  minutes instead of 5.
+
+Left for later, with the reason: parsing big multistatus responses in an isolate (only a first sync
+of thousands of tasks stutters); `sync-collection` (RFC 6578) and push-only runs after an edit (new
+error paths for a few requests); reading `baseIcs` lazily in the sync (the merge depends on it);
+rebuilding only the two rows a drag passes (motion to be retested); one backdrop pass less for Liquid
+Glass on Android (pixels to be compared on a phone).
+
 ### Design-token rules
 
 - Components use semantic tokens only (`colors.textSecondary`, `spacing.md`, `motion.quick`), never literal values.

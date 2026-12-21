@@ -86,8 +86,19 @@ class SyncEngine {
       );
     }
 
-    final home = await dav.calendarHome();
-    final calendars = await dav.calendars(home);
+    final remembered = dav.knowsCalendarHome;
+    var home = await dav.calendarHome();
+    List<RemoteCalendar> calendars;
+    try {
+      calendars = await dav.calendars(home);
+    } on DavException {
+      // A home found in an earlier run may have moved (an admin moved the
+      // account, or the server changed); asking anew settles it.
+      if (!remembered) rethrow;
+      dav.forgetCalendarHome();
+      home = await dav.calendarHome();
+      calendars = await dav.calendars(home);
+    }
     final gone = <String>{};
     final links = await _syncLists(home, snapshot.lists, calendars, gone);
     await _deleteTasks(gone);

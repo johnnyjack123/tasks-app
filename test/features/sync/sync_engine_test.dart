@@ -77,6 +77,19 @@ void main() {
     server.putResource(calendar, href.substring(calendar.length), edited);
   }
 
+  test('the calendar home is looked up once per process', () async {
+    store.addList(name: 'Privat');
+    await sync();
+    expect(
+      server.requests,
+      contains('PROPFIND /remote.php/dav/principals/users/anna/'),
+    );
+    server.requests.clear();
+    await sync();
+    expect(server.requests.where((r) => r.contains('/principals/')), isEmpty);
+    expect(server.requests, isNot(contains('PROPFIND /remote.php/dav/')));
+  });
+
   test('the first sync uploads lists and tasks, the next one sends '
       'nothing', () async {
     final list = store.addList(name: 'Einkaufen', color: ListColor.green);

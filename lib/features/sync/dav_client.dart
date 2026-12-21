@@ -202,16 +202,34 @@ class DavClient {
     }
   }
 
+  /// Calendar homes found in this process, by server and user: finding
+  /// one takes two requests, which every sync would repeat.
+  static final _homes = <String, String>{};
+
+  String get _homeKey => '${account.server}|${account.pathUser}';
+
   /// Where the account's calendars live (RFC 4791 §6.2.1), found through
-  /// its principal (RFC 5397).
+  /// its principal (RFC 5397), or as found before ([forgetCalendarHome]).
   Future<String> calendarHome() async {
+    if (_homes[_homeKey] case final home?) return home;
     final principal = await _hrefProperty(
       account.davRoot,
       'current-user-principal',
       _dav,
     );
-    return _hrefProperty(uriOf(principal), 'calendar-home-set', _caldav);
+    return _homes[_homeKey] = await _hrefProperty(
+      uriOf(principal),
+      'calendar-home-set',
+      _caldav,
+    );
   }
+
+  /// Whether [calendarHome] answers from what it found before.
+  bool get knowsCalendarHome => _homes.containsKey(_homeKey);
+
+  /// Makes [calendarHome] ask the server again, as when the home it
+  /// answered with did not answer.
+  void forgetCalendarHome() => _homes.remove(_homeKey);
 
   /// The calendars in [home] that can hold tasks.
   Future<List<RemoteCalendar>> calendars(String home) async {

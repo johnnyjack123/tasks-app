@@ -199,11 +199,12 @@ Future<void> main(List<String> args) async {
           persistence: persistence,
           // Files first, so the tasks go up with their links.
           beforeSync: attachments.uploadPendingFor,
-          afterSync: (account) async {
-            await syncSavedPlaces(account, savedPlaces);
+          afterSync: (account, dav) async {
+            await syncSavedPlaces(account, savedPlaces, dav: dav);
             await syncStoredSettings(
               account,
               settings,
+              dav: dav,
               // What other devices changed shows at once.
               apply: (values) {
                 applyThemeSettings(themeController, values);

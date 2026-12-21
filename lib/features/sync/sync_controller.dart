@@ -22,6 +22,11 @@ enum SyncStatus {
 /// Runs one sync against [account].
 typedef SyncRun = Future<void> Function(NextcloudAccount account);
 
+/// Runs after a sync against [account], through the sync's own [dav]
+/// connection, which saves each further step a connection of its own.
+typedef SyncFollowUp =
+    Future<void> Function(NextcloudAccount account, DavClient dav);
+
 /// Decides when to sync and tells the UI how it went.
 ///
 /// Syncs when an account is set up, shortly after local edits, every few
@@ -34,6 +39,7 @@ class SyncController extends ChangeNotifier {
     required this._run,
     this.debounce = const Duration(seconds: 2),
     this.interval = const Duration(minutes: 5),
+    this.hiddenInterval = const Duration(minutes: 15),
     DateTime Function()? clock,
   }) : _clock = clock ?? DateTime.now;
 
@@ -47,7 +53,7 @@ class SyncController extends ChangeNotifier {
     required AccountController accounts,
     required TaskPersistence persistence,
     SyncRun? beforeSync,
-    SyncRun? afterSync,
+    SyncFollowUp? afterSync,
     Listenable? otherEdits,
   }) => SyncController(
     accounts: accounts,
@@ -62,10 +68,10 @@ class SyncController extends ChangeNotifier {
       final dav = DavClient(account);
       try {
         await SyncEngine(local: persistence, dav: dav).sync();
+        await afterSync?.call(account, dav);
       } finally {
         dav.close();
       }
-      await afterSync?.call(account);
     },
   );
 
@@ -78,6 +84,11 @@ class SyncController extends ChangeNotifier {
   /// upload, not one per key.
   final Duration debounce;
   final Duration interval;
+
+  /// [interval] while the app is out of sight. Android's own background
+  /// sync stays away while the app's engine lives, so this keeps going,
+  /// only less often: nobody looks, and each run wakes the radio.
+  final Duration hiddenInterval;
   final DateTime Function() _clock;
   final SyncRun _run;
 
@@ -102,8 +113,12 @@ class SyncController extends ChangeNotifier {
   void start() {
     accounts.addListener(_accountChanged);
     localEdits.addListener(_edited);
-    _periodic = Timer.periodic(interval, (_) => syncNow());
-    _lifecycle = AppLifecycleListener(onResume: _resumed);
+    _every(interval);
+    _lifecycle = AppLifecycleListener(
+      onResume: _resumed,
+      onHide: () => _every(hiddenInterval),
+      onShow: () => _every(interval),
+    );
     _accountChanged();
   }
 
@@ -176,6 +191,11 @@ class SyncController extends ChangeNotifier {
     if (accounts.account == null) return;
     _debounceTimer?.cancel();
     _debounceTimer = Timer(debounce, syncNow);
+  }
+
+  void _every(Duration period) {
+    _periodic?.cancel();
+    _periodic = Timer.periodic(period, (_) => syncNow());
   }
 
   void _resumed() {

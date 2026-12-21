@@ -106,15 +106,16 @@ class NextcloudPlaceFiles implements PlaceFiles {
 /// since the tasks synced fine.
 Future<void> syncSavedPlaces(
   NextcloudAccount account,
-  SavedPlacesController places,
-) async {
+  SavedPlacesController places, {
+  DavClient? dav,
+}) async {
   if (account.folder == null) return;
-  final dav = DavClient(account);
+  final client = dav ?? DavClient(account);
   try {
     final before = places.state;
     places.applySync(
       before,
-      await syncPlaces(before, NextcloudPlaceFiles(dav, account)),
+      await syncPlaces(before, NextcloudPlaceFiles(client, account)),
     );
   } on DavException catch (error, stack) {
     // Offline or signed out: the tasks' sync says so.
@@ -123,7 +124,8 @@ Future<void> syncSavedPlaces(
       FlutterErrorDetails(exception: error, stack: stack, library: 'places'),
     );
   } finally {
-    dav.close();
+    // Only a connection of its own; one given goes on to the next step.
+    if (dav == null) client.close();
   }
 }
 

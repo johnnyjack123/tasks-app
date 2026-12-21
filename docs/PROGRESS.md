@@ -40,6 +40,7 @@ one reached indoors reminds within the hour of rechecks; a leaving reminder set 
 leaving after two minutes there. When one misbehaves they save the location log (Settings → "Standort-
 Protokoll sichern") and hand it over: read its header (permissions, location, Wi-Fi scanning, standby
 bucket) and the lines around the time, see "Location log" in docs/DEVELOPMENT.md.
+If nothing more comes up, the independent audit before 1.0.0 is next (agreed 2026-12-21).
 `README.txt` appears in their `Tasks` (taken over by 0.19.0, `.tasks-app` in it); the notice shows
 after a new sign-in. Also open from 0.17.2/0.18.0: a tapped
 widget row opening the task, ticks smooth through `WidgetClickActivity`; the attachment cleanup shows

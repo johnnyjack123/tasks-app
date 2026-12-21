@@ -270,6 +270,58 @@ void main() {
     s.moveList('a', afterId: 'b');
     expect(s.lists.map((l) => l.id), ['b', 'a']);
   });
+
+  test('the counts match the lists they count, and follow every change', () {
+    final tomorrow = today.add(const Duration(days: 1));
+    final s = store([
+      task('open', due: today, flagged: true),
+      task('later', due: tomorrow),
+      task('waits', due: tomorrow).copyWith(hiddenUntilDue: true),
+      task('under waiting', parent: 'waits'),
+      task('done', due: today).copyWith(completedAt: now),
+      task('parent', list: 'b'),
+      task('child', list: 'b', parent: 'parent', flagged: true),
+      task(
+        'done child',
+        list: 'b',
+        parent: 'parent',
+      ).copyWith(completedAt: now),
+      task('orphan', list: 'gone', due: today),
+    ]);
+
+    void expectConsistent() {
+      for (final kind in SmartList.values) {
+        expect(s.smartCount(kind), s.smartTasks(kind).length, reason: '$kind');
+      }
+      for (final list in ['a', 'b', 'gone']) {
+        expect(
+          s.openCount(list),
+          s
+              .tasksOf(list)
+              .where((t) => !t.isCompleted && !s.isWaiting(t))
+              .length,
+          reason: list,
+        );
+      }
+      for (final id in ['waits', 'parent', 'open']) {
+        expect(
+          s.subtaskCount(id),
+          s.allTasks.where((t) => t.parentId == id && !s.isWaiting(t)).length,
+          reason: id,
+        );
+      }
+    }
+
+    expectConsistent();
+    expect(s.smartCount(SmartList.scheduled), 3);
+    expect(s.subtaskCount('parent'), 2);
+    s.setCompleted('open', true);
+    expectConsistent();
+    s.updateTask('later', flagged: true);
+    expectConsistent();
+    s.deleteTask('child');
+    expectConsistent();
+  });
 }
 
 /// Records every change the store reports, like the persistence layer will.

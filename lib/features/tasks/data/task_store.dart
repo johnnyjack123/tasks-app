@@ -47,6 +47,45 @@ class TaskStore extends ChangeNotifier {
 
   late DateTime _shownDay;
 
+  /// The counts of [openCount], [smartCount] and [subtaskCount], made in
+  /// one pass when first asked after a change: the sidebar asks for all of
+  /// them on every change, each keystroke in the details included, and
+  /// rows for their subtasks.
+  _Counts? _counts;
+
+  @override
+  void notifyListeners() {
+    _counts = null;
+    super.notifyListeners();
+  }
+
+  _Counts get _currentCounts {
+    final today = this.today;
+    if (_counts case final counts? when counts.day == today) return counts;
+    final counts = _Counts(today);
+    for (final task in _tasks.values) {
+      final waits = _waits(task, today);
+      if (task.parentId case final parent? when !waits) {
+        counts.subtasks.update(parent, (n) => n + 1, ifAbsent: () => 1);
+      }
+      if (task.isCompleted) continue;
+      if (!waits) {
+        counts.open.update(task.listId, (n) => n + 1, ifAbsent: () => 1);
+      }
+      if (!_lists.containsKey(task.listId)) continue;
+      final due = task.dueDate;
+      // Scheduled lists what comes when, tasks out of sight included.
+      if (due != null) counts.smart[SmartList.scheduled.index]++;
+      if (waits) continue;
+      counts.smart[SmartList.all.index]++;
+      if (due != null && !due.isAfter(today)) {
+        counts.smart[SmartList.today.index]++;
+      }
+      if (task.flagged) counts.smart[SmartList.flagged.index]++;
+    }
+    return _counts = counts;
+  }
+
   /// Tells listeners when the day has turned since they last heard: the
   /// Today list, overdue dates and repeating tasks that waited for this day
   /// all depend on it, and repeating tasks left undone move on to the new
@@ -93,6 +132,9 @@ class TaskStore extends ChangeNotifier {
   bool isWaiting(Task task) => _waits(task, today);
 
   bool _waits(Task task, DateTime today) {
+    if (task.waitsOn(today)) return true;
+    // Most tasks have no parent: no set to make for them.
+    if (task.parentId == null) return false;
     Task? current = task;
     final seen = <String>{};
     while (current != null && seen.add(current.id)) {
@@ -170,12 +212,7 @@ class TaskStore extends ChangeNotifier {
     return task == null ? const [] : [task, ..._descendantsOf(taskId)];
   }
 
-  int subtaskCount(String taskId) {
-    final today = this.today;
-    return _tasks.values
-        .where((t) => t.parentId == taskId && !_waits(t, today))
-        .length;
-  }
+  int subtaskCount(String taskId) => _currentCounts.subtasks[taskId] ?? 0;
 
   bool hasChildren(String taskId) =>
       _tasks.values.any((t) => t.parentId == taskId);
@@ -184,12 +221,7 @@ class TaskStore extends ChangeNotifier {
   List<Task> tasksOf(String listId) =>
       _tasks.values.where((t) => t.listId == listId).toList();
 
-  int openCount(String listId) {
-    final today = this.today;
-    return _tasks.values
-        .where((t) => t.listId == listId && !t.isCompleted && !_waits(t, today))
-        .length;
-  }
+  int openCount(String listId) => _currentCounts.open[listId] ?? 0;
 
   /// Whether [taskId] is [ancestorId] or nested anywhere below it.
   bool isSelfOrDescendant(String taskId, String ancestorId) {
@@ -244,7 +276,9 @@ class TaskStore extends ChangeNotifier {
     return matches;
   }
 
-  int smartCount(SmartList kind) => smartTasks(kind).length;
+  /// The length of [smartTasks] as the sidebar shows it, without making
+  /// and sorting the list.
+  int smartCount(SmartList kind) => _currentCounts.smart[kind.index];
 
   /// Tasks whose title or notes contain [query], case-insensitively.
   List<Task> search(String query) {
@@ -806,3 +840,13 @@ class TaskStore extends ChangeNotifier {
 }
 
 const Object _keep = Object();
+
+/// What [TaskStore._currentCounts] counted, for the day it counted on.
+class _Counts {
+  _Counts(this.day);
+
+  final DateTime day;
+  final Map<String, int> open = {};
+  final Map<String, int> subtasks = {};
+  final List<int> smart = List.filled(SmartList.values.length, 0);
+}

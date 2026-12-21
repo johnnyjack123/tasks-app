@@ -134,7 +134,6 @@ class _TaskInspectorState extends State<TaskInspector> {
     final colors = tokens.colors;
     final spacing = tokens.spacing;
     final l10n = AppLocalizations.of(context);
-    final media = MediaQuery.of(context);
     final asPage = widget.asPage;
 
     return ListenableBuilder(
@@ -149,29 +148,37 @@ class _TaskInspectorState extends State<TaskInspector> {
                 onBack: widget.view.closeDetails,
               )
             : _PanelHeader(onClose: widget.view.closeDetails);
+        final body = _content(context, task);
         final inspector = Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             header,
             Expanded(
               // The keyboard shortens the page rather than covering its
-              // end, so the field being typed in scrolls into view.
-              child: Padding(
-                padding: EdgeInsets.only(
-                  bottom: asPage ? media.viewInsets.bottom : 0,
-                ),
-                child: AppScrollView(
-                  padding: EdgeInsets.fromLTRB(
-                    spacing.md,
-                    spacing.xs,
-                    spacing.md,
-                    spacing.xl +
-                        (asPage && media.viewInsets.bottom == 0
-                            ? media.padding.bottom
-                            : 0),
-                  ),
-                  child: _content(context, task),
-                ),
+              // end, so the field being typed in scrolls into view. Only
+              // this Builder reads it, as it changes on every frame of the
+              // keyboard's slide; the form inside is built once.
+              child: Builder(
+                builder: (context) {
+                  final keyboard = asPage
+                      ? MediaQuery.viewInsetsOf(context).bottom
+                      : 0.0;
+                  final bottomBar = asPage && keyboard == 0
+                      ? MediaQuery.paddingOf(context).bottom
+                      : 0.0;
+                  return Padding(
+                    padding: EdgeInsets.only(bottom: keyboard),
+                    child: AppScrollView(
+                      padding: EdgeInsets.fromLTRB(
+                        spacing.md,
+                        spacing.xs,
+                        spacing.md,
+                        spacing.xl + bottomBar,
+                      ),
+                      child: body,
+                    ),
+                  );
+                },
               ),
             ),
           ],

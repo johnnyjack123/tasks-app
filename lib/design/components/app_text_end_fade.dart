@@ -62,8 +62,11 @@ class _RenderTextEndFade extends RenderProxyBox {
   TextStyle _style;
   set style(TextStyle value) {
     if (value == _style) return;
+    // A colour (a row being ticked fades it) leaves where the text is cut.
+    final relayout =
+        value.compareTo(_style).index >= RenderComparison.layout.index;
     _style = value;
-    markNeedsLayout();
+    if (relayout) markNeedsLayout();
   }
 
   int _maxLines;
@@ -94,9 +97,25 @@ class _RenderTextEndFade extends RenderProxyBox {
   @override
   bool get alwaysNeedsCompositing => child != null && _fade != null;
 
+  /// The paragraph [child] shows, through any proxies around it.
+  RenderParagraph? get _paragraph {
+    RenderObject? box = child;
+    while (box is RenderProxyBox) {
+      box = box.child;
+    }
+    return box is RenderParagraph ? box : null;
+  }
+
   @override
   void performLayout() {
     super.performLayout();
+    // The paragraph shown knows whether it was cut; measuring the text
+    // again, on every row that scrolls in, is only needed for where.
+    if (_paragraph case final paragraph? when !paragraph.didExceedMaxLines) {
+      if (_fade != null) markNeedsCompositingBitsUpdate();
+      _fade = null;
+      return;
+    }
     final painter = TextPainter(
       text: TextSpan(text: _text, style: _style),
       textDirection: _textDirection,

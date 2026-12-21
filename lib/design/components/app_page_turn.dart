@@ -22,6 +22,7 @@ class AppPageTurn extends StatefulWidget {
     required this.showFront,
     required this.onShowFrontChanged,
     this.canTurnForward = true,
+    this.onSettled,
   });
 
   final Widget back;
@@ -36,6 +37,11 @@ class AppPageTurn extends StatefulWidget {
   /// front page depends on what was swiped, e.g. a task's details, which a
   /// row brings in through [maybeOf].
   final bool canTurnForward;
+
+  /// Called when the page came to rest, with whether [front] is shown: a
+  /// page out of view is still built and laid out, so a caller can let go
+  /// of what it no longer shows.
+  final ValueChanged<bool>? onSettled;
 
   /// The nearest page turn around [context], for a widget on its back page
   /// to turn it forward with its own drag.
@@ -71,7 +77,12 @@ class _AppPageTurnState extends State<AppPageTurn>
     _progress = AnimationController(
       vsync: this,
       value: widget.showFront ? 1 : 0,
-    );
+    )..addStatusListener(_onStatus);
+  }
+
+  void _onStatus(AnimationStatus status) {
+    if (status.isAnimating) return;
+    widget.onSettled?.call(status == AnimationStatus.completed);
   }
 
   @override
@@ -248,7 +259,12 @@ class _Page extends StatelessWidget {
           excluding: !shown,
           child: IgnorePointer(
             ignoring: !interactive,
-            child: Transform.translate(offset: Offset(offset, 0), child: child),
+            // Its own layer, so turning moves the page instead of painting
+            // it anew on every frame.
+            child: Transform.translate(
+              offset: Offset(offset, 0),
+              child: RepaintBoundary(child: child),
+            ),
           ),
         ),
       ),

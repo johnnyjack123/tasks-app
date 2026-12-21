@@ -372,6 +372,18 @@ class _DetailsPageState extends State<_DetailsPage> {
           onShowFrontChanged: (front) {
             if (!front) view.closeDetails();
           },
+          // Turned away for good: the details out of view would otherwise
+          // be built again with every change to the store, each keystroke
+          // in the list included.
+          onSettled: (front) {
+            if (front || _shownId == null) return;
+            // After the frame: a turn may settle while the tree builds.
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted && view.detailsId == null) {
+                setState(() => _shownId = null);
+              }
+            });
+          },
           back: widget.child,
           front: shownId == null
               ? const SizedBox.shrink()

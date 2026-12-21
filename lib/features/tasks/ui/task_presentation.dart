@@ -11,6 +11,16 @@ import '../domain/models.dart';
 
 AppHue hueOf(ListColor color) => AppHue.values.byName(color.name);
 
+/// Date formats by skeleton and locale. Making one looks up and parses its
+/// pattern, which rows and day titles would do for each task on every
+/// build; a format holds no state, so one serves them all.
+final _formats = <(String, String), DateFormat>{};
+
+DateFormat _format(String skeleton, String locale) => _formats.putIfAbsent((
+  skeleton,
+  locale,
+), () => DateFormat(skeleton, locale));
+
 IconData iconOf(ListIcon icon) => switch (icon) {
   ListIcon.list => AppIcons.listGeneric,
   ListIcon.house => AppIcons.listHome,
@@ -80,7 +90,7 @@ String shortDueText(
   if (time == null) return day;
   return l10n.dueWithTime(
     day,
-    DateFormat.Hm(l10n.localeName).format(time.on(due)),
+    _format(DateFormat.HOUR24_MINUTE, l10n.localeName).format(time.on(due)),
   );
 }
 
@@ -91,8 +101,8 @@ String _shortDayLabel(AppLocalizations l10n, DateTime due, DateTime today) {
   if (days == -1) return l10n.yesterday;
   final locale = l10n.localeName;
   return due.year == today.year
-      ? DateFormat.MMMEd(locale).format(due)
-      : DateFormat.yMMMEd(locale).format(due);
+      ? _format(DateFormat.ABBR_MONTH_WEEKDAY_DAY, locale).format(due)
+      : _format(DateFormat.YEAR_ABBR_MONTH_WEEKDAY_DAY, locale).format(due);
 }
 
 /// The name of a repeat: "Täglich", "Alle 3 Wochen", or "Benutzerdefiniert"
@@ -130,8 +140,8 @@ String longDayLabel(BuildContext context, DateTime day, DateTime today) {
   if (days == 1) return l10n.tomorrow;
   final locale = _localeTag(context);
   return day.year == today.year
-      ? DateFormat.MMMMEEEEd(locale).format(day)
-      : DateFormat.yMMMMEEEEd(locale).format(day);
+      ? _format(DateFormat.MONTH_WEEKDAY_DAY, locale).format(day)
+      : _format(DateFormat.YEAR_MONTH_WEEKDAY_DAY, locale).format(day);
 }
 
 /// Display text of a keyboard shortcut, e.g. "Strg+I" or "⌘I" on macOS.

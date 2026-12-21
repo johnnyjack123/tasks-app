@@ -77,14 +77,38 @@ class TaskPane extends StatelessWidget {
       ],
     );
 
+    final list = AnimatedSwitcher(
+      duration: motion.standard,
+      reverseDuration: motion.exit,
+      switchInCurve: motion.enterCurve,
+      switchOutCurve: motion.exitCurve,
+      layoutBuilder: (current, previous) =>
+          Stack(fit: StackFit.expand, children: [...previous, ?current]),
+      child: _TaskListBody(
+        // Typing in the search field must not restart the transition
+        // on every keystroke, so all queries share one key.
+        key: ValueKey(searching ? 'search' : destination),
+        store: store,
+        view: view,
+        destination: destination,
+        searchQuery: searchQuery.trim(),
+        newTaskFocusNode: newTaskFocusNode,
+        clearsButton: quickAdd != null,
+      ),
+    );
+
     // Phones: the canvas runs under the status bar, navigation bar and
-    // keyboard; the content stays clear of them.
-    final media = MediaQuery.of(context);
+    // keyboard; the content stays clear of them. Only the Builders below
+    // read where they are: the keyboard moves them on every frame of its
+    // slide, which must not build the list anew each time.
     return ColoredBox(
       color: tokens.colors.canvas,
       child: Column(
         children: [
-          SizedBox(height: media.padding.top),
+          Builder(
+            builder: (context) =>
+                SizedBox(height: MediaQuery.paddingOf(context).top),
+          ),
           SizedBox(
             height: tokens.metrics.toolbarHeight,
             child: Stack(
@@ -106,53 +130,41 @@ class TaskPane extends StatelessWidget {
             ),
           ),
           Expanded(
-            child: Padding(
-              padding: EdgeInsets.only(
-                bottom: math.max(media.viewInsets.bottom, media.padding.bottom),
-              ),
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  AnimatedSwitcher(
-                    duration: motion.standard,
-                    reverseDuration: motion.exit,
-                    switchInCurve: motion.enterCurve,
-                    switchOutCurve: motion.exitCurve,
-                    layoutBuilder: (current, previous) => Stack(
-                      fit: StackFit.expand,
-                      children: [...previous, ?current],
-                    ),
-                    child: _TaskListBody(
-                      // Typing in the search field must not restart the transition
-                      // on every keystroke, so all queries share one key.
-                      key: ValueKey(searching ? 'search' : destination),
-                      store: store,
-                      view: view,
-                      destination: destination,
-                      searchQuery: searchQuery.trim(),
-                      newTaskFocusNode: newTaskFocusNode,
-                      clearsButton: quickAdd != null,
+            child: Builder(
+              builder: (context) {
+                final keyboard = MediaQuery.viewInsetsOf(context).bottom;
+                return Padding(
+                  padding: EdgeInsets.only(
+                    bottom: math.max(
+                      keyboard,
+                      MediaQuery.paddingOf(context).bottom,
                     ),
                   ),
-                  // A big button adds tasks, in a phone's thumb reach and out
-                  // of the way while the keyboard is up.
-                  if (quickAdd != null && media.viewInsets.bottom == 0)
-                    PositionedDirectional(
-                      end: tokens.spacing.lg,
-                      bottom: tokens.spacing.lg,
-                      child: AppFloatingButton(
-                        icon: AppIcons.addPlain,
-                        semanticLabel: l10n.newTask,
-                        accent: quickAddAccent,
-                        onPressed: () => showQuickAdd(
-                          context,
-                          store: store,
-                          target: quickAdd,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      list,
+                      // A big button adds tasks, in a phone's thumb reach and out
+                      // of the way while the keyboard is up.
+                      if (quickAdd != null && keyboard == 0)
+                        PositionedDirectional(
+                          end: tokens.spacing.lg,
+                          bottom: tokens.spacing.lg,
+                          child: AppFloatingButton(
+                            icon: AppIcons.addPlain,
+                            semanticLabel: l10n.newTask,
+                            accent: quickAddAccent,
+                            onPressed: () => showQuickAdd(
+                              context,
+                              store: store,
+                              target: quickAdd,
+                            ),
+                          ),
                         ),
-                      ),
-                    ),
-                ],
-              ),
+                    ],
+                  ),
+                );
+              },
             ),
           ),
         ],
@@ -1976,12 +1988,17 @@ class _TaskListBodyState extends State<_TaskListBody>
     final today = _store.today;
     final entries = <_Entry>[];
     String? currentSection;
+    DateTime? currentDay;
     for (final task in tasks) {
       final due = task.dueDate!;
       final overdue = due.isBefore(today);
+      // Sorted by date: a day's title is made once, not once per task.
       final section = overdue
           ? l10n.overdue
+          : due == currentDay
+          ? currentSection!
           : longDayLabel(context, due, today);
+      currentDay = overdue ? null : due;
       if (section != currentSection) {
         currentSection = section;
         entries.add(

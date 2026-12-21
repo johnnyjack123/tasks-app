@@ -1058,6 +1058,16 @@ class AppLocalizationsEn extends AppLocalizations {
       'Tap a place to rename it. With Nextcloud, saved places sync through the app’s folder in your files.';
 
   @override
+  String get placeLogSave => 'Save location log';
+
+  @override
+  String get placeLogFooter =>
+      'Records when Android reports a place and what the app makes of it, with distances only, no coordinates. It stays on this phone until you save it.';
+
+  @override
+  String get placeLogSaved => 'Location log saved';
+
+  @override
   String placeRename(String name) {
     return 'Rename $name';
   }

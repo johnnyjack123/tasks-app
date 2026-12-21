@@ -10,6 +10,8 @@ import '../google/google_import_page.dart';
 import '../reminders/reminder_scheduler.dart';
 import '../reminders/reminder_settings_section.dart';
 import '../reminders/place_watch_section.dart';
+import '../reminders/geofences.dart';
+import '../reminders/place_log_section.dart';
 import '../reminders/saved_places_section.dart';
 import '../reminders/windows_places.dart';
 import '../shell/shell_page.dart';
@@ -216,6 +218,9 @@ class _SettingsPage extends StatelessWidget {
             if (TaskServices.maybeOf(context)?.places
                 case final WindowsPlaces places)
               PlaceWatchSection(places: places),
+            if (TaskServices.maybeOf(context)?.places
+                case final GeofenceScheduler places)
+              PlaceLogSection(places: places),
             _DataSection(store: store),
             AppFormSection(
               footer: l10n.googleImportIntro,

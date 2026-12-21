@@ -296,4 +296,31 @@ void main() {
     ]);
     expect(find.text('Büro'), findsOneWidget);
   }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
+  test('the location log comes from Android, and none where it cannot be '
+      'read', () async {
+    const channel = MethodChannel('todo_app/geofences');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final places = GeofenceScheduler(
+      store: testStore(),
+      body: (list, task) => '',
+    );
+
+    messenger.setMockMethodCallHandler(
+      channel,
+      (call) async => call.method == 'placeLog' ? 'Tasks place log' : null,
+    );
+    expect(await places.log(), 'Tasks place log');
+
+    messenger.setMockMethodCallHandler(
+      channel,
+      (call) async => throw PlatformException(code: 'io'),
+    );
+    expect(await places.log(), isNull);
+
+    messenger.setMockMethodCallHandler(channel, null);
+    expect(await places.log(), isNull);
+  });
 }

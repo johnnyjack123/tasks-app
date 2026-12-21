@@ -1718,6 +1718,24 @@ abstract class AppLocalizations {
   /// **'Tap a place to rename it. With Nextcloud, saved places sync through the app’s folder in your files.'**
   String get placesFooter;
 
+  /// No description provided for @placeLogSave.
+  ///
+  /// In en, this message translates to:
+  /// **'Save location log'**
+  String get placeLogSave;
+
+  /// Footer of the Android settings section with the button that saves the diagnostic log of location reminders.
+  ///
+  /// In en, this message translates to:
+  /// **'Records when Android reports a place and what the app makes of it, with distances only, no coordinates. It stays on this phone until you save it.'**
+  String get placeLogFooter;
+
+  /// No description provided for @placeLogSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Location log saved'**
+  String get placeLogSaved;
+
   /// No description provided for @placeRename.
   ///
   /// In en, this message translates to:

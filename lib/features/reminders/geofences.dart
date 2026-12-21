@@ -187,6 +187,19 @@ class GeofenceScheduler implements PlaceFinder {
     }
   }
 
+  /// The record of what Android reported about places and what came of it
+  /// (PlaceLog.kt), headed by the phone's settings; null where there is
+  /// none to read.
+  Future<String?> log() async {
+    try {
+      return await _channel.invokeMethod<String>('placeLog');
+    } on MissingPluginException {
+      return null;
+    } on PlatformException {
+      return null;
+    }
+  }
+
   /// Sends the current geofences, unless they did not change.
   Future<void> update() async {
     try {

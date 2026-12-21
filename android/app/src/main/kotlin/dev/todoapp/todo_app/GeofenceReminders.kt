@@ -7,11 +7,14 @@ import android.app.KeyguardManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.app.usage.UsageStatsManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.location.Location
+import android.location.LocationManager
+import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.PowerManager
 import android.os.SystemClock
@@ -58,6 +61,9 @@ import org.json.JSONObject
  * A reminder that fires while the screen is off or locked is held back and
  * shown once the phone is unlocked, so it is seen when the user looks at the
  * phone instead of buzzing in a pocket.
+ *
+ * What happens is written to [PlaceLog], which the user can save from the
+ * settings ([logReport]).
  */
 object GeofenceReminders {
     private const val PREFS = "geofences"
@@ -225,11 +231,15 @@ object GeofenceReminders {
         val now = System.currentTimeMillis()
         val fired = firedKeys(context)
         val open = fences(context).filter { key(it) !in fired }
-        armAt(context, open.map { notBefore(it) }.filter { it > now }.minOrNull())
+        val next = open.map { notBefore(it) }.filter { it > now }.minOrNull()
+        armAt(context, next)
         prefs(context).edit()
             .putStringSet(KEY_PRESENT, present(context).intersect(open.map { key(it) }.toSet()))
             .apply()
         if (!hasPermission(context)) {
+            if (open.isNotEmpty()) {
+                PlaceLog.add(context, "register: no permission to use the location all the time; ${open.size} place(s) not watched")
+            }
             // Android watches nothing for the app without it; once it is
             // given again, every place is added anew.
             forgetPlaces(context)
@@ -251,6 +261,19 @@ object GeofenceReminders {
         val registered = registered(context)
         val stale = registered.keys.filter { id -> wanted[id]?.let { signature(it) } != registered[id] }
         val added = wanted.values.filter { registered[it.getString("id")] != signature(it) }
+        if (stale.isNotEmpty() || added.isNotEmpty()) {
+            val why = when {
+                all -> "after a reboot or app update, "
+                lost -> "Android had lost the places, "
+                refresh -> "weekly refresh, "
+                else -> ""
+            }
+            PlaceLog.add(
+                context,
+                "register: ${why}removing ${stale.size}, adding ${PlaceLog.names(added).ifEmpty { "none" }}" +
+                    (next?.let { "; next place counts from ${PlaceLog.time(it)}" } ?: ""),
+            )
+        }
         val removal: Task<Void>? = when {
             refresh -> client.removeGeofences(geofenceIntent(context))
             stale.isNotEmpty() -> client.removeGeofences(stale)
@@ -282,7 +305,14 @@ object GeofenceReminders {
                 }
             }
         }
-        if (removal == null) addAll() else removal.addOnCompleteListener { addAll() }
+        if (removal == null) {
+            addAll()
+        } else {
+            removal.addOnCompleteListener {
+                if (!it.isSuccessful) PlaceLog.add(context, "Android could not remove places: ${it.exception?.message}")
+                addAll()
+            }
+        }
     }
 
     /** Adds [fences] to Android, noting them once it took them; null for none. */
@@ -295,7 +325,11 @@ object GeofenceReminders {
     ): Task<Void>? {
         if (fences.isEmpty()) return null
         return client.addGeofences(request(fences, initialTrigger), geofenceIntent(context))
-            .addOnSuccessListener { noteRegistered(context, fences) }
+            .addOnSuccessListener {
+                noteRegistered(context, fences)
+                PlaceLog.add(context, "Android took ${fences.size} place(s)")
+            }
+            .addOnFailureListener { PlaceLog.add(context, "Android refused ${PlaceLog.names(fences)}: ${it.message}") }
     }
 
     /**
@@ -304,6 +338,7 @@ object GeofenceReminders {
      * by the next registration, tried in a while.
      */
     fun onPlacesLost(context: Context) {
+        PlaceLog.add(context, "Android dropped every place (location turned off?)")
         forgetPlaces(context)
         retryLater(context)
     }
@@ -354,6 +389,7 @@ object GeofenceReminders {
     private fun retryLater(context: Context) {
         val delay = prefs(context).getLong(KEY_RETRY_DELAY, RETRY_MS)
         prefs(context).edit().putLong(KEY_RETRY_DELAY, (delay * 2).coerceAtMost(RETRY_MAX_MS)).apply()
+        PlaceLog.add(context, "register again in ${delay / 60_000} min")
         context.getSystemService(AlarmManager::class.java).setAndAllowWhileIdle(
             AlarmManager.RTC_WAKEUP,
             System.currentTimeMillis() + delay,
@@ -421,19 +457,31 @@ object GeofenceReminders {
         val present = present(context)
         val now = System.currentTimeMillis()
         val exit = transition == Geofence.GEOFENCE_TRANSITION_EXIT
-        val checks = ids.mapNotNull { byId[it] }
-            .filter { key(it) !in fired && notBefore(it) <= now }
-            .mapNotNull { fence ->
-                val leaving = fence.getBoolean("leaving")
-                when {
-                    !exit -> Check(fence, if (leaving) Kind.STAY else Kind.ARRIVE, attempt = 0)
-                    // Android's own "inside" may have come from a fix
-                    // kilometres wide; without a stay confirmed here there
-                    // was no departure.
-                    leaving && key(fence) in present -> Check(fence, Kind.LEAVE, attempt = 0)
-                    else -> null
-                }
+        val what = if (exit) "left" else "stayed at"
+        val checks = ids.mapNotNull { id ->
+            val fence = byId[id]
+            if (fence == null) {
+                PlaceLog.add(context, "Android: $what a place no longer sent ($id), ignored")
+                return@mapNotNull null
             }
+            PlaceLog.add(context, "Android: $what ${PlaceLog.name(fence)}, by a position ${PlaceLog.position(fence, reported)}")
+            val leaving = fence.getBoolean("leaving")
+            val ignored = when {
+                key(fence) in fired -> "it reminded already"
+                notBefore(fence) > now -> "its time has not come"
+                exit && !leaving -> "not a place to remind of leaving"
+                // Android's own "inside" may have come from a fix
+                // kilometres wide; without a stay confirmed here there
+                // was no departure.
+                exit && key(fence) !in present -> "no stay there was confirmed"
+                else -> null
+            }
+            if (ignored != null) {
+                PlaceLog.add(context, "  ignored: $ignored")
+                return@mapNotNull null
+            }
+            Check(fence, if (exit) Kind.LEAVE else if (leaving) Kind.STAY else Kind.ARRIVE, attempt = 0)
+        }
         if (checks.isEmpty()) {
             done()
             return
@@ -450,6 +498,7 @@ object GeofenceReminders {
         val now = System.currentTimeMillis()
         val (due, later) = pendingChecks(context).partition { it.getLong("due") <= now + 30_000 }
         savePendingChecks(context, later)
+        if (due.isNotEmpty()) PlaceLog.add(context, "recheck: ${due.size} due")
         val byKey = fences(context).associateBy { key(it) }
         val fired = firedKeys(context)
         val present = present(context)
@@ -460,6 +509,8 @@ object GeofenceReminders {
             // Missed by far, as the phone was off: where it is now says
             // nothing about then.
             if (stored.getLong("due") < now - CHECK_STALE_MS) {
+                val late = (now - stored.getLong("due")) / 60_000
+                PlaceLog.add(context, "  $kind ${PlaceLog.name(fence)}: $late min late, dropped")
                 if (kind == Kind.LEAVE) notePresence(context, fence, false)
                 return@mapNotNull null
             }
@@ -490,7 +541,13 @@ object GeofenceReminders {
         val unsure = mutableListOf<Check>()
         val wrong = mutableListOf<JSONObject>()
         for (check in checks) {
-            when (judge(check, fix, reported)) {
+            val verdict = judge(check, fix, reported)
+            PlaceLog.add(
+                context,
+                "  ${check.kind} ${PlaceLog.name(check.fence)}, check ${check.attempt + 1}: $verdict" +
+                    " (own fix ${PlaceLog.position(check.fence, fix)})",
+            )
+            when (verdict) {
                 Verdict.YES -> if (check.kind == Kind.STAY) notePresence(context, check.fence, true) else reminded.add(check.fence)
                 Verdict.NO -> {
                     // Clearly elsewhere now: a departure reported later
@@ -515,6 +572,11 @@ object GeofenceReminders {
         val now = System.currentTimeMillis()
         val restarted = JSONObject(prefs(context).getString(KEY_RESTARTED, "{}")!!)
         val due = wrong.filter { now - restarted.optLong(key(it), 0L) > RESTART_INTERVAL_MS }
+        val waiting = wrong - due.toSet()
+        if (waiting.isNotEmpty()) {
+            PlaceLog.add(context, "  Android was wrong; handed over anew less than 30 min ago: ${PlaceLog.names(waiting)}")
+        }
+        if (due.isNotEmpty()) PlaceLog.add(context, "  Android was wrong; handing over anew: ${PlaceLog.names(due)}")
         if (due.isEmpty()) {
             done()
             return
@@ -549,6 +611,9 @@ object GeofenceReminders {
     private fun notePresence(context: Context, fence: JSONObject, there: Boolean) {
         val present = present(context)
         val updated = if (there) present + key(fence) else present - key(fence)
+        if (updated != present) {
+            PlaceLog.add(context, "  stay at ${PlaceLog.name(fence)} ${if (there) "confirmed" else "forgotten"}")
+        }
         prefs(context).edit().putStringSet(KEY_PRESENT, updated).apply()
     }
 
@@ -610,11 +675,13 @@ object GeofenceReminders {
             // One check per place and kind: a newer report replaces it.
             pending.removeAll { it.getString("key") == key(check.fence) && it.getString("kind") == check.kind.name }
             if (next > CHECK_DELAYS_MINUTES.size) {
+                PlaceLog.add(context, "  ${check.kind} ${PlaceLog.name(check.fence)}: still unsure after $next checks, given up")
                 // Never made out: a stay that cannot be confirmed later
                 // should not let a departure remind days after.
                 if (check.kind == Kind.LEAVE) notePresence(context, check.fence, false)
                 continue
             }
+            PlaceLog.add(context, "  ${check.kind} ${PlaceLog.name(check.fence)}: again in ${CHECK_DELAYS_MINUTES[next - 1]} min")
             pending.add(
                 JSONObject()
                     .put("key", key(check.fence))
@@ -653,6 +720,49 @@ object GeofenceReminders {
     }
 
     /**
+     * The place log, headed by the phone's settings that matter for places
+     * and the state of each place now: what the user saves and sends.
+     */
+    fun logReport(context: Context): String {
+        val lines = mutableListOf(
+            "Tasks place log, saved ${PlaceLog.time(System.currentTimeMillis())}",
+            "Android ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT}), ${Build.MANUFACTURER} ${Build.MODEL}",
+            "Location all the time: ${hasPermission(context)}, precise: ${hasForegroundPermission(context)}",
+        )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            lines += "Location on: ${context.getSystemService(LocationManager::class.java).isLocationEnabled}"
+            val bucket = context.getSystemService(UsageStatsManager::class.java).appStandbyBucket
+            lines += "Standby bucket: $bucket (10 active, 20 working set, 30 frequent, 40 rare, 45 restricted)"
+        }
+        // Deprecated for apps asking to scan, which this does not; it still
+        // tells the setting that Wi-Fi positions indoors depend on.
+        @Suppress("DEPRECATION")
+        val scanning = context.applicationContext.getSystemService(WifiManager::class.java).isScanAlwaysAvailable
+        lines += "Wi-Fi scanning always on: $scanning"
+        val power = context.getSystemService(PowerManager::class.java)
+        lines += "Battery use unrestricted: ${power.isIgnoringBatteryOptimizations(context.packageName)}"
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            lines += "Exact alarms: ${context.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()}"
+        }
+        val registered = registered(context)
+        val fired = firedKeys(context)
+        val present = present(context)
+        val fences = fences(context)
+        lines += "Places (${fences.size}):"
+        for (fence in fences) {
+            val state = listOfNotNull(
+                if (fence.getString("id") in registered) "watched by Android" else "not watched",
+                "reminded".takeIf { key(fence) in fired },
+                "stay confirmed".takeIf { key(fence) in present },
+                notBefore(fence).takeIf { it > 0 }?.let { "counts from ${PlaceLog.time(it)}" },
+            )
+            lines += "  ${PlaceLog.name(fence)}: ${state.joinToString(", ")}"
+        }
+        lines += "Checks waiting: ${pendingChecks(context).size}"
+        return lines.joinToString("\n", postfix = "\n\n") + PlaceLog.text(context)
+    }
+
+    /**
      * The fences that went off since the last call, each with the time
      * ("at"), as a JSON list: Dart marks their tasks as reminded, so other
      * devices stay quiet (GeofenceScheduler.update).
@@ -667,6 +777,7 @@ object GeofenceReminders {
     /** Fences went off: notify now, or once the phone is unlocked. */
     private fun onTriggered(context: Context, triggered: List<JSONObject>) {
         if (triggered.isEmpty()) return
+        PlaceLog.add(context, "reminding of ${PlaceLog.names(triggered)}")
         // Each place reminds once; changing the place arms it again.
         val fired = firedKeys(context) + triggered.map { key(it) }
         prefs(context).edit().putStringSet(KEY_FIRED, fired.toSet()).apply()
@@ -701,6 +812,7 @@ object GeofenceReminders {
             }
             return
         }
+        PlaceLog.add(context, "shown: ${held.length()} reminder(s)")
         for (i in 0 until held.length()) notify(context, held.getJSONObject(i))
         prefs(context).edit().remove(KEY_HELD).apply()
     }
@@ -756,6 +868,7 @@ object GeofenceReminders {
             context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) !=
             PackageManager.PERMISSION_GRANTED
         ) {
+            PlaceLog.add(context, "notifications are not allowed; ${PlaceLog.name(fence)} not shown")
             return
         }
         manager.notify(fence.getInt("notificationId"), notification)
@@ -833,6 +946,7 @@ class GeofenceReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val event = GeofencingEvent.fromIntent(intent) ?: return
         if (event.hasError()) {
+            PlaceLog.add(context, "Android reported error ${event.errorCode}")
             // Location was turned off, and Play services dropped every place.
             if (event.errorCode == GeofenceStatusCodes.GEOFENCE_NOT_AVAILABLE) {
                 GeofenceReminders.onPlacesLost(context)

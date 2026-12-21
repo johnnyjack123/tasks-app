@@ -449,6 +449,14 @@ too, since the phone may have left unseen. Android's reports can still come minu
 the phone sleeps; polling the position instead would not help, as Android gives apps in the background a
 new position only a few times an hour.
 
+**Location log (Android):** `PlaceLog.kt` records each report from Android, each check with the own
+fix and the one Android reported (distance to the centre, accuracy, age; never coordinates), each
+verdict, reminder, registration and error, in `noBackupFilesDir` (two files of 256 KB, the older
+dropped). Settings → "Save location log" (`PlaceLogSection`) saves it through the system's document
+picker, headed by `GeofenceReminders.logReport`: Android version, permissions, location and Wi-Fi
+scanning on, battery restriction, standby bucket, exact alarms and the state of each place. Ask the
+user for it when a location reminder misbehaved.
+
 **Saved places:** a place found or taken from the current position can be saved under a name such as
 "Home" (in the place sheet, "Save Place"), or added in Settings → Saved Places → Add Place, where they are
 also renamed or removed; they are listed first in the place sheet. A task picked from one takes its name, and any place within 50 m of a saved one

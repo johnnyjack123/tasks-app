@@ -1064,6 +1064,16 @@ class AppLocalizationsDe extends AppLocalizations {
       'Tippe auf einen Ort, um ihn umzubenennen. Mit Nextcloud werden gespeicherte Orte über den Ordner der App in deinen Dateien abgeglichen.';
 
   @override
+  String get placeLogSave => 'Standort-Protokoll sichern';
+
+  @override
+  String get placeLogFooter =>
+      'Hält fest, wann Android einen Ort meldet und was die App daraus macht, nur mit Abständen, ohne Koordinaten. Es bleibt auf diesem Handy, bis du es sicherst.';
+
+  @override
+  String get placeLogSaved => 'Standort-Protokoll gesichert';
+
+  @override
   String placeRename(String name) {
     return '$name umbenennen';
   }

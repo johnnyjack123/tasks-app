@@ -29,6 +29,12 @@ const jsonFiles = FileKind(
   mimeTypes: ['application/json', 'text/plain', 'application/octet-stream'],
 );
 
+const textFiles = FileKind(
+  label: 'Text',
+  extensions: ['txt'],
+  mimeTypes: ['text/plain'],
+);
+
 /// The system's dialogs for opening and saving files.
 abstract final class FileDialogs {
   static const _android = MethodChannel('todo_app/files');

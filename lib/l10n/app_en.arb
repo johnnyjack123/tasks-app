@@ -616,6 +616,12 @@
   "placeAdd": "Add Place",
   "placeNew": "New Place",
   "placesFooter": "Tap a place to rename it. With Nextcloud, saved places sync through the app’s folder in your files.",
+  "placeLogSave": "Save location log",
+  "placeLogFooter": "Records when Android reports a place and what the app makes of it, with distances only, no coordinates. It stays on this phone until you save it.",
+  "@placeLogFooter": {
+    "description": "Footer of the Android settings section with the button that saves the diagnostic log of location reminders."
+  },
+  "placeLogSaved": "Location log saved",
   "placeRename": "Rename {name}",
   "placeRemove": "Remove {name}",
   "placeName": "Name",

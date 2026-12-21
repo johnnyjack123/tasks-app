@@ -146,7 +146,8 @@ None.
 ## Verification state
 
 - 0.22.0: kotlinc type check of `GeofenceReminders.kt` + `PlaceLog.kt`; analyze clean; 536 passed, 2
-  skipped locally; goldens unchanged by the performance work (two updated for the log's row).
+  skipped; run 50868698047 all green, 7 assets; goldens unchanged by the performance work (two
+  updated for the log's row). Not run on a phone.
 - 0.21.0: kotlinc type check of `GeofenceReminders.kt` after each review round; analyze clean;
   532 passed, 2 skipped; run 50682622388 all green, 7 assets. Not run on a phone.
 - 0.20.0: kotlinc type check of `GeofenceReminders.kt` (android-37, Play services jars from the Gradle

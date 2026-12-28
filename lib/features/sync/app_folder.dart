@@ -182,7 +182,9 @@ Future<NextcloudAccount> withAppFolder(
 /// with the app's data from before there was a marker is taken over and
 /// marked. Otherwise the first of those names that is free becomes the
 /// app's folder, so a `Tasks` of the user's own, perhaps shared, is never
-/// written to.
+/// written to. A folder another user shares in is never the app's, even
+/// with a marker: the tasks' files would go to that user's storage, and
+/// be theirs to read and delete.
 Future<String> setUpAppFolder(
   NextcloudAccount account, {
   HttpClient? client,
@@ -205,8 +207,8 @@ Future<String> setUpAppFolder(
     if (top == null) {
       throw const DavException(SyncFailure.server, 'no files for the user');
     }
-    final folders = top.folders;
-    final taken = {...folders, ...top.files};
+    final folders = top.folders.difference(top.shared);
+    final taken = {...top.folders, ...top.files};
     final candidates = folders.where((name) => _numberOf(name) != null).toList()
       ..sort((a, b) => _numberOf(a)!.compareTo(_numberOf(b)!));
     for (final name in candidates) {

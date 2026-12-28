@@ -98,6 +98,7 @@ const _dav = 'DAV:';
 const _caldav = 'urn:ietf:params:xml:ns:caldav';
 const _calendarServer = 'http://calendarserver.org/ns/';
 const _apple = 'http://apple.com/ns/ical/';
+const _owncloud = 'http://owncloud.org/ns';
 
 /// Redirects that keep the method; 303 would turn it into a GET.
 const _redirects = {301, 302, 307, 308};
@@ -455,15 +456,19 @@ class DavClient {
 
   /// The names of what is directly in the folder [href], files and
   /// folders; null if it does not exist.
-  Future<({Set<String> folders, Set<String> files})?> folderContents(
-    String href,
-  ) async {
+  ///
+  /// [shared] are the folders among [folders] that another user shares
+  /// with this one: Nextcloud names their owner (`oc:owner-id`), and marks
+  /// them shared (`S` in `oc:permissions`).
+  Future<({Set<String> folders, Set<String> files, Set<String> shared})?>
+  folderContents(String href) async {
     final response = await send(
       'PROPFIND',
       uriOf(href),
       body: _xml(
-        '<d:propfind $_namespaces><d:prop><d:resourcetype/></d:prop>'
-        '</d:propfind>',
+        '<d:propfind $_namespaces xmlns:oc="$_owncloud"><d:prop>'
+        '<d:resourcetype/><oc:owner-id/><oc:permissions/>'
+        '</d:prop></d:propfind>',
       ),
       headers: {'Depth': '1'},
     );
@@ -471,6 +476,7 @@ class DavClient {
     final folder = _trimSlash(canonical(href));
     final folders = <String>{};
     final files = <String>{};
+    final shared = <String>{};
     for (final entry in _entries(response, 'PROPFIND $href')) {
       if (_trimSlash(entry.href) == folder) continue;
       final isFolder =
@@ -479,9 +485,17 @@ class DavClient {
             namespaceUri: _dav,
           ) !=
           null;
-      (isFolder ? folders : files).add(_lastSegment(entry.href));
+      final name = _lastSegment(entry.href);
+      (isFolder ? folders : files).add(name);
+      final owner = entry.props['{$_owncloud}owner-id']?.innerText.trim();
+      final permissions = entry.props['{$_owncloud}permissions']?.innerText;
+      if (isFolder &&
+          ((owner != null && owner.isNotEmpty && owner != account.pathUser) ||
+              (permissions ?? '').contains('S'))) {
+        shared.add(name);
+      }
     }
-    return (folders: folders, files: files);
+    return (folders: folders, files: files, shared: shared);
   }
 
   /// Creates the folder [href]; one that exists counts as made. Returns

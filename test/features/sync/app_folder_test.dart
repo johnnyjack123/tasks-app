@@ -179,6 +179,22 @@ void main() {
       expect(top!.files, contains('100% Rabatt.pdf'));
     });
 
+    test(
+      'never takes a Tasks folder another user shares in, even marked',
+      () async {
+        folder('Tasks/');
+        server.putFile('Tasks/$appFolderMarker', 'Tasks');
+        server.sharedFolders['Tasks/'] = 'bob';
+        expect(await setUpAppFolder(fresh), 'Tasks (2)');
+        expect(server.fileText('Tasks (2)/$appFolderMarker'), isNotNull);
+
+        final top = await DavClient(
+          server.account,
+        ).folderContents(FakeCalDav.filesHome);
+        expect(top!.shared, {'Tasks'});
+      },
+    );
+
     test('takes no file of the name for a folder', () async {
       server.putFile('Tasks', 'a file');
       expect(await setUpAppFolder(fresh), 'Tasks (2)');

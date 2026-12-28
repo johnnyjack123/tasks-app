@@ -146,6 +146,9 @@ class FakeCalDav {
   /// The ETag of each file in [files].
   final fileEtags = <String, String>{};
 
+  /// Folders in [files] another user shares with this one, by owner.
+  final sharedFolders = <String, String>{};
+
   /// Saves a file as another device would; returns its ETag.
   String putFile(String path, String text) {
     files[path] = utf8.encode(text);
@@ -250,6 +253,10 @@ class FakeCalDav {
                     href(p),
                     p.endsWith('/')
                         ? '<d:resourcetype><d:collection/></d:resourcetype>'
+                              '<oc:owner-id>${sharedFolders[p] ?? user}'
+                              '</oc:owner-id><oc:permissions>'
+                              '${sharedFolders.containsKey(p) ? 'SRGDNVCK' : 'RGDNVCK'}'
+                              '</oc:permissions>'
                         : '<d:resourcetype/><d:getetag>'
                               '${_escape(fileEtags[p] ?? '"$p"')}</d:getetag>',
                   ),
@@ -494,7 +501,8 @@ class FakeCalDav {
   String _multistatus(List<String> responses) =>
       '<?xml version="1.0"?><d:multistatus xmlns:d="DAV:" '
       'xmlns:c="urn:ietf:params:xml:ns:caldav" '
-      'xmlns:a="http://apple.com/ns/ical/">${responses.join()}</d:multistatus>';
+      'xmlns:a="http://apple.com/ns/ical/" xmlns:oc="http://owncloud.org/ns">'
+      '${responses.join()}</d:multistatus>';
 
   String _escape(String text) => text
       .replaceAll('&', '&amp;')

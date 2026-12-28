@@ -18,6 +18,7 @@ class LinuxAgent implements NotificationBackend {
     required this.executable,
     required this.completeLabel,
     this._start = _startDetached,
+    this._clock = DateTime.now,
   });
 
   /// Where the app leaves its notes for the agent.
@@ -30,10 +31,16 @@ class LinuxAgent implements NotificationBackend {
   /// The label of a reminder's button.
   final String Function() completeLabel;
   final Future<void> Function(String executable, List<String> arguments) _start;
+  final DateTime Function() _clock;
 
   /// What the agent has to do, as far as this run of the app told it.
   bool _reminds = false;
   bool _syncs = false;
+
+  /// The latest reminder the agent was told of that lay ahead. Once it has
+  /// passed, with nothing on screen and no sync, the agent ends after a
+  /// minute; a later reminder must start it again.
+  DateTime? _waitsUntil;
 
   static bool get supported =>
       !kIsWeb && defaultTargetPlatform == TargetPlatform.linux;
@@ -87,9 +94,17 @@ class LinuxAgent implements NotificationBackend {
     }
     await directory.create(recursive: true);
     await _replace(File('${directory.path}/reminders.ini'), '$text');
+    final now = _clock();
+    final waiting = _waitsUntil?.isAfter(now) ?? false;
+    _waitsUntil = null;
+    for (final reminder in held) {
+      if (reminder.at.isAfter(_waitsUntil ?? now)) _waitsUntil = reminder.at;
+    }
     final had = _reminds;
     _reminds = held.isNotEmpty;
-    if (_reminds && !had) await _ensureRunning();
+    if ((_reminds && !had) || (_waitsUntil != null && !waiting)) {
+      await _ensureRunning();
+    }
   }
 
   /// Syncs in the background as long as there is an account.

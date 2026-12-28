@@ -18,15 +18,18 @@ void main() {
   });
   tearDown(() => folder.deleteSync(recursive: true));
 
-  LinuxAgent agent({String executable = '/opt/tasks/tasks_agent'}) =>
-      LinuxAgent(
-        directory: Directory('${folder.path}/agent'),
-        autostart: Directory('${folder.path}/autostart'),
-        executable: executable,
-        completeLabel: () => 'Erledigt',
-        start: (executable, arguments) async =>
-            started.add([executable, ...arguments]),
-      );
+  LinuxAgent agent({
+    String executable = '/opt/tasks/tasks_agent',
+    DateTime Function()? clock,
+  }) => LinuxAgent(
+    directory: Directory('${folder.path}/agent'),
+    autostart: Directory('${folder.path}/autostart'),
+    executable: executable,
+    completeLabel: () => 'Erledigt',
+    start: (executable, arguments) async =>
+        started.add([executable, ...arguments]),
+    clock: clock ?? DateTime.now,
+  );
 
   File file(String path) => File('${folder.path}/$path');
   final entry = 'autostart/dev.todoapp.todo_app.agent.desktop';
@@ -35,9 +38,10 @@ void main() {
     String task, {
     String title = 'Müll',
     bool follows = false,
+    DateTime? at,
   }) => Reminder(
     taskId: task,
-    at: DateTime.fromMillisecondsSinceEpoch(1781000000000),
+    at: at ?? DateTime.fromMillisecondsSinceEpoch(1781000000000),
     title: title,
     body: 'Privat',
     follows: follows,
@@ -89,6 +93,38 @@ follows=true
     await agent_.settle([reminder('c')]);
     expect(started, hasLength(2));
   });
+
+  test(
+    'a reminder ahead starts the agent again once it may have ended',
+    () async {
+      var now = DateTime(2026, 12, 28, 9);
+      final agent_ = agent(clock: () => now);
+      final shown = reminder('a', at: DateTime(2026, 12, 28, 8));
+      final at15 = reminder('b', at: DateTime(2026, 12, 28, 15));
+      await agent_.settle([shown]);
+      expect(started, hasLength(1));
+
+      // Only a reminder from the past: the agent ended a minute later.
+      await agent_.settle([shown, at15]);
+      expect(started, hasLength(2));
+      // It waits for 15:00 now.
+      await agent_.settle([
+        shown,
+        at15,
+        reminder('c', at: DateTime(2026, 12, 28, 12)),
+      ]);
+      expect(started, hasLength(2));
+
+      // 15:00 has passed; a reminder for tomorrow needs it again.
+      now = DateTime(2026, 12, 28, 16);
+      await agent_.settle([
+        shown,
+        at15,
+        reminder('d', at: DateTime(2026, 12, 29, 9)),
+      ]);
+      expect(started, hasLength(3));
+    },
+  );
 
   test('a sign-in entry the user switched off stays that way, unless the app '
       'has moved', () async {

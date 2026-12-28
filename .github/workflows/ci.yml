@@ -8,6 +8,11 @@ on:
     branches: [main]
   pull_request:
 
+# Tests need nothing more; the dependencies' build steps get no write
+# access to the repository.
+permissions:
+  contents: read
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true

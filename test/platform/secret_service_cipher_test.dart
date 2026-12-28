@@ -22,12 +22,16 @@ void main() {
     expect(await cipher.open(sealed), 'pässwort ✓');
   }, skip: _skip);
 
-  test('a new secret replaces the earlier one', () async {
+  test('a new secret keeps the earlier one until that is forgotten', () async {
     final first = await cipher.seal('one');
     final second = await cipher.seal('two');
+    expect(await cipher.open(first), 'one');
 
+    await cipher.forget(first);
     expect(await cipher.open(first), isNull);
     expect(await cipher.open(second), 'two');
+    await cipher.forget(second);
+    expect(await cipher.open(second), isNull);
   }, skip: _skip);
 
   test('text sealed elsewhere opens to null', () async {

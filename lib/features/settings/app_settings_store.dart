@@ -111,14 +111,22 @@ class AppSettingsStore {
     SecretCipher cipher, {
     Map<String, String>? stored,
   }) async {
-    controller.account = await accountFromSettings(
-      stored ?? await load(),
-      cipher,
-    );
+    final values = stored ?? await load();
+    controller.account = await accountFromSettings(values, cipher);
+    // The sealed password the settings point at. One it replaced is
+    // forgotten only once they no longer do, so that a failure in between
+    // never leaves them naming a deleted keyring item.
+    var saved = values[_accountPassword];
+    Future<void> forgetSaved() async {
+      final old = saved;
+      saved = null;
+      if (old != null && old.isNotEmpty) await cipher.forget(old);
+    }
+
     controller.addListener(() async {
       final account = controller.account;
       if (account == null) {
-        remove(const [
+        await remove(const [
           _accountServer,
           _accountUser,
           _accountPassword,
@@ -126,12 +134,16 @@ class AppSettingsStore {
           _accountFromBrowser,
           accountFolderKey,
         ]);
+        await forgetSaved();
         return;
       }
       final sealed = await cipher.seal(account.password);
       // Signed out or changed again while sealing: that change saves.
-      if (controller.account != account) return;
-      save({
+      if (controller.account != account) {
+        await cipher.forget(sealed);
+        return;
+      }
+      await save({
         _accountServer: account.server.toString(),
         _accountUser: account.user,
         _accountPassword: sealed,
@@ -139,6 +151,8 @@ class AppSettingsStore {
         _accountFromBrowser: '${account.fromBrowser}',
         accountFolderKey: account.folder ?? '',
       });
+      await forgetSaved();
+      saved = sealed;
     });
   }
 

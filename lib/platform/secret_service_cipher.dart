@@ -42,6 +42,19 @@ class SecretServiceCipher implements SecretCipher {
     });
   }
 
+  @override
+  Future<void> forget(String sealed) async {
+    if (!sealed.startsWith(_prefix)) return;
+    final id = sealed.substring(_prefix.length);
+    await Isolate.run(() {
+      try {
+        _LibSecret.open().clear(id);
+      } on ArgumentError {
+        // No libsecret, no item to delete.
+      }
+    });
+  }
+
   static String _randomId() {
     final random = Random.secure();
     return [
@@ -56,13 +69,15 @@ typedef _ClearNative =
       Pointer<Void> schema,
       Pointer<Void> cancellable,
       Pointer<Pointer<_GError>> error,
-      VarArgs<(Pointer<Void>,)>,
+      VarArgs<(Pointer<Utf8>, Pointer<Utf8>, Pointer<Void>)>,
     );
 typedef _Clear =
     int Function(
       Pointer<Void> schema,
       Pointer<Void> cancellable,
       Pointer<Pointer<_GError>> error,
+      Pointer<Utf8> key,
+      Pointer<Utf8> value,
       Pointer<Void> end,
     );
 typedef _StoreNative =
@@ -153,16 +168,14 @@ class _LibSecret {
   static const _idAttribute = 'id';
   static const _label = 'Tasks: Nextcloud account';
 
-  /// Replaces the app's item with [secret] under [id]; the error message on
-  /// failure.
+  /// Stores [secret] as a new item under [id]; the error message on
+  /// failure. The earlier item stays until the settings point at this one
+  /// and [clear] deletes it: deleting first lost the password whenever the
+  /// keyring then refused to store.
   String? store(String id, String secret) => using((arena) {
-    final schema = _schema(arena);
     final error = arena<Pointer<_GError>>();
-    // Only one account: an earlier password must not linger in the keyring.
-    _clear(schema, nullptr, error, nullptr);
-    if (error.value != nullptr) return _takeMessage(error);
     final stored = _store(
-      schema,
+      _schema(arena),
       nullptr,
       _label.toNativeUtf8(allocator: arena),
       secret.toNativeUtf8(allocator: arena),
@@ -174,6 +187,20 @@ class _LibSecret {
     );
     if (error.value != nullptr) return _takeMessage(error);
     return stored == 0 ? 'not stored' : null;
+  });
+
+  /// Deletes the item under [id], if there is one.
+  void clear(String id) => using((arena) {
+    final error = arena<Pointer<_GError>>();
+    _clear(
+      _schema(arena),
+      nullptr,
+      error,
+      _idAttribute.toNativeUtf8(allocator: arena),
+      id.toNativeUtf8(allocator: arena),
+      nullptr,
+    );
+    if (error.value != nullptr) _takeMessage(error);
   });
 
   /// The secret stored under [id]; null if there is none or the keyring

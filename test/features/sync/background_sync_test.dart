@@ -18,6 +18,9 @@ class _Cipher implements SecretCipher {
 
   @override
   Future<String?> open(String sealed) async => sealed;
+
+  @override
+  Future<void> forget(String sealed) async {}
 }
 
 class _Backend implements NotificationBackend {

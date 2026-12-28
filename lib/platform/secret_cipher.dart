@@ -18,6 +18,10 @@ abstract interface class SecretCipher {
   /// another user account or machine.
   Future<String?> open(String sealed);
 
+  /// Deletes what [sealed] keeps outside its text, once nothing refers to
+  /// it any more; nothing where the sealed text holds it all.
+  Future<void> forget(String sealed);
+
   /// The cipher of this platform; null where none is implemented yet.
   static SecretCipher? forPlatform() => switch (Platform.operatingSystem) {
     'windows' => const DpapiCipher(),
@@ -46,6 +50,9 @@ class AndroidKeystoreCipher implements SecretCipher {
       return null;
     }
   }
+
+  @override
+  Future<void> forget(String sealed) async {}
 }
 
 /// Windows' data protection API (DPAPI), bound to the Windows user account;
@@ -73,6 +80,9 @@ class DpapiCipher implements SecretCipher {
     final plain = _transform(bytes, protect: false);
     return plain == null ? null : utf8.decode(plain, allowMalformed: true);
   }
+
+  @override
+  Future<void> forget(String sealed) async {}
 
   static Uint8List? _transform(List<int> input, {required bool protect}) {
     final data = calloc<_DataBlob>();

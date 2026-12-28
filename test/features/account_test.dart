@@ -26,6 +26,29 @@ class _FakeCipher implements SecretCipher {
   Future<String?> open(String sealed) async => sealed.startsWith('sealed:')
       ? utf8.decode(base64.decode(sealed.substring(7)))
       : null;
+
+  @override
+  Future<void> forget(String sealed) async {}
+}
+
+/// Seals into numbered items, like the Linux keyring, and notes which it
+/// was told to forget.
+class _KeyringCipher implements SecretCipher {
+  final items = <String, String>{};
+  var _next = 0;
+
+  @override
+  Future<String> seal(String secret) async {
+    final id = 'item${_next++}';
+    items[id] = secret;
+    return id;
+  }
+
+  @override
+  Future<String?> open(String sealed) async => items[sealed];
+
+  @override
+  Future<void> forget(String sealed) async => items.remove(sealed);
 }
 
 /// A sign-in the test finishes.
@@ -95,6 +118,32 @@ void main() {
       controller.account = _account;
       controller.account = null;
       expect(await AppSettingsStore(db).load(), isEmpty);
+    });
+
+    test('a replaced password leaves the keyring once the settings name '
+        'the new one, and signing out takes the last', () async {
+      final cipher = _KeyringCipher();
+      final controller = AccountController();
+      await AppSettingsStore(db).bindAccount(controller, cipher);
+      controller.account = _account;
+      await pumpEventQueue();
+      expect(cipher.items, {'item0': 'app-password'});
+
+      controller.account = NextcloudAccount(
+        server: _account.server,
+        user: _account.user,
+        password: 'new-password',
+      );
+      await pumpEventQueue();
+      expect(cipher.items, {'item1': 'new-password'});
+      expect((await AppSettingsStore(db).load())['account.password'], 'item1');
+
+      // After a restart too.
+      final again = AccountController();
+      await AppSettingsStore(db).bindAccount(again, cipher);
+      again.account = null;
+      await pumpEventQueue();
+      expect(cipher.items, isEmpty);
     });
 
     test('a password that does not open here is left empty', () async {

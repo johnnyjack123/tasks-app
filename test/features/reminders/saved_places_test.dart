@@ -235,8 +235,8 @@ void main() {
             'search' => [
               {
                 'title': 'Prager Straße 10, Dresden',
-                'latitude': 51.0281,
-                'longitude': 13.7232,
+                'latitude': 51.0459,
+                'longitude': 13.7380,
               },
             ],
             _ => null,

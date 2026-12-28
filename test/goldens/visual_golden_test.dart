@@ -502,8 +502,8 @@ void main() {
       ),
       SavedPlace(
         name: 'Büro',
-        latitude: 51.0281,
-        longitude: 13.7232,
+        latitude: 51.0459,
+        longitude: 13.7380,
         address: 'Prager Straße 10, 01069 Dresden',
       ),
     ]);

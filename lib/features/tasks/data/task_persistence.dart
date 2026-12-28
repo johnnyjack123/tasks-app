@@ -493,6 +493,39 @@ class TaskPersistence implements TaskStoreSink {
     });
   }
 
+  /// Calendars that hold events as well, whose list the user deleted here:
+  /// their tasks were deleted and the calendar kept, and they do not
+  /// become lists again.
+  Future<Set<String>> dismissedCalendars() async {
+    final row = await (_db.select(
+      _db.settingRecords,
+    )..where((s) => s.key.equals(_dismissedKey))).getSingleOrNull();
+    if (row == null) return {};
+    try {
+      return {...(jsonDecode(row.value) as List).cast<String>()};
+    } on Object {
+      return {};
+    }
+  }
+
+  /// Adds [href] to [dismissedCalendars].
+  Future<void> dismissCalendar(String href) async {
+    final dismissed = await dismissedCalendars()
+      ..add(href);
+    await _enqueue(
+      () => _db
+          .into(_db.settingRecords)
+          .insertOnConflictUpdate(
+            SettingRecordsCompanion(
+              key: const Value(_dismissedKey),
+              value: Value(jsonEncode(dismissed.toList())),
+            ),
+          ),
+    );
+  }
+
+  static const _dismissedKey = 'sync.dismissedCalendars';
+
   /// Makes sure the sync data belongs to [account] (server and user): for
   /// another account, everything counts as never uploaded, so it is copied
   /// to the new server instead of mixed up with the old one's paths.
@@ -522,6 +555,9 @@ class TaskPersistence implements TaskStoreSink {
     _deletedTaskIds.clear();
     return _enqueue(
       () => _db.transaction(() async {
+        await (_db.delete(
+          _db.settingRecords,
+        )..where((s) => s.key.equals(_dismissedKey))).go();
         await (_db.delete(_db.taskRecords)..where((t) => t.deleted)).go();
         await (_db.delete(_db.listRecords)..where((l) => l.deleted)).go();
         await _db

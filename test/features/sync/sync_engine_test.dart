@@ -298,6 +298,28 @@ void main() {
     expect(rows.map((r) => r.name), ['Zuhause']);
   });
 
+  test('deleting a list whose calendar also holds events deletes only the '
+      'tasks', () async {
+    final personal = server.addCalendar('personal', 'Persönlich');
+    server.putResource(personal, 't1.ics', _todo('t1', 'Zahnarzt'));
+    server.putResource(
+      personal,
+      'e1.ics',
+      'BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:e1\r\nEND:VEVENT\r\n'
+          'END:VCALENDAR\r\n',
+    );
+    await sync();
+
+    store.deleteList(store.lists.single.id);
+    await sync();
+
+    expect(server.calendars, contains(personal));
+    expect(server.calendars[personal]!.resources.keys, ['${personal}e1.ics']);
+    expect(store.lists, isEmpty);
+    await sync();
+    expect(store.lists, isEmpty);
+  });
+
   test('another account gets everything as new', () async {
     final list = store.addList(name: 'Privat');
     store.addTask(listId: list.id, title: 'Steuer');

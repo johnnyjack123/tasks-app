@@ -51,7 +51,12 @@ class RemoteCalendar {
     required this.name,
     this.color,
     this.token,
+    this.onlyTasks = false,
   });
+
+  /// Whether the calendar says it holds tasks and nothing else. One that
+  /// also takes events, or does not say, may hold appointments.
+  final bool onlyTasks;
 
   /// Path on the server, ending in a slash.
   final String href;
@@ -257,11 +262,11 @@ class DavClient {
       // Without the property a calendar takes every component type.
       final components =
           entry.props['{$_caldav}supported-calendar-component-set'];
-      final takesTasks =
-          components == null ||
-          components.childElements.any(
-            (e) => e.localName == 'comp' && e.getAttribute('name') == 'VTODO',
-          );
+      final kinds = {
+        for (final e in components?.childElements ?? const <XmlElement>[])
+          if (e.localName == 'comp') e.getAttribute('name')?.toUpperCase(),
+      };
+      final takesTasks = components == null || kinds.contains('VTODO');
       if (!takesTasks) continue;
       final name = entry.props['{$_dav}displayname']?.innerText.trim();
       final color = entry.props['{$_apple}calendar-color']?.innerText.trim();
@@ -274,6 +279,7 @@ class DavClient {
           name: name == null || name.isEmpty ? _lastSegment(entry.href) : name,
           color: color == null || color.isEmpty ? null : color,
           token: token == null || token.isEmpty ? null : token,
+          onlyTasks: kinds.length == 1 && kinds.single == 'VTODO',
         ),
       );
     }
@@ -532,6 +538,17 @@ class DavClient {
   }
 
   Future<void> deleteCalendar(String href) => delete(href);
+
+  /// Deletes the task list [calendar]: the calendar itself if it holds
+  /// only tasks, else only the tasks in it. Nextcloud's "calendar with task
+  /// list", Thunderbird's calendars and older default ones hold events as
+  /// well, which deleting the calendar would take with it.
+  Future<void> deleteTaskList(RemoteCalendar calendar) async {
+    if (calendar.onlyTasks) return deleteCalendar(calendar.href);
+    for (final href in (await taskEtags(calendar.href)).keys) {
+      await delete(href);
+    }
+  }
 
   Future<String> _hrefProperty(Uri uri, String name, String namespace) async {
     final prefix = namespace == _dav ? 'd' : 'c';

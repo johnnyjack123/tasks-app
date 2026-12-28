@@ -121,7 +121,9 @@ class SyncEngine {
     final remote = {for (final calendar in calendars) calendar.href: calendar};
     final rowsById = {for (final row in rows) row.id: row};
     final links = <String, _Link>{};
-    final claimed = <String>{};
+    // A dismissed calendar counts as taken: neither a list made here nor
+    // a new list from the server is linked to it.
+    final claimed = await local.dismissedCalendars();
 
     for (final row in rows) {
       final href = row.remoteHref;
@@ -135,10 +137,13 @@ class SyncEngine {
         if (calendar != null) {
           if (!await _attempt(
             'delete list ${row.name}',
-            () => dav.deleteCalendar(href),
+            () => dav.deleteTaskList(calendar),
           )) {
             continue;
           }
+          // Its events stay, and with them the calendar, which would
+          // otherwise come back as an empty list.
+          if (!calendar.onlyTasks) await local.dismissCalendar(href);
         }
         gone.add(href);
         local.purgeList(row.id);

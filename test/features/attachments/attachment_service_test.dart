@@ -145,6 +145,37 @@ void main() {
     expect(File('${temp.path}/x.sh').existsSync(), isFalse);
   });
 
+  test(
+    'a downloaded script is marked as from the internet, a document not',
+    () async {
+      server.files['Tasks/'] = const [];
+      server.files['Tasks/run.bat'] = utf8.encode('echo hi');
+      server.files['Tasks/notes.txt'] = utf8.encode('text');
+      final files = NextcloudFiles(server.account);
+      final script = Attachment(
+        name: 'run.bat',
+        url: files.urlOf('Tasks/run.bat'),
+      );
+      final text = Attachment(
+        name: 'notes.txt',
+        url: files.urlOf('Tasks/notes.txt'),
+      );
+      files.close();
+      store.updateTask(task().id, attachments: [script, text]);
+
+      final bat = await service.localFile(script);
+      final txt = await service.localFile(text);
+      String? zone(File file) {
+        final stream = File('${file.path}:Zone.Identifier');
+        return stream.existsSync() ? stream.readAsStringSync() : null;
+      }
+
+      expect(zone(bat), contains('ZoneId=3'));
+      expect(zone(txt), isNull);
+    },
+    skip: !Platform.isWindows,
+  );
+
   test('links to other servers are not fetched with the password', () async {
     final foreign = Attachment(
       name: 'x.pdf',

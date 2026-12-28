@@ -205,12 +205,73 @@ class AttachmentService extends ChangeNotifier {
     try {
       if (!files.owns(url)) throw StateError('not in this account: $url');
       await files.download(url, target);
+      await markFromInternet(target);
       notifyListeners();
       return target;
     } finally {
       if (_client == null) files.close();
     }
   }
+
+  /// Marks a downloaded [file] that runs code as coming from the internet
+  /// on Windows, as browsers do (its Zone.Identifier stream). A click opens
+  /// it with its default app, which for a script or a program runs it;
+  /// marked, Windows asks first, and Office opens macros switched off. A
+  /// file in a shared task list may come from anyone who can edit it.
+  @visibleForTesting
+  static Future<void> markFromInternet(File file) async {
+    if (!Platform.isWindows) return;
+    final name = file.path.toLowerCase();
+    final dot = name.lastIndexOf('.');
+    if (dot < 0 || !_runsCode.contains(name.substring(dot + 1))) return;
+    try {
+      await File(
+        '${file.path}:Zone.Identifier',
+      ).writeAsString('[ZoneTransfer]\r\nZoneId=3\r\n');
+    } on FileSystemException {
+      // FAT and exFAT drives have no streams; nothing to mark there.
+    }
+  }
+
+  static const _runsCode = {
+    'exe',
+    'com',
+    'scr',
+    'pif',
+    'msi',
+    'msp',
+    'cpl',
+    'bat',
+    'cmd',
+    'ps1',
+    'psm1',
+    'vbs',
+    'vbe',
+    'js',
+    'jse',
+    'wsf',
+    'wsh',
+    'hta',
+    'lnk',
+    'url',
+    'reg',
+    'jar',
+    'appref-ms',
+    'settingcontent-ms',
+    'docm',
+    'dotm',
+    'xlsm',
+    'xltm',
+    'xlam',
+    'pptm',
+    'potm',
+    'ppam',
+    'one',
+    'iso',
+    'img',
+    'vhd',
+    'vhdx',
+  };
 
   /// Drops this device's copy of the file at [url], deleted in Nextcloud.
   Future<void> forgetCached(Uri url) => _deleteOwn(_cacheFolderOf(url));

@@ -195,6 +195,11 @@ object GeofenceReminders {
         register(context)
     }
 
+    /** Whether location is switched on; true where Android cannot say. */
+    fun locationOn(context: Context): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.P ||
+            context.getSystemService(LocationManager::class.java)?.isLocationEnabled != false
+
     fun hasForegroundPermission(context: Context): Boolean =
         context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) ==
             PackageManager.PERMISSION_GRANTED
@@ -762,7 +767,7 @@ object GeofenceReminders {
             "Location all the time: ${hasPermission(context)}, precise: ${hasForegroundPermission(context)}",
         )
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            lines += "Location on: ${context.getSystemService(LocationManager::class.java).isLocationEnabled}"
+            lines += "Location on: ${locationOn(context)}"
             val bucket = context.getSystemService(UsageStatsManager::class.java).appStandbyBucket
             lines += "Standby bucket: $bucket (10 active, 20 working set, 30 frequent, 40 rare, 45 restricted)"
         }

@@ -97,6 +97,14 @@ class MainActivity : FlutterActivity() {
         // The phone is in use: reminders held back while it was locked can
         // show now.
         GeofenceReminders.deliverIfUnlocked(this)
+        // Location access given in the system's settings, or location
+        // switched back on after failed attempts whose retry waits up to
+        // 12 hours: the places go to Android now. Adds only what Android
+        // lacks, so a resume with nothing missing costs no Play services
+        // call; with location off it would only fail and wait longer.
+        if (GeofenceReminders.hasPermission(this) && GeofenceReminders.locationOn(this)) {
+            GeofenceReminders.register(this)
+        }
     }
 
     /** The task an intent asks to open, once: a rotation must not reopen it. */
@@ -113,6 +121,7 @@ class MainActivity : FlutterActivity() {
     private fun requestLocation(result: MethodChannel.Result) {
         if (GeofenceReminders.hasPermission(this)) {
             result.success(true)
+            GeofenceReminders.register(this)
             return
         }
         locationRequest?.success(false)

@@ -17,7 +17,13 @@ constexpr guint kLimitSeconds = 3 * 60;
 //
 // The engine only starts with a view, and a view only in a window, so there
 // is one, which is never shown.
-int RunDart(int argc, char** argv) {
+//
+// With [yield_to_app], the run ends as soon as the app takes its name on the
+// session bus, which it does before it waits for the tasks: both keep them
+// in memory and write them back, and the user waits for the app. Ending
+// there is no worse than a crash: SQLite's journal rolls back a write cut
+// short, and the next sync redoes what the server did not confirm.
+int RunDart(int argc, char** argv, bool yield_to_app) {
   if (!gtk_init_check(nullptr, nullptr)) {
     g_printerr("No display\n");
     return EXIT_FAILURE;
@@ -44,6 +50,15 @@ int RunDart(int argc, char** argv) {
         _exit(EXIT_FAILURE);
       },
       nullptr);
+  if (yield_to_app) {
+    g_bus_watch_name(
+        G_BUS_TYPE_SESSION, APPLICATION_ID, G_BUS_NAME_WATCHER_FLAGS_NONE,
+        [](GDBusConnection*, const gchar*, const gchar*, gpointer) {
+          g_printerr("The app started; leaving it the tasks\n");
+          _exit(EXIT_FAILURE);
+        },
+        nullptr, nullptr, nullptr);
+  }
   gtk_main();
   return EXIT_FAILURE;
 }
@@ -101,7 +116,7 @@ bool ForwardToApp(const char* task) {
 
 int RunBackgroundSync(int argc, char** argv) {
   if (!TakeDataLock(0) || KeyringIsLocked()) return EXIT_SUCCESS;
-  return RunDart(argc, argv);
+  return RunDart(argc, argv, true);
 }
 
 int RunCompleteTask(int argc, char** argv) {
@@ -109,7 +124,8 @@ int RunCompleteTask(int argc, char** argv) {
   // ask again until one of them is free to take it.
   for (int tries = 0; tries < 60; ++tries) {
     if (ForwardToApp(argv[2])) return EXIT_SUCCESS;
-    if (TakeDataLock(1000)) return RunDart(argc, argv);
+    // Not given up for the app: the tick would be lost.
+    if (TakeDataLock(1000)) return RunDart(argc, argv, false);
   }
   g_printerr("The tasks stayed in use\n");
   return EXIT_FAILURE;

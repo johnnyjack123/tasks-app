@@ -23,9 +23,10 @@ struct _MyApplication {
 
 G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
 
-// A background run finishes within seconds; wait rather than load the tasks
-// it is about to change. The limit only guards against a hang.
-static constexpr int kDataWaitMs = 20 * 1000;
+// A background sync ends once the app has its bus name (background.cc), a
+// task ticked off from a reminder within moments; never load the tasks
+// beside either. The limit only outlasts a run that hangs past its own.
+static constexpr int kDataWaitMs = 3 * 60 * 1000 + 30 * 1000;
 
 static void send_link(MyApplication* self, const gchar* method,
                       const gchar* task) {

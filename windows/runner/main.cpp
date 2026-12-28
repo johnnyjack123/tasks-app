@@ -73,15 +73,23 @@ bool TakeOverFromHiddenInstance(HANDLE app) {
   return false;
 }
 
+// Whether the app runs or is starting. Access denied means it exists, held
+// by an app run as administrator.
+bool AppRuns() {
+  HANDLE app = ::OpenMutexW(SYNCHRONIZE, FALSE, kAppMutex);
+  if (!app) return ::GetLastError() == ERROR_ACCESS_DENIED;
+  ::CloseHandle(app);
+  return true;
+}
+
 // Runs the Dart entrypoint `backgroundSync` in a windowless engine. The
 // Dart side ends the process when done, so nothing stays in memory between
 // runs.
 int RunBackgroundSync() {
+  // The app syncs by itself, and must be the only one with the tasks open.
+  if (AppRuns()) return EXIT_SUCCESS;
   HANDLE data = ::CreateMutexW(nullptr, FALSE, kDataMutex);
-  if (!data || !TakeMutex(data, 0)) {
-    // The app is open and syncs by itself.
-    return EXIT_SUCCESS;
-  }
+  if (!data || !TakeMutex(data, 0)) return EXIT_SUCCESS;
 
   // The location channel answers on this thread through COM.
   ::CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
@@ -95,14 +103,21 @@ int RunBackgroundSync() {
   }
   Location location(engine.messenger());
 
-  ::SetTimer(nullptr, 0, kBackgroundSyncLimitMs, nullptr);
+  const ULONGLONG deadline = ::GetTickCount64() + kBackgroundSyncLimitMs;
   ::MSG msg;
-  while (::GetMessage(&msg, nullptr, 0, 0)) {
-    if (msg.message == WM_TIMER && msg.hwnd == nullptr) break;
-    ::TranslateMessage(&msg);
-    ::DispatchMessage(&msg);
+  for (;;) {
+    // Gives way to the app as it starts, which waits for the database, and
+    // the user for it. Ending here is no worse than a crash: SQLite's
+    // journal rolls back a write cut short, and the next sync redoes what
+    // the server did not confirm.
+    if (AppRuns() || ::GetTickCount64() >= deadline) return EXIT_FAILURE;
+    ::MsgWaitForMultipleObjects(0, nullptr, FALSE, 250, QS_ALLINPUT);
+    while (::PeekMessageW(&msg, nullptr, 0, 0, PM_REMOVE)) {
+      if (msg.message == WM_QUIT) return static_cast<int>(msg.wParam);
+      ::TranslateMessage(&msg);
+      ::DispatchMessageW(&msg);
+    }
   }
-  return EXIT_FAILURE;
 }
 
 }  // namespace
@@ -117,17 +132,24 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   }
 
   HANDLE app = ::CreateMutexW(nullptr, TRUE, kAppMutex);
-  if (app && ::GetLastError() == ERROR_ALREADY_EXISTS &&
+  const DWORD app_error = ::GetLastError();
+  // Access denied: the app runs as administrator, out of this one's reach.
+  if (!app && app_error == ERROR_ACCESS_DENIED) {
+    FocusRunningInstance();
+    return EXIT_SUCCESS;
+  }
+  if (app && app_error == ERROR_ALREADY_EXISTS &&
       !TakeOverFromHiddenInstance(app)) {
     FocusRunningInstance();
     return EXIT_SUCCESS;
   }
   RegisterToastActivator();
 
-  // A background sync finishes within seconds; wait rather than load the
-  // tasks it is about to change. The limit only guards against a hang.
+  // A background sync stops once it sees the app mutex (RunBackgroundSync).
+  // Never load the tasks beside it: both keep them in memory and write them
+  // back. The limit only outlasts a run that hangs past its own.
   HANDLE data = ::CreateMutexW(nullptr, FALSE, kDataMutex);
-  if (data) TakeMutex(data, 20 * 1000);
+  if (data) TakeMutex(data, kBackgroundSyncLimitMs + 30 * 1000);
 
   // Attach to console when present (e.g., 'flutter run') or create a
   // new console when running with a debugger.

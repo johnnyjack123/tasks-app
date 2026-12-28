@@ -251,14 +251,30 @@ Other windows never show through; nothing in Flutter can see behind its own wind
 - **Lists ↔ calendars** that hold VTODOs. A new local list first claims an existing calendar of the same
   name, otherwise gets a new one (MKCALENDAR). Name and colour sync; icon and order stay local.
 - **Tasks ↔ VTODO resources.** Unchanged calendars are skipped by their sync token (or ctag). Otherwise
-  the etags are listed (calendar-query) and only changed resources fetched (calendar-multiget).
+  the etags are listed (calendar-query) and only changed resources fetched (calendar-multiget). A
+  calendar's token is stored only once every resource asked for came back.
+- **Read, then write:** every calendar is read before any is written, so a task moved on another device
+  is found in its new calendar before its old one counts it as deleted.
 - **No merge conflicts:** every local change marks its fields dirty (`TaskPersistence`). Pulling, the
   server's version is taken except for the fields changed here, which win. Pushing uses `If-Match`; a 412
   means the server changed meanwhile, so the task is pulled, merged the same way and pushed again.
 - **Unknown properties survive:** each task keeps the server's ICS, and writing only replaces the
   properties the app owns, so alarms, categories or attachments set elsewhere are kept.
 - **Deletions** go both ways. Exception: a task deleted on the server but edited here is uploaded again,
-  so the edit is not lost. Moving a task to another list is a PUT in the new calendar plus a DELETE.
+  so the edit is not lost. A task or list deleted while its first upload was under way keeps a deleted
+  row with the server's href, so the next round deletes it there too.
+- **Moves:** moving a task to another list is a PUT in the new calendar. The old copy is noted first
+  (`TaskPersistence.staleCopies`, settings key `sync.staleCopies`) and deleted at the end of the round,
+  again each round until that succeeds; meanwhile it never counts as the task. One changed elsewhere
+  since (412) gives its changes to the task first (`adoptEditsOf`).
+- **Times in a zone of their own** (`DUE;TZID=…`) are converted with the `VTIMEZONE` the calendar
+  carries (`offsetIn` in `vtodo.dart`, its observances' onsets and yearly rules), without a time zone
+  database; a zone the calendar leaves out is read as local time. A start date (`DTSTART`) another app
+  set moves to the due date when it would no longer fit it (another kind, or after it), since Nextcloud
+  refuses such a task.
+- **Limits:** a CalDAV answer stops at 64 MB, a sign-in answer at 1 MB, an attachment download at 1 GB
+  or its named size (`lib/features/sync/http_limits.dart`). A redirect keeps the credentials only on the
+  same host and port (and from http to https between the default ports).
 - **Failures:** offline, wrong password or an untrusted certificate end the round; any other error skips
   that item and is retried next round.
 - **Repeating tasks** (**Repeat** in the details: daily, weekdays, weekly, every 2 weeks, monthly,
@@ -291,14 +307,23 @@ runner (`windows/runner/main.cpp`) then starts a Flutter engine without a window
 `backgroundSync` (`lib/main.dart`), which syncs once, updates the reminders and ends the process: about
 half a second and 50 MB, nothing resident in between. A named mutex held by the open app makes the
 background run skip itself, since both keep the tasks in memory and would overwrite each other's edits.
+The run takes no clicks on reminders (it registers no toast activator), so a click during it starts or
+reaches the app, which ends the run.
 
 **While the app is closed (Android):** WorkManager hands `SyncWorker` (`BackgroundSync.kt`) to Android's
 job scheduler, about every 15 minutes (the shortest period Android allows) and only with a network.
 Android batches it with other apps' jobs and defers it while the phone sleeps (Doze), so it is not an
 alarm and keeps nothing running: a run starts a Flutter engine without a window on the same
 `backgroundSync`, which also updates the watched places, then reports back and the engine is shut
-down. It is scheduled only while an account is set up. A run skips itself while the app is open (the
-app syncs on its own then), and an app started during a run waits for it before opening the database.
+down. It is scheduled while an account is set up or automatic backups are on. While the app is open,
+the run asks it to sync (channel `todo_app/background`, "sync") and waits for that instead of
+opening the database. An app started during a run asks the run to stop (`todo_app/runs`, "stop"): it
+leaves the server for the next run but still writes reminders, widget and places, then hands over.
+The database goes between engines through `DatabaseLease` (`lib/platform/database_lease.dart`): a holder
+that misses two pings in a row (3 s each) counts as gone. A reminder button, widget tick or quick add
+that cannot get the database in time is handed to a WorkManager job that retries (`WidgetTickWorker`,
+up to 12 attempts). The widget redraws at midnight (an RTC alarm, `WidgetAlarmReceiver`), which also
+asks for a run so that repeating tasks move on.
 
 **While the app is closed (Linux):** no service for timed jobs or scheduled notifications works on every
 desktop, so a small program does both: `tasks_agent` (`linux/runner/agent.cc`), next to the app in the
@@ -318,7 +343,9 @@ reminders](#location-reminders)). The system delivers them, also while the app i
 on Windows, exact alarms on Android (rescheduled after a reboot). `ReminderScheduler` hands the platform
 only the difference to what it holds, which is remembered in the settings (Linux gets the whole plan,
 `NotificationBackend.settle`), and schedules at most the
-60 soonest. Clicking a reminder opens its task; its **Mark as done** button ticks it off (a repeating
+60 soonest. A withdrawn reminder (task done, deleted or moved) also leaves the notification centre; on
+Windows the patched plugin removes it by tag and app id, as the app has no package identity
+(`packages/flutter_local_notifications_windows/PATCHED.md`). Clicking a reminder opens its task; its **Mark as done** button ticks it off (a repeating
 task moves on, out of sight). On Android the button runs without opening the app, in an engine the
 plugin starts (`reminderButtonInBackground` in `lib/main.dart`): it hands the tick to the app if the
 app runs, otherwise it opens the database itself and updates the reminders. The app, a background

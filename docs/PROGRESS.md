@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: 2026-12-28 · v0.23.0: automatic backups, Microsoft To Do import, first independent audit and its fixes_
+_Last updated: 2026-12-28 · v0.24.0: every finding of the first audit fixed; a second audit before 1.0.0_
 
 ## Where we are
 
@@ -38,16 +38,14 @@ subtasks, details, drag & drop, Mica/Glass and CalDAV sync it has:
 
 ## Next step
 
-1. The user tests 0.23.0 when they can: automatic backups (Settings → Daten → Automatische Backups;
-   a restore with its preview), the To Do import (Settings → Importieren), and the place reminders as
-   listed for 0.21.0/0.22.0 (no reminder far away; arrival when opening the app right after arriving;
-   indoors within the hour; leaving after two minutes there). A misbehaving place: they save the
-   location log and hand it over (docs/DEVELOPMENT.md "Location log").
-2. Ask how they made the To Do text (`Data.txt`, deleted after reading): To Do has no export of its own
-   beyond Outlook's PST; the importer reads the shape of that file. Adjust if theirs came otherwise.
-3. Before 1.0.0: decide which deferred audit findings (Known issues, "Audit 2026-12-28") to fix; A1
-   (Android background sync skipped while the app is open) and Y5/Y6 (moving a task between lists)
-   matter most. Then a second, shorter audit of what changed.
+1. The user tests 0.24.0 on their devices: backups and restore, the To Do import, place reminders
+   (0.21.0 list), and what 0.24.0 changed: a background sync with the app open (Android), the widget
+   at midnight, a move between lists while another device edits, Windows toasts leaving the Action
+   Center and a click during a background run. A misbehaving place: the location log.
+2. A second, shorter audit of `v0.23.0..v0.24.0` (independent agents, as the first), then 1.0.0.
+3. Open with the user: a To Do import through Microsoft Graph (dates, repeats, reminders, notes, steps;
+   needs their Azure app registration). Their text comes from To Do's "Kopie senden" (Android list
+   menu): only the list name and titles with ❏/✔, which the importer reads.
 Still unconfirmed from earlier versions: widget row tap/ticks, attachment cleanup after 14 days,
 browser sign-in against the real Nextcloud, Mark as done on a Windows toast with the app closed.
 
@@ -62,6 +60,14 @@ Nothing.
   first; the user chose a visible folder. Lists of a backup from another device are matched by name
   (`matchListsByName`), as their ids differ per device. Each computer gets its own subfolder, as
   OneDrive syncs Documents between PCs.
+- **Audit follow-up (0.24.0)**, the user's request ("alles, auch das kleine"): every deferred finding
+  fixed, one commit each, with a test that fails without it where Dart can test it. Choices: TZID
+  times through the calendar's own `VTIMEZONE` (no 260 KB zone database; unknown zones stay local),
+  reread once (`sync.zonesReread`); old copies of moves kept as `sync.staleCopies`, never deleted
+  unread (a 412 adopts them first); the Android run asks an open app to sync instead of skipping, an
+  app starting during a run asks it to stop; the lease frees a holder after two missed pings, not one;
+  a download stops at 1 GB unless the task names a larger size (the file may have been edited); a
+  repeating task due today and not ticked off counts as a follow-up, so its shown reminder stays.
 - **Audit 2026-12-28**: five independent agents (logic, sync, desktop, security, Android) read the
   whole repository; triage fixed 32 findings in 0.23.0 (one commit each, tests that fail without the
   fix where it could be tested), the rest is under Known issues. Android's Kotlin is type-checked with
@@ -122,18 +128,14 @@ None.
 
 ## Known issues / debt
 
-- **Audit 2026-12-28, deferred** (low or needing a design): Y5 a move plus an edit elsewhere may
-  revert; Y6 a move's PUT+DELETE has no recovery if the DELETE fails; Y9 servers refusing DTSTART
-  without DUE (415); Y10 a tombstone racing a re-add; Y11 unknown TZIDs read as UTC; Y12 multiget
-  answers missing hrefs; S7 a shared app folder; S8 redirects to another port; no response size limits;
-  D5 the background run may take toast clicks; D7 toasts removed without identity; D11 the Windows
-  location coroutine at exit; A1 Android background sync skipped while the activity lives; A6 widget
-  at midnight; A7 lease 500 ms; A8 splash wait; A9 ticks dropped after 60 s; A10/A11 held reminders and
-  lock-screen alarms; A12 widget tick 800 ms; A14 after a reinstall; L5 notification at midnight; L11
-  debug notify. Found while fixing: in debug builds, tasks vanishing behind an open sheet trip a
-  Flutter semantics assertion (`node.built`); release builds are unaffected.
+- **Debug builds only**: rows of the list on screen leaving while a sheet or dialog covers it (a sync
+  deleting tasks under the "+" sheet, say) trip Flutter's semantics assertion `node.built` once the
+  sheet closes. Not from the departure animation (off under a modal, still trips); a minimal app with
+  a keyed `ListView` behind a `RawDialogRoute` does not reproduce it. Probe test kept in the session's
+  scratchpad only. Release builds are unaffected.
 - **Backups**: Android keeps them in `Download/Tasks-Backups`; after a reinstall the app no longer owns
-  them and lists none, "Aus Datei wiederherstellen" reads them. fsguard guards only the PC backup
+  them and lists none (Android's design, audit A14), "Aus Datei wiederherstellen" reads them, as the
+  footer says. fsguard guards only the PC backup
   folder, not the rest of the app's files.
 
 - **Not tested against a real Nextcloud** (only `test/helpers/fake_caldav.dart`). The user runs the
@@ -159,6 +161,10 @@ None.
 
 ## Verification state
 
+- 0.24.0: analyze clean; `flutter test -j 3` 619 passed, 2 skipped, goldens unchanged; kotlinc type check of all app Kotlin
+  (`BackgroundSync.kt`, `WidgetActions.kt`, `TasksWidget.kt`, `GeofenceReminders.kt`,
+  `DocumentSaver.kt` …); MSVC `/Zs` of `windows/runner/location.cpp` (C++20) and the plugin's
+  `ffi_api.cpp`/`plugin.cpp`. Not run on a device.
 - 0.23.0: analyze clean; `flutter test -j 3` 596 passed, 2 skipped, goldens unchanged; kotlinc type checks of `GeofenceReminders.kt` and
   `DocumentSaver.kt`; MSVC `/Zs` of `windows/runner/main.cpp`. Release run 52301320545 all green
   (Linux C++ built, keyring test against gnome-keyring passed), 7 assets. Not run on a device.
@@ -175,23 +181,18 @@ None.
 
 ## Log
 
+### 2026-12-28 (2)
+- v0.24.0: the rest of the audit (sync moves and zones, limits and redirects, shared folders, Android
+  background runs and widget, Windows toasts and location, reminders at midnight).
+
 ### 2026-12-27/28
 - v0.23.0: automatic backups per device with restore preview; Microsoft To Do import; first
   independent audit (five agents), 32 findings fixed, the rest listed under Known issues.
 
-### 2026-12-21
-- v0.22.0: location log (Android) to save from the settings; sync writes batched in transactions,
-  counts cached, keyboard no longer rebuilds the list, fewer requests per sync.
-
-### 2026-12-20
-- v0.21.0 place reports checked with a fresh fix, incremental geofences; v0.20.0 departures need a
-  confirmed stay; v0.19.0 own app folder + `FileGuard`; v0.18.0 attachment cleanup; v0.17.x widget rows.
-
-### 2026-12-19
-- v0.12.0–v0.16.0: named and synced places, deadlines, synced settings, widget "+" and ticks, README,
-  MIT. hyprshell commits rewritten to the noreply address (github.com/johnnyjack123/hyprland, private).
-
 ### Earlier
+- 2026-12-21/19: v0.22.0 location log, batched sync writes; v0.21.0 fresh-fix place checks; v0.20.0
+  confirmed stays; v0.19.0 app folder + `FileGuard`; v0.18.0 attachment cleanup; v0.12–v0.17 places,
+  deadlines, synced settings, widget, README, MIT.
 - 2026-12-16/15: v0.11.x, Linux reminders, background sync and agent, browser sign-in, Mark as done
   without a window. 2026-12-14: v0.10.0/v0.9.0 flag glide, haptics, touchpad band, tasks at the top.
 - 2026-12-13/11: v0.8.0 hidden repeats (schema v6), database lease; v0.7.x settings pages, CI releases,

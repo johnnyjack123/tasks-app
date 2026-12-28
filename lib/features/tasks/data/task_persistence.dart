@@ -196,14 +196,25 @@ class TaskPersistence implements TaskStoreSink {
   Future<void> flush() {
     // Sync writes queued after this one must also run after it.
     _batch = null;
-    _writing = _writing.then((_) => _write());
+    _writing = _afterWriting(_write);
     return _writing;
   }
+
+  /// Runs [next] once everything queued before it is done, also if that
+  /// failed: one write the disk refused (busy, full) must not stop every
+  /// later one. Whoever waits for the failed write still gets its error.
+  Future<void> _afterWriting(Future<void> Function() next) =>
+      _writing.then((_) => next(), onError: (Object _) => next());
 
   void _schedule() {
     if (_scheduled) return;
     _scheduled = true;
-    scheduleMicrotask(flush);
+    // Nobody waits for this write; a refused one is logged and retried.
+    scheduleMicrotask(
+      () => flush().catchError((Object error) {
+        debugPrint('Saving failed, retrying: $error');
+      }),
+    );
   }
 
   /// Runs [write] after everything queued before it, in order with the
@@ -218,7 +229,7 @@ class TaskPersistence implements TaskStoreSink {
       return _batchDone!;
     }
     final batch = _batch = [write];
-    _writing = _batchDone = _writing.then((_) {
+    _writing = _batchDone = _afterWriting(() {
       // Writes queued from now on start the next batch.
       if (identical(_batch, batch)) _batch = null;
       return _db.transaction(() async {
@@ -545,10 +556,38 @@ class TaskPersistence implements TaskStoreSink {
     _pendingTasks.clear();
     final now = _clock().toUtc().millisecondsSinceEpoch;
 
-    await _db.transaction(() async {
-      await _writeLists(lists);
-      await _writeTasks(tasks, now);
-    });
+    try {
+      await _db.transaction(() async {
+        await _writeLists(lists);
+        await _writeTasks(tasks, now);
+      });
+    } on Object {
+      // Nothing of the transaction is on disk: the edits wait again, under
+      // any made since, and are tried again shortly.
+      _requeue(_pendingLists, lists);
+      _requeue(_pendingTasks, tasks);
+      _retry ??= Timer(const Duration(seconds: 5), () {
+        _retry = null;
+        _schedule();
+      });
+      rethrow;
+    }
+  }
+
+  Timer? _retry;
+
+  static void _requeue<T>(
+    Map<String, _Pending<T>> pending,
+    Map<String, _Pending<T>> failed,
+  ) {
+    for (final MapEntry(key: id, value: old) in failed.entries) {
+      pending.update(
+        id,
+        // A later edit holds the newer value; the fields of both changed.
+        (newer) => newer..fields |= old.fields,
+        ifAbsent: () => old,
+      );
+    }
   }
 
   Future<void> _writeLists(Map<String, _Pending<TaskList>> pending) async {

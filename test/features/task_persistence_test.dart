@@ -184,4 +184,26 @@ void main() {
     expect(row.createdAt, created);
     expect((await record('remote-7'))!.baseIcs, 'ICS 7');
   });
+
+  test('a write the database refuses is tried again, and later ones still '
+      'land', () async {
+    final persistence = await open();
+    final store = persistence.createStore();
+    final list = store.addList(name: 'Privat');
+    await persistence.flush();
+    // Stands in for a busy or full disk: every task row is refused.
+    await db.customStatement(
+      'CREATE TRIGGER refuse BEFORE INSERT ON ${db.taskRecords.actualTableName} '
+      "BEGIN SELECT RAISE(ABORT, 'disk full'); END",
+    );
+    final first = store.addTask(listId: list.id, title: 'Erst');
+    await expectLater(persistence.flush(), throwsA(anything));
+
+    await db.customStatement('DROP TRIGGER refuse');
+    final second = store.addTask(listId: list.id, title: 'Danach');
+    await persistence.flush();
+
+    expect((await record(first.id))?.title, 'Erst');
+    expect((await record(second.id))?.title, 'Danach');
+  });
 }

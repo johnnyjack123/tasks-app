@@ -165,6 +165,12 @@ class SyncController extends ChangeNotifier {
       debugPrint('Sync incomplete: ${error.problems.join('; ')}');
       _failure = SyncFailure.server;
       _setStatus(SyncStatus.failed);
+    } on Object catch (error) {
+      // Such as the database refusing a write: shown as failed, not left
+      // syncing for good, and tried again with the next run.
+      debugPrint('Sync failed: $error');
+      _failure = SyncFailure.server;
+      _setStatus(SyncStatus.failed);
     }
   }
 

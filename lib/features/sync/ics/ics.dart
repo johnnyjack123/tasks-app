@@ -188,13 +188,18 @@ String quoteParam(String value) =>
 /// previous one (RFC 5545 §3.1).
 List<String> _unfold(String text) {
   final lines = <String>[];
+  // One buffer per line: adding each piece to a string copied the whole
+  // line every time, which took minutes for an inline file of a few MB.
+  StringBuffer? line;
   for (final raw in text.split(RegExp(r'\r\n|\n|\r'))) {
-    if ((raw.startsWith(' ') || raw.startsWith('\t')) && lines.isNotEmpty) {
-      lines.last += raw.substring(1);
+    if ((raw.startsWith(' ') || raw.startsWith('\t')) && line != null) {
+      line.write(raw.substring(1));
     } else {
-      lines.add(raw);
+      if (line != null) lines.add(line.toString());
+      line = StringBuffer(raw);
     }
   }
+  if (line != null) lines.add(line.toString());
   return lines;
 }
 

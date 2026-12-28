@@ -49,6 +49,20 @@ void main() {
       expect(read.property('SUMMARY')!.text, 'Überweisung für März ' * 8);
     });
 
+    test('a big inline file is read in moments', () {
+      // About 4 MB folded into 75-octet lines took 46 s when each piece was
+      // added to a string.
+      final todo = IcsComponent('VTODO')
+        ..properties.add(
+          IcsProperty('ATTACH', 'A' * (4 << 20), {'VALUE': 'BINARY'}),
+        );
+      final text = (IcsComponent('VCALENDAR')..components.add(todo)).write();
+      final watch = Stopwatch()..start();
+      final read = IcsComponent.parse(text);
+      expect(read.components.single.property('ATTACH')!.value.length, 4 << 20);
+      expect(watch.elapsed, lessThan(const Duration(seconds: 5)));
+    });
+
     test('escapes and unescapes text values', () {
       const text = 'a, b; c\\d\nnext';
       expect(unescapeText(escapeText(text)), text);

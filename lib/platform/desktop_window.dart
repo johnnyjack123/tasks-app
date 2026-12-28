@@ -42,6 +42,18 @@ class DesktopWindow with WindowListener implements WindowControls {
     return window;
   }
 
+  /// Shows the window for a start that failed, which may have stopped
+  /// before [initialize]: Windows shows it only when Dart asks.
+  static Future<void> showAfterFailure() async {
+    if (!Platform.isWindows) return;
+    try {
+      await windowManager.ensureInitialized();
+      await windowManager.show();
+    } on Object {
+      // Then there is no window to show the failure in either.
+    }
+  }
+
   @override
   ValueListenable<bool> get maximized => _maximized;
 

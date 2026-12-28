@@ -1238,6 +1238,24 @@ abstract class AppLocalizations {
   /// **'Backups are kept in the “Download” folder. Apps with access to all files and a computer connected by USB can read them. After a reinstall, open older ones with “Restore from file …”.'**
   String get autoBackupAndroidFooter;
 
+  /// No description provided for @startFailedTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Tasks could not start'**
+  String get startFailedTitle;
+
+  /// No description provided for @startFailedMessage.
+  ///
+  /// In en, this message translates to:
+  /// **'Quit the app and start it again. If that does not help, pass on this message:'**
+  String get startFailedMessage;
+
+  /// No description provided for @startFailedQuit.
+  ///
+  /// In en, this message translates to:
+  /// **'Quit'**
+  String get startFailedQuit;
+
   /// No description provided for @restore.
   ///
   /// In en, this message translates to:

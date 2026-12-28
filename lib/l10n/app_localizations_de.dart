@@ -705,6 +705,16 @@ class AppLocalizationsDe extends AppLocalizations {
       'Die Backups liegen im Ordner „Download“. Apps mit Zugriff auf alle Dateien und ein per USB verbundener Computer können sie lesen. Nach einer Neuinstallation öffnest du ältere mit „Aus Datei wiederherstellen …“.';
 
   @override
+  String get startFailedTitle => 'Tasks konnte nicht starten';
+
+  @override
+  String get startFailedMessage =>
+      'Beende die App und starte sie neu. Hilft das nicht, gib diese Meldung weiter:';
+
+  @override
+  String get startFailedQuit => 'Beenden';
+
+  @override
   String get restore => 'Wiederherstellen';
 
   @override

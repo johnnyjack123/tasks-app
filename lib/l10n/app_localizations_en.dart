@@ -703,6 +703,16 @@ class AppLocalizationsEn extends AppLocalizations {
       'Backups are kept in the “Download” folder. Apps with access to all files and a computer connected by USB can read them. After a reinstall, open older ones with “Restore from file …”.';
 
   @override
+  String get startFailedTitle => 'Tasks could not start';
+
+  @override
+  String get startFailedMessage =>
+      'Quit the app and start it again. If that does not help, pass on this message:';
+
+  @override
+  String get startFailedQuit => 'Quit';
+
+  @override
   String get restore => 'Restore';
 
   @override

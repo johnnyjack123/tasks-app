@@ -29,6 +29,7 @@ import 'features/reminders/saved_places.dart';
 import 'features/settings/app_settings_store.dart';
 import 'features/settings/settings_sync.dart';
 import 'features/settings/language_controller.dart';
+import 'features/shell/start_failure_app.dart';
 import 'features/shell/task_links.dart';
 import 'features/shell/task_services.dart';
 import 'features/sync/background_sync.dart';
@@ -67,6 +68,16 @@ Future<void> main(List<String> args) async {
     }
   }
   WidgetsFlutterBinding.ensureInitialized();
+  try {
+    await _startApp(args);
+  } on Object catch (error, stack) {
+    debugPrint('Start failed: $error\n$stack');
+    await DesktopWindow.showAfterFailure();
+    runApp(StartFailureApp(error: error));
+  }
+}
+
+Future<void> _startApp(List<String> args) async {
   // Before the first frame, so glass panels never switch rims mid-way.
   await AppGlassShader.load();
   // Android before 15 keeps the app out from under the system bars unless

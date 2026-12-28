@@ -243,18 +243,21 @@ Deadline? _dateAt(String rest, DateTime today) {
     });
     end = m.end;
   } else if (_dayMonth.firstMatch(rest) case final m?) {
-    date = _inYear(today, m[3], (year) {
-      return _exact(year, _months[m[2]!.toLowerCase()]!, number(m[1]));
-    });
+    final month = _monthNamed(m[2]!);
+    date = month == null
+        ? null
+        : _inYear(today, m[3], (year) => _exact(year, month, number(m[1])));
     end = m.end;
   } else if (_monthDay.firstMatch(rest) case final m?) {
-    date = _inYear(today, m[3], (year) {
-      return _exact(year, _months[m[1]!.toLowerCase()]!, number(m[2]));
-    });
+    final month = _monthNamed(m[1]!);
+    date = month == null
+        ? null
+        : _inYear(today, m[3], (year) => _exact(year, month, number(m[2])));
     end = m.end;
   } else if (_partOfMonth.firstMatch(rest) case final m?) {
     final part = m[1]!.toLowerCase();
-    final month = _months[m[2]!.toLowerCase()]!;
+    final month = _monthNamed(m[2]!);
+    if (month == null) return null;
     date = _inYear(today, m[3], (year) {
       if (part.startsWith('end') || part == 'late') {
         // Day 0 of the next month is the last of this one.
@@ -269,6 +272,11 @@ Deadline? _dateAt(String rest, DateTime today) {
   if (date == null) return null;
   return Deadline(date, time: _timeAt(rest.substring(end)));
 }
+
+/// The month called [name], or null. The patterns match without case by
+/// Unicode, which also lets in a long s (`ſept`) or the Kelvin sign, neither
+/// of which lower-cases into a key here.
+int? _monthNamed(String name) => _months[name.toLowerCase()];
 
 /// [dateIn] in [year] if one was written (two digits for 20xx), else in the
 /// year around [today] that comes nearest.

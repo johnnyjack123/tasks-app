@@ -36,6 +36,13 @@ void main() {
       );
     });
 
+    test('a month in look-alike letters names no date, and throws not', () {
+      // A long s and the Kelvin sign match the patterns without case.
+      expect(parse('bis 3. ſeptember'), isNull);
+      expect(parse('by mid ſeptember'), isNull);
+      expect(parse('bis 3. \u212Aw'), isNull);
+    });
+
     test('with a year, after other words, and in English', () {
       expect(parse('Steuer bis 31.07.2027'), Deadline(DateTime(2027, 7, 31)));
       expect(

@@ -11,6 +11,7 @@ import android.app.usage.UsageStatsManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationManager
@@ -189,9 +190,25 @@ object GeofenceReminders {
 
     private class Check(val fence: JSONObject, val kind: Kind, val attempt: Int)
 
-    /** Stores [json] (a list of fences) and registers them with Android. */
+    /**
+     * Stores [json] (a list of fences) and registers them with Android.
+     * What no longer stands for a wanted place goes: a reminder held back
+     * for a task done, deleted or moved to another place meanwhile, and the
+     * record of places that reminded, which would grow by one with each
+     * date of a repeating task.
+     */
     fun set(context: Context, json: String) {
         prefs(context).edit().putString(KEY_FENCES, json).apply()
+        val wanted = fences(context).map { key(it) }.toSet()
+        val held = held(context)
+        val keptHeld = JSONArray()
+        for (i in 0 until held.length()) {
+            held.getJSONObject(i).takeIf { key(it) in wanted }?.let { keptHeld.put(it) }
+        }
+        prefs(context).edit()
+            .putString(KEY_HELD, keptHeld.toString())
+            .putStringSet(KEY_FIRED, firedKeys(context).intersect(wanted))
+            .apply()
         register(context)
     }
 
@@ -219,8 +236,38 @@ object GeofenceReminders {
      * to come; then calls [done]. [all]: Android holds none, after a reboot
      * or an app update.
      */
-    @SuppressLint("MissingPermission")
     fun register(context: Context, all: Boolean = false, done: () -> Unit = {}) {
+        // One at a time: two overlapping ones would both add a new place,
+        // and the second adding restarts Android's two minutes of staying.
+        // Every caller is on the main thread.
+        if (registering) {
+            registerAgain = true
+            registerAgainAll = registerAgainAll || all
+            afterRegistering += done
+            return
+        }
+        registering = true
+        registerNow(context.applicationContext, all) {
+            registering = false
+            done()
+            if (registerAgain) {
+                val again = registerAgainAll
+                val waiting = afterRegistering.toList()
+                registerAgain = false
+                registerAgainAll = false
+                afterRegistering.clear()
+                register(context, again) { waiting.forEach { it() } }
+            }
+        }
+    }
+
+    private var registering = false
+    private var registerAgain = false
+    private var registerAgainAll = false
+    private val afterRegistering = mutableListOf<() -> Unit>()
+
+    @SuppressLint("MissingPermission")
+    private fun registerNow(context: Context, all: Boolean, done: () -> Unit) {
         // A reboot or a force stop (some battery savers do that) takes the
         // places' PendingIntent along, and with it every place Android held.
         val lost = all || PendingIntent.getBroadcast(
@@ -833,22 +880,27 @@ object GeofenceReminders {
     }
 
     /**
-     * Shows held reminders if the phone is unlocked; otherwise checks again
-     * a little later.
+     * Shows held reminders if the phone is unlocked; otherwise once it is.
+     *
+     * Unlocking is told to a receiver registered while the process lives
+     * (Android delivers USER_PRESENT to no receiver of the manifest). An
+     * alarm a minute later covers a process ended meanwhile: RTC, not
+     * RTC_WAKEUP, so while the screen is off it waits for the next time the
+     * phone wakes anyway, and holding costs nothing. Exact, because Android
+     * 12+ stretches inexact windows to 10 minutes.
      */
     fun deliverIfUnlocked(context: Context) {
         val held = held(context)
-        if (held.length() == 0) return
+        if (held.length() == 0) {
+            watchUnlock(context, false)
+            return
+        }
         val power = context.getSystemService(PowerManager::class.java)
         val keyguard = context.getSystemService(KeyguardManager::class.java)
         if (!power.isInteractive || keyguard.isKeyguardLocked) {
-            // RTC, not RTC_WAKEUP: while the screen is off the alarm waits
-            // for the next time the phone wakes anyway, so holding costs
-            // nothing; with the screen on it checks every few seconds until
-            // the phone is unlocked. Exact, because Android 12+ stretches
-            // inexact windows to 10 minutes.
+            watchUnlock(context, true)
             val alarms = context.getSystemService(AlarmManager::class.java)
-            val at = System.currentTimeMillis() + 3_000
+            val at = System.currentTimeMillis() + 60_000
             val exact = Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarms.canScheduleExactAlarms()
             if (exact) {
                 alarms.setExact(AlarmManager.RTC, at, recheckIntent(context))
@@ -857,9 +909,34 @@ object GeofenceReminders {
             }
             return
         }
+        watchUnlock(context, false)
+        context.getSystemService(AlarmManager::class.java).cancel(recheckIntent(context))
         PlaceLog.add(context, "shown: ${held.length()} reminder(s)")
         for (i in 0 until held.length()) notify(context, held.getJSONObject(i))
         prefs(context).edit().remove(KEY_HELD).apply()
+    }
+
+    private var unlockReceiver: BroadcastReceiver? = null
+
+    private fun watchUnlock(context: Context, watch: Boolean) {
+        val app = context.applicationContext
+        val current = unlockReceiver
+        if (watch && current == null) {
+            val receiver = object : BroadcastReceiver() {
+                override fun onReceive(context: Context, intent: Intent) = deliverIfUnlocked(context)
+            }
+            val filter = IntentFilter(Intent.ACTION_USER_PRESENT)
+            // Not exported: the system's broadcasts still come.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                app.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                app.registerReceiver(receiver, filter)
+            }
+            unlockReceiver = receiver
+        } else if (!watch && current != null) {
+            app.unregisterReceiver(current)
+            unlockReceiver = null
+        }
     }
 
     @Synchronized
@@ -1036,10 +1113,13 @@ class HeldReminderReceiver : BroadcastReceiver() {
     }
 }
 
-/** Geofences do not survive a reboot or an app update. */
+/** Geofences do not survive a reboot or an app update, nor do alarms. */
 class GeofenceBootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val pending = goAsync()
+        // Reminders held back when the phone went off show once it is
+        // unlocked, not only when the app is next opened.
+        GeofenceReminders.deliverIfUnlocked(context)
         GeofenceReminders.register(context, all = true) { pending.finish() }
     }
 }

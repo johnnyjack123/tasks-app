@@ -63,6 +63,8 @@
         <receiver android:exported="false" android:name=".GeofenceBootReceiver">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED"/>
+                <!-- Some makers' quick restart, which sends no BOOT_COMPLETED. -->
+                <action android:name="android.intent.action.QUICKBOOT_POWERON"/>
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
             </intent-filter>
         </receiver>

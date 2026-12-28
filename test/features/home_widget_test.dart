@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:todo_app/design/design.dart';
+import 'package:todo_app/l10n/app_localizations.dart';
 import 'package:todo_app/features/tasks/domain/models.dart';
 import 'package:todo_app/features/tasks/data/task_store.dart';
 import 'package:todo_app/features/tasks/ui/quick_add_sheet.dart';
@@ -155,6 +156,24 @@ void main() {
       (plain.notes, plain.due, plain.time, plain.flagged),
       ('', null, null, false),
     );
+  });
+
+  test('a very long title is cut short, never inside a character', () {
+    final store = testStore();
+    final title = '${'a' * 199}😀 and more';
+    store.addTask(listId: 'list-einkauf', title: title);
+    final snapshot = widgetSnapshot(
+      store,
+      l10n: lookupAppLocalizations(const Locale('de')),
+      colors: AppColors.light(),
+    );
+    final titles = [
+      for (final source in snapshot['sources']! as List<Object?>)
+        for (final task in (source! as Map)['tasks'] as List<Object?>)
+          (task! as Map)['title'] as String,
+    ];
+    expect(titles, contains('${'a' * 199}…'));
+    expect(titles.where((t) => t.length > 201), isEmpty);
   });
 
   test('a task handed on twice, as a retried job does, comes in once', () {

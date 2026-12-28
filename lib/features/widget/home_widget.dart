@@ -131,6 +131,23 @@ Future<void> updateHomeWidget(
   await channel.invokeMethod<void>('set', jsonEncode(snapshot));
 }
 
+/// A row shows two lines at most; each carries its title three times
+/// (TasksWidget.kt), and 50 rows of very long titles would come near the
+/// size Android hands a widget's views over in one piece (1 MB).
+String _clipped(String title) => title.length <= _titleLimit
+    ? title
+    : '${title.substring(0, title.offsetBefore(_titleLimit))}…';
+
+const _titleLimit = 200;
+
+extension on String {
+  /// [index], or one before it if a surrogate pair would be split there.
+  int offsetBefore(int index) =>
+      index > 0 && (codeUnitAt(index - 1) & 0xFC00) == 0xD800
+      ? index - 1
+      : index;
+}
+
 /// The sources a widget can show, as TasksWidget.kt reads them.
 @visibleForTesting
 Map<String, Object?> widgetSnapshot(
@@ -144,7 +161,7 @@ Map<String, Object?> widgetSnapshot(
     final due = task.dueDate;
     return {
       'id': task.id,
-      'title': task.title,
+      'title': _clipped(task.title),
       if (due != null)
         'due': shortDueText(l10n, due, today, time: task.dueTime),
       'overdue': due != null && due.isBefore(today),

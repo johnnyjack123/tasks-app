@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: 2026-12-21 · v0.22.0: location log to save from the settings; performance pass (sync writes, counts, keyboard)_
+_Last updated: 2026-12-28 · v0.23.0: automatic backups, Microsoft To Do import, first independent audit and its fixes_
 
 ## Where we are
 
@@ -8,7 +8,11 @@ Every version is built, tested and published by GitHub Actions (`.github/workflo
 pushed `v*` tag from `tool/release.ps1`): tests on Windows on ARM, Windows arm64/x64, Linux x64/arm64
 and the arm64 APK in parallel, then the release. `ci.yml` tests every push to main. On top of lists,
 subtasks, details, drag & drop, Mica/Glass and CalDAV sync it has:
-- Google Tasks import (running Takeout series become repeating tasks) and JSON backups;
+- Google Tasks import (running Takeout series become repeating tasks), Microsoft To Do import (the
+  list as text: name line, then one task per line) and JSON backups;
+- automatic backups per device (hourly/daily/weekly, kept a week to a year, only when changed): PC in a
+  chosen folder behind fsguard (default `Documents/Tasks-Backups/<computer>`), Android in
+  `Download/Tasks-Backups` (MediaStore); restore replaces after an exact preview and backs up first;
 - repeating tasks (RRULE, Apple-style completion with a done copy), schema v6; ticked ones hidden
   until their next date (synced) except in Scheduled; undone ones move on to the latest date that
   came, their reminder replaced in place;
@@ -34,20 +38,18 @@ subtasks, details, drag & drop, Mica/Glass and CalDAV sync it has:
 
 ## Next step
 
-The user tests 0.21.0/0.22.0 on the phone over the coming days (they cannot walk about now): no
-reminder for a place far away; an arrival still reminds when the app is opened right after arriving;
-one reached indoors reminds within the hour of rechecks; a leaving reminder set at the place reminds on
-leaving after two minutes there. When one misbehaves they save the location log (Settings → "Standort-
-Protokoll sichern") and hand it over: read its header (permissions, location, Wi-Fi scanning, standby
-bucket) and the lines around the time, see "Location log" in docs/DEVELOPMENT.md.
-If nothing more comes up, the independent audit before 1.0.0 is next (agreed 2026-12-21).
-`README.txt` appears in their `Tasks` (taken over by 0.19.0, `.tasks-app` in it); the notice shows
-after a new sign-in. Also open from 0.17.2/0.18.0: a tapped
-widget row opening the task, ticks smooth through `WidgetClickActivity`; the attachment cleanup shows
-only 14 days after a deletion. Fix what they report.
-Still unconfirmed from 0.12.0: widget chevron/+/tick, no false arrival after airplane mode, a dated place
-reminding only after its time; from before: browser sign-in against the real Nextcloud, Mark as done on a
-Windows toast with the app closed, haptic strength, the flag glide, the notification icon.
+1. The user tests 0.23.0 when they can: automatic backups (Settings → Daten → Automatische Backups;
+   a restore with its preview), the To Do import (Settings → Importieren), and the place reminders as
+   listed for 0.21.0/0.22.0 (no reminder far away; arrival when opening the app right after arriving;
+   indoors within the hour; leaving after two minutes there). A misbehaving place: they save the
+   location log and hand it over (docs/DEVELOPMENT.md "Location log").
+2. Ask how they made the To Do text (`Data.txt`, deleted after reading): To Do has no export of its own
+   beyond Outlook's PST; the importer reads the shape of that file. Adjust if theirs came otherwise.
+3. Before 1.0.0: decide which deferred audit findings (Known issues, "Audit 2026-12-28") to fix; A1
+   (Android background sync skipped while the app is open) and Y5/Y6 (moving a task between lists)
+   matter most. Then a second, shorter audit of what changed.
+Still unconfirmed from earlier versions: widget row tap/ticks, attachment cleanup after 14 days,
+browser sign-in against the real Nextcloud, Mark as done on a Windows toast with the app closed.
 
 ## In flight / half-finished
 
@@ -55,11 +57,17 @@ Nothing.
 
 ## Decisions made this session
 
-- **Widget rows from Android 12 (0.17.0)**: a `ListView` from `RemoteCollectionItems`, one tap template,
-  `WidgetClickActivity` for ticks; the `CheckBox` is not focusable (0.17.2, else item clicks are skipped);
-  the linger is a `Handler` post, never a held broadcast.
-- **Widget "+"** opens the sheet after `QuickAddActivity.onEnterAnimationComplete`; the strike-through
-  is an opaque cover sliding off the struck title (`Tick.STRIKING`).
+- **Automatic backups (0.23.0)**, the user's request: per device (settings keys not synced), restore =
+  replace with an exact preview (which tasks go, come back, change) and a backup of the current state
+  first; the user chose a visible folder. Lists of a backup from another device are matched by name
+  (`matchListsByName`), as their ids differ per device. Each computer gets its own subfolder, as
+  OneDrive syncs Documents between PCs.
+- **Audit 2026-12-28**: five independent agents (logic, sync, desktop, security, Android) read the
+  whole repository; triage fixed 32 findings in 0.23.0 (one commit each, tests that fail without the
+  fix where it could be tested), the rest is under Known issues. Android's Kotlin is type-checked with
+  kotlinc, the Windows runner syntax-checked with MSVC; the Linux C++ only by CI.
+- **Widget (0.17.0)**: rows from `RemoteCollectionItems`, ticks via `WidgetClickActivity`, the
+  `CheckBox` not focusable; "+" opens after `onEnterAnimationComplete`.
 - **0.12–0.16, in short**: `DavClient.get` asks for `identity` (the user's Apache gzips); deadlines
   need a keyword plus a date with a month; places one JSON file each (later `modified` wins), settings
   three-way against `sync.settings.base`; Windows place reminders over an own C++/WinRT channel
@@ -78,17 +86,12 @@ Nothing.
   An agent review (two rounds) added: presence dropped whenever Android lost the places; a place
   Android is wrong about is re-added (`startOver`, once per 30 min); retries back off to 12 h; exact
   check alarms; accuracy limit capped at 200 m.
-- **Audit before 1.0.0** (user, 2026-12-20/21): an independent multi-agent audit once all features are
-  in; none done yet apart from that focused review of `GeofenceReminders.kt` and the 0.22.0
-  performance review. `/code-review ultra` reviews a diff, not a whole repo; the local `/code-review`
-  takes a path.
 - **Location log (0.22.0)**, the user's idea: `PlaceLog.kt` writes distances only, never coordinates,
   to `noBackupFilesDir` (2 × 256 KB); saved by the user through the document picker.
 - **Performance (0.22.0)**: two agent reviews (data/sync, rendering); what was done and what was left,
   with reasons, is in docs/DEVELOPMENT.md "Performance". Goldens stayed pixel-identical.
-- **Departures (0.20.0)**: the user got a leaving reminder for a place kilometres away they had not
-  been to (a coarse "inside", then EXIT). A departure needs a confirmed stay (`KEY_PRESENT`). Kotlin
-  logic needs Android's Context and Play services: only type-checked with kotlinc.
+- **Departures (0.20.0)**: a false leaving reminder far away; a departure needs a confirmed stay
+  (`KEY_PRESENT`).
 - **App folder and guard (0.19.0)**, the user's design: never reuse a `Tasks` of the user's, as it may
   be cluttered unnoticed or shared, leaking private attachments; take `Tasks`, else `Tasks (2)`, … (files
   of the name count as taken; MKCOL's 405 skips to the next name). A hidden marker lets a second device
@@ -99,12 +102,9 @@ Nothing.
   folder starts no extra sync). `FileGuard` is the one gate (`DavClient.send`, every redirect hop and a
   MOVE destination; `NextcloudFiles._request`); it tells the server by host only, as a redirect may
   switch to TLS or another path. Locally only `pendingPath` deletions needed a check (`isInside`).
-- **Attachment cleanup (0.18.0)**, as the user asked: after each sync, links diffed against the last
-  run's (`attachments.cleanup`); a file goes 14 days after its link, only inside the app folder
-  (`isDeletable`); the first run only records.
-- **Gradle cache in release.yml**: keyed by Flutter version + Gradle files + `pubspec.lock` (a fixed key
-  refetched artifacts; Maven Central answered 429).
-- **Touch rows**: the check circle takes taps over gutter and gap (`AppPressable.hitPadding`).
+- **Attachment cleanup (0.18.0)**: links diffed per sync (`attachments.cleanup`); a file goes 14 days
+  after its link, only inside the app folder.
+- **Gradle cache**: keyed by Flutter version + Gradle files + `pubspec.lock` (Maven Central's 429).
 - **Builds run on GitHub, not locally** (the user's request: the machine ran out of memory). Each job
   on a runner of its own architecture (`windows-11-arm` for arm64 and for the tests, since goldens are
   made on ARM64). The tag's annotation is the release notes (`git tag --cleanup=verbatim`).
@@ -122,16 +122,29 @@ None.
 
 ## Known issues / debt
 
+- **Audit 2026-12-28, deferred** (low or needing a design): Y5 a move plus an edit elsewhere may
+  revert; Y6 a move's PUT+DELETE has no recovery if the DELETE fails; Y9 servers refusing DTSTART
+  without DUE (415); Y10 a tombstone racing a re-add; Y11 unknown TZIDs read as UTC; Y12 multiget
+  answers missing hrefs; S7 a shared app folder; S8 redirects to another port; no response size limits;
+  D5 the background run may take toast clicks; D7 toasts removed without identity; D11 the Windows
+  location coroutine at exit; A1 Android background sync skipped while the activity lives; A6 widget
+  at midnight; A7 lease 500 ms; A8 splash wait; A9 ticks dropped after 60 s; A10/A11 held reminders and
+  lock-screen alarms; A12 widget tick 800 ms; A14 after a reinstall; L5 notification at midnight; L11
+  debug notify. Found while fixing: in debug builds, tasks vanishing behind an open sheet trip a
+  Flutter semantics assertion (`node.built`); release builds are unaffected.
+- **Backups**: Android keeps them in `Download/Tasks-Backups`; after a reinstall the app no longer owns
+  them and lists none, "Aus Datei wiederherstellen" reads them. fsguard guards only the PC backup
+  folder, not the rest of the app's files.
+
 - **Not tested against a real Nextcloud** (only `test/helpers/fake_caldav.dart`). The user runs the
   APK, but the Kotlin code is only type-checked here (kotlinc), never unit-tested.
 - **Place reports (0.21.0)**: whether `getCurrentLocation` with `maxUpdateAge` 0 gets a fix in a
   background receiver within 20 s is untested; without one, Android's precise position or the rechecks
   decide.
 - **Toast click while the app is closed** (Windows): COM registration checked, the click itself not.
-- **Linux**: a reminder showed on the user's laptop (user, 2026-12-19; CachyOS, Hyprland with
-  DankMaterialShell, gnome-keyring; `ssh linux-laptop`, login shell fish). The agent starts from
-  `~/Dokumente/Programmieren/hyprshell/hyprland.lua` (`hl.on("hyprland.start", …)`), as that session runs
-  no XDG autostart. A background sync with an account there is untested.
+- **Linux**: a reminder showed on the user's laptop (2026-12-19; Hyprland, gnome-keyring; `ssh
+  linux-laptop`, fish). The agent starts from their `hyprland.lua`, as that session runs no XDG
+  autostart. A background sync with an account there is untested.
 - **Widget**: rows close up without animation; at most 50 tasks (`HomeWidgetSnapshot.taskLimit`).
 - **Attachment cleanup (0.18.0) and the app folder (0.19.0)** ran only against `FakeCalDav`; a real
   Nextcloud's PROPFIND of the files root and DELETE on a folder are untested. Files of tasks deleted
@@ -146,17 +159,13 @@ None.
 
 ## Verification state
 
-- 0.22.0: kotlinc type check of `GeofenceReminders.kt` + `PlaceLog.kt`; analyze clean; 536 passed, 2
-  skipped; run 50868698047 all green, 7 assets; goldens unchanged by the performance work (two
-  updated for the log's row). Not run on a phone.
-- 0.21.0: kotlinc type check of `GeofenceReminders.kt` after each review round; analyze clean;
-  532 passed, 2 skipped; run 50682622388 all green, 7 assets. Not run on a phone.
-- 0.20.0: kotlinc type check of `GeofenceReminders.kt` (android-37, Play services jars from the Gradle
-  transforms cache), README tests; 532 passed, run 50676420944. 0.19.0: 529 passed with
-  `app_folder_test.dart` (guard, numbered folder, marker, takeover) and the notice goldens, run
-  50651004715. 0.18.0: 510 passed, run 50638957856. 0.17.x: widget Kotlin checked with kotlinc and
-  aapt2, runs 50616939302/50628631013/50637678706. Real Nextcloud: never run.
-- 0.12.0–0.16.0: 446/485/493/500/502 passed, all released by CI; v0.11.x Linux tests green.
+- 0.23.0: analyze clean; `flutter test -j 3` 596 passed, 2 skipped, goldens unchanged; kotlinc type checks of `GeofenceReminders.kt` and
+  `DocumentSaver.kt`; MSVC `/Zs` of `windows/runner/main.cpp`; Linux C++ only in CI. Not run on a
+  device.
+
+- 0.22.0: 536 passed, run 50868698047; 0.21.0: 532, run 50682622388; 0.17–0.20: 510–532 passed, all
+  released by CI, Kotlin type-checked with kotlinc (android-37, Play services jars from the Gradle
+  transforms cache). Real Nextcloud: never run.
 - Repo public since 2026-12-11 (history audited: noreply identity only, no keys or personal data).
 - **Not verified on devices**: haptic strength, the flag glide, the touchpad band, a follow-up
   notification replacing a shown one, the notification icon, the Android background run, setup exe end
@@ -166,27 +175,21 @@ None.
 
 ## Log
 
+### 2026-12-27/28
+- v0.23.0: automatic backups per device with restore preview; Microsoft To Do import; first
+  independent audit (five agents), 32 findings fixed, the rest listed under Known issues.
+
 ### 2026-12-21
 - v0.22.0: location log (Android) to save from the settings; sync writes batched in transactions,
   counts cached, keyboard no longer rebuilds the list, fewer requests per sync.
 
 ### 2026-12-20
-- v0.21.0: every Android place report checked with a fresh fix, rechecked for an hour; places added
-  and removed only as they change, so opening the app on arrival no longer loses the arrival.
-- v0.20.0: a departure reminds only after a confirmed stay at the place; `README.txt` in the app folder.
-- v0.19.0: the app's Nextcloud files in its own folder (`Tasks`, else numbered), a notice after
-  signing in, `FileGuard` around every file request, local deletions only in the app's folders.
-- v0.18.0: files no task links to are deleted from Nextcloud after 14 days; the Gradle cache follows
-  the packages.
-- v0.17.x: the widget's rows scroll on Android 12+ too, a second tap takes a tick back, a ticked row
-  fades; a tapped row opens its task again (0.17.2: the check box was focusable).
+- v0.21.0 place reports checked with a fresh fix, incremental geofences; v0.20.0 departures need a
+  confirmed stay; v0.19.0 own app folder + `FileGuard`; v0.18.0 attachment cleanup; v0.17.x widget rows.
 
 ### 2026-12-19
-- v0.16.0 widget strike-through, quick add after its window, MIT; v0.15.0 compressing proxies, places
-  in settings, widget "+" and tick animation, README; v0.14.0 synced settings; v0.13.0 deadlines,
-  synced places, Windows place reminders; v0.12.0 named places, widget list choice, "+" and ticking.
-- hyprshell (the user's Hyprland config on the laptop): 15 commits rewritten to the noreply address
-  and pushed to github.com/johnnyjack123/hyprland (private).
+- v0.12.0–v0.16.0: named and synced places, deadlines, synced settings, widget "+" and ticks, README,
+  MIT. hyprshell commits rewritten to the noreply address (github.com/johnnyjack123/hyprland, private).
 
 ### Earlier
 - 2026-12-16/15: v0.11.x, Linux reminders, background sync and agent, browser sign-in, Mark as done

@@ -885,8 +885,10 @@ object GeofenceReminders {
         val open = PendingIntent.getActivity(
             context,
             fence.getInt("notificationId"),
+            // CLEAR_TOP: with the app's file picker or share sheet on top,
+            // SINGLE_TOP alone would start a second app over it.
             Intent(context, MainActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                 .putExtra(EXTRA_TASK_ID, fence.getString("id")),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )

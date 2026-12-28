@@ -40,8 +40,9 @@ class WidgetClickActivity : Activity() {
                 TasksWidget.complete(this, taskId)
             } else {
                 startActivity(
+                    // CLEAR_TOP: see GeofenceReminders.notify.
                     Intent(this, MainActivity::class.java)
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
                         .putExtra(GeofenceReminders.EXTRA_TASK_ID, taskId),
                 )
             }

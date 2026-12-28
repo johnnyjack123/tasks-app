@@ -164,7 +164,7 @@ None.
 - 0.24.0: analyze clean; `flutter test -j 3` 619 passed, 2 skipped, goldens unchanged; kotlinc type check of all app Kotlin
   (`BackgroundSync.kt`, `WidgetActions.kt`, `TasksWidget.kt`, `GeofenceReminders.kt`,
   `DocumentSaver.kt` …); MSVC `/Zs` of `windows/runner/location.cpp` (C++20) and the plugin's
-  `ffi_api.cpp`/`plugin.cpp`. Not run on a device.
+  `ffi_api.cpp`/`plugin.cpp`. Release run 52405133115 all green, 7 assets. Not run on a device.
 - 0.23.0: analyze clean; `flutter test -j 3` 596 passed, 2 skipped, goldens unchanged; kotlinc type checks of `GeofenceReminders.kt` and
   `DocumentSaver.kt`; MSVC `/Zs` of `windows/runner/main.cpp`. Release run 52301320545 all green
   (Linux C++ built, keyring test against gnome-keyring passed), 7 assets. Not run on a device.

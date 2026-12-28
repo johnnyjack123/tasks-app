@@ -48,10 +48,46 @@ void main() {
 
     expect(await DatabaseLease.forwardCompletion('t1'), isFalse);
     final lease = await DatabaseLease.acquire(
-      timeout: const Duration(seconds: 3),
+      timeout: const Duration(seconds: 10),
     );
     expect(lease, isNotNull);
     lease!.release();
+  });
+
+  test('two short tries, as a waiting tick makes them, free a dead '
+      "holder's name", () async {
+    final dead = ReceivePort();
+    IsolateNameServer.registerPortWithName(dead.sendPort, name);
+    dead.close();
+
+    // Each too short for two pings on its own.
+    expect(await DatabaseLease.forwardCompletion('t1'), isFalse);
+    final lease = await DatabaseLease.acquire(
+      timeout: const Duration(seconds: 2),
+    );
+    expect(lease, isNotNull);
+    lease!.release();
+  });
+
+  test('a holder too busy to answer one ping keeps the database', () async {
+    // The app during its start or a large sync: it misses a ping, then
+    // answers the next.
+    final busy = ReceivePort();
+    addTearDown(busy.close);
+    var pings = 0;
+    busy.listen((message) {
+      if (++pings == 1) return;
+      ((message as List).last as SendPort).send(true);
+    });
+    IsolateNameServer.registerPortWithName(busy.sendPort, name);
+    addTearDown(() => IsolateNameServer.removePortNameMapping(name));
+
+    final lease = await DatabaseLease.acquire(
+      timeout: const Duration(seconds: 5),
+    );
+    expect(lease, isNull);
+    expect(pings, greaterThan(1));
+    expect(IsolateNameServer.lookupPortByName(name), busy.sendPort);
   });
 
   test(

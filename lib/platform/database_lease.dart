@@ -22,10 +22,12 @@ class DatabaseLease {
 
   static const _name = 'dev.todoapp.tasks.database';
 
-  /// How long a holder has to answer before it counts as gone: an isolate
-  /// that ended without [release] (its engine was destroyed) leaves its name
-  /// registered.
-  static const _answerTimeout = Duration(milliseconds: 500);
+  /// How long a holder has to answer a ping. An isolate that ended without
+  /// [release] (its engine was destroyed) leaves its name registered and
+  /// never answers; a live one may be busy for a moment, the app's during
+  /// its start or a large sync, so it counts as gone only after two pings
+  /// in a row went unanswered.
+  static const _answerTimeout = Duration(seconds: 3);
 
   final ReceivePort _port;
   final bool _isApp;
@@ -44,15 +46,15 @@ class DatabaseLease {
   }) async {
     final deadline = DateTime.now().add(timeout);
     final port = ReceivePort('database lease');
-    while (DateTime.now().isBefore(deadline)) {
+    // Once more after the last answer, which may have freed the name.
+    while (true) {
       if (IsolateNameServer.registerPortWithName(port.sendPort, _name)) {
         return DatabaseLease._(port, app);
       }
+      if (!DateTime.now().isBefore(deadline)) break;
       final holder = IsolateNameServer.lookupPortByName(_name);
       if (holder == null) continue;
-      if (await _ask(holder, const ['ping']) == null) {
-        IsolateNameServer.removePortNameMapping(_name);
-      } else {
+      if (await _ask(holder, const ['ping']) != null) {
         await Future<void>.delayed(const Duration(milliseconds: 200));
       }
     }
@@ -68,6 +70,25 @@ class DatabaseLease {
     final holder = IsolateNameServer.lookupPortByName(_name);
     if (holder == null) return false;
     return await _ask(holder, ['complete', taskId]) == true;
+  }
+
+  /// The holder that left the last question unanswered, across calls: a
+  /// caller trying to forward, then to acquire, in a loop, has asked twice.
+  static SendPort? _silent;
+
+  /// Notes whether [holder] answered; the second miss in a row removes its
+  /// name, unless another holder registered since.
+  static void _note(SendPort holder, {required bool answered}) {
+    if (answered) {
+      _silent = null;
+    } else if (_silent != holder) {
+      _silent = holder;
+    } else {
+      _silent = null;
+      if (IsolateNameServer.lookupPortByName(_name) == holder) {
+        IsolateNameServer.removePortNameMapping(_name);
+      }
+    }
   }
 
   /// Hands a new task, as JSON, to the app to add, if the app holds the
@@ -130,7 +151,12 @@ class DatabaseLease {
     final reply = ReceivePort('database lease reply');
     try {
       holder.send([...message, reply.sendPort]);
-      return await reply.first.timeout(_answerTimeout, onTimeout: () => null);
+      final answer = await reply.first.timeout(
+        _answerTimeout,
+        onTimeout: () => null,
+      );
+      _note(holder, answered: answer != null);
+      return answer;
     } finally {
       reply.close();
     }

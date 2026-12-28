@@ -838,6 +838,20 @@ class AppLocalizationsEn extends AppLocalizations {
       'The current state could not be saved, so nothing was changed.';
 
   @override
+  String get importSection => 'Import';
+
+  @override
+  String get importSectionFooter =>
+      'Google Tasks: once, by signing in to Google. Microsoft To Do: a text file with one or more lists, each with its name at the top and one line per task below. Only what is missing is added.';
+
+  @override
+  String get microsoftImportTitle => 'Import from Microsoft To Do …';
+
+  @override
+  String get microsoftNothingFound =>
+      'This file holds no tasks from Microsoft To Do.';
+
+  @override
   String get googleImport => 'Import from Google Tasks …';
 
   @override

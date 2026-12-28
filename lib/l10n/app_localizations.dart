@@ -1442,6 +1442,30 @@ abstract class AppLocalizations {
   /// **'The current state could not be saved, so nothing was changed.'**
   String get restoreBackupFailed;
 
+  /// No description provided for @importSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Import'**
+  String get importSection;
+
+  /// No description provided for @importSectionFooter.
+  ///
+  /// In en, this message translates to:
+  /// **'Google Tasks: once, by signing in to Google. Microsoft To Do: a text file with one or more lists, each with its name at the top and one line per task below. Only what is missing is added.'**
+  String get importSectionFooter;
+
+  /// No description provided for @microsoftImportTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Import from Microsoft To Do …'**
+  String get microsoftImportTitle;
+
+  /// No description provided for @microsoftNothingFound.
+  ///
+  /// In en, this message translates to:
+  /// **'This file holds no tasks from Microsoft To Do.'**
+  String get microsoftNothingFound;
+
   /// No description provided for @googleImport.
   ///
   /// In en, this message translates to:

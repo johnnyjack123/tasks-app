@@ -449,6 +449,10 @@
     }
   },
   "restoreBackupFailed": "The current state could not be saved, so nothing was changed.",
+  "importSection": "Import",
+  "importSectionFooter": "Google Tasks: once, by signing in to Google. Microsoft To Do: a text file with one or more lists, each with its name at the top and one line per task below. Only what is missing is added.",
+  "microsoftImportTitle": "Import from Microsoft To Do …",
+  "microsoftNothingFound": "This file holds no tasks from Microsoft To Do.",
   "googleImport": "Import from Google Tasks …",
   "googleImportTitle": "Import from Google Tasks",
   "googleImportIntro": "Reads your lists and tasks from Google once. Here it only adds; Google stays as it is.",

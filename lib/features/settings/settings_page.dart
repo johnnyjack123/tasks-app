@@ -8,6 +8,7 @@ import '../backup/backup.dart';
 import '../backup/backups_page.dart';
 import '../google/google_client_controller.dart';
 import '../google/google_import_page.dart';
+import '../microsoft/microsoft_todo.dart';
 import '../reminders/reminder_scheduler.dart';
 import '../reminders/reminder_settings_section.dart';
 import '../reminders/place_watch_section.dart';
@@ -225,7 +226,8 @@ class _SettingsPage extends StatelessWidget {
               PlaceLogSection(places: places),
             _DataSection(store: store),
             AppFormSection(
-              footer: l10n.googleImportIntro,
+              header: l10n.importSection,
+              footer: l10n.importSectionFooter,
               children: [
                 AppFormRow(
                   leading: _badge(AppIcons.importFile, AppHue.yellow),
@@ -236,6 +238,11 @@ class _SettingsPage extends StatelessWidget {
                     store: store,
                     client: googleClient,
                   ),
+                ),
+                AppFormRow(
+                  leading: _badge(AppIcons.importFile, AppHue.blue),
+                  title: l10n.microsoftImportTitle,
+                  onPressed: () => _importMicrosoft(context, store),
                 ),
               ],
             ),
@@ -248,6 +255,22 @@ class _SettingsPage extends StatelessWidget {
       },
     );
   }
+}
+
+Future<void> _importMicrosoft(BuildContext context, TaskStore store) async {
+  final l10n = AppLocalizations.of(context);
+  final text = await FileDialogs.openText(textFiles);
+  if (text == null || !context.mounted) return;
+  final lists = parseMicrosoftTodo(text);
+  AppToastHost.show(
+    context,
+    message: lists.isEmpty
+        ? l10n.microsoftNothingFound
+        : importMessage(
+            l10n,
+            importMicrosoftTodo(store, lists, now: store.now()),
+          ),
+  );
 }
 
 Widget _badge(IconData icon, AppHue hue) => Builder(

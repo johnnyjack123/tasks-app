@@ -840,6 +840,20 @@ class AppLocalizationsDe extends AppLocalizations {
       'Der aktuelle Stand ließ sich nicht sichern, darum wurde nichts geändert.';
 
   @override
+  String get importSection => 'Importieren';
+
+  @override
+  String get importSectionFooter =>
+      'Google Tasks: einmalig über deine Anmeldung bei Google. Microsoft To Do: eine Textdatei mit einer oder mehreren Listen, je oben der Name, darunter eine Zeile pro Aufgabe. Es kommt nur hinzu, was fehlt.';
+
+  @override
+  String get microsoftImportTitle => 'Aus Microsoft To Do importieren …';
+
+  @override
+  String get microsoftNothingFound =>
+      'In dieser Datei stehen keine Aufgaben aus Microsoft To Do.';
+
+  @override
   String get googleImport => 'Aus Google Tasks importieren …';
 
   @override

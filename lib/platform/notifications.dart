@@ -78,13 +78,17 @@ class SystemNotifications implements NotificationBackend {
           iconPath: _windowsIcon(),
         ),
       ),
-      onDidReceiveNotificationResponse: (response) {
-        final read = readReminderResponse(response);
-        if (read == null) return;
-        read.complete
-            ? onComplete?.call(read.taskId)
-            : onOpen?.call(read.taskId);
-      },
+      // Without handlers, as in a background run, clicks are left to the
+      // app: on Windows the run would take and drop them while it runs.
+      onDidReceiveNotificationResponse: onOpen == null && onComplete == null
+          ? null
+          : (response) {
+              final read = readReminderResponse(response);
+              if (read == null) return;
+              read.complete
+                  ? onComplete?.call(read.taskId)
+                  : onOpen?.call(read.taskId);
+            },
       onDidReceiveBackgroundNotificationResponse: onBackground,
     );
     return ready == true ? SystemNotifications._(plugin, completeLabel) : null;

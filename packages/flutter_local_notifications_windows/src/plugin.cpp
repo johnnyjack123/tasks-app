@@ -173,6 +173,10 @@ void UpdateRegistry(
 /// Register the notification activation callback factory
 /// and the guid of the callback.
 bool RegisterCallback(const std::string& guid, NativeNotificationCallback callback) {
+  // Patched: a process with nothing to do on a click must not take it, or
+  // the click is lost while it runs; COM then starts or reaches the app,
+  // whose registration (LocalServer32) points at its executable.
+  if (callback == nullptr) return true;
   DWORD registration {};
   winrt::guid rclsid = parseGuid(guid);
   const auto factory_ref = winrt::make_self<NotificationActivationCallbackFactory>();

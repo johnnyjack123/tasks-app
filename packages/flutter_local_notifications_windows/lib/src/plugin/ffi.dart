@@ -90,10 +90,15 @@ class FlutterLocalNotificationsWindows extends WindowsNotificationsBase {
     final Pointer<Utf8> guid = settings.guid.toNativeUtf8(allocator: arena);
     final Pointer<Utf8> iconPath =
         settings.iconPath?.toNativeUtf8(allocator: arena) ?? nullptr;
+    // Patched: without a callback this process does not take clicks on its
+    // toasts (see RegisterCallback in plugin.cpp), and Windows hands them
+    // to the app instead.
     final NativeNotificationCallback callback =
-        NativeCallable<NativeNotificationCallbackFunction>.listener(
-          _globalLaunchCallback,
-        ).nativeFunction;
+        onDidReceiveNotificationResponse == null
+        ? nullptr
+        : NativeCallable<NativeNotificationCallbackFunction>.listener(
+            _globalLaunchCallback,
+          ).nativeFunction;
     final bool result = _bindings.init(
       _plugin,
       appName,

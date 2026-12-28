@@ -13,5 +13,9 @@ The changes:
   also without package identity (`History().Remove(tag, "", aumid)`);
   upstream removed only scheduled ones then, and reminders of completed
   tasks stayed in the Action Center.
+- `initialize` without `onDidReceiveNotificationResponse` passes no
+  callback, and `RegisterCallback` in `src/plugin.cpp` then registers no
+  COM class object. The app's background run sends reminders but takes no
+  clicks: upstream it took them while it ran and dropped them.
 
-Drop this copy and the override once upstream builds without ATL.
+Drop this copy and the override once upstream has all of these.

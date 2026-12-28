@@ -1,6 +1,8 @@
 /// Maps between [Task] and the VTODO component of an iCalendar resource.
 library;
 
+import 'package:flutter/foundation.dart';
+
 import '../../tasks/domain/models.dart';
 import 'ics.dart';
 import 'vtodo_extras.dart';
@@ -31,24 +33,36 @@ Task? taskFromIcs(String ics, {required String listId}) {
     return null;
   }
   final todo = mainTodo(calendar);
-  return todo == null ? null : taskFromVtodo(todo, listId: listId);
+  return todo == null
+      ? null
+      : taskFromVtodo(todo, listId: listId, zones: zonesOf(calendar));
 }
 
-Task? taskFromVtodo(IcsComponent todo, {required String listId}) {
+/// The time zones [calendar] defines (VTIMEZONE), by TZID.
+Map<String, IcsComponent> zonesOf(IcsComponent calendar) => {
+  for (final zone in calendar.components)
+    if (zone.name == 'VTIMEZONE') ?zone.property('TZID')?.value.trim(): zone,
+};
+
+/// The task in [todo]; [zones] are its calendar's ([zonesOf]), for times
+/// given in a zone of their own.
+Task? taskFromVtodo(
+  IcsComponent todo, {
+  required String listId,
+  Map<String, IcsComponent> zones = const {},
+}) {
   final uid = todo.property('UID')?.text;
   if (uid == null || uid.isEmpty) return null;
+  DateTime? parse(String name) => _parseDateTime(todo.property(name), zones);
 
   final status = todo.property('STATUS')?.value.toUpperCase();
-  var completedAt = _parseDateTime(todo.property('COMPLETED'));
+  var completedAt = parse('COMPLETED');
   if (completedAt == null && status == 'COMPLETED') {
-    completedAt =
-        _parseDateTime(todo.property('LAST-MODIFIED')) ??
-        _parseDateTime(todo.property('DTSTAMP')) ??
-        _appleEpoch;
+    completedAt = parse('LAST-MODIFIED') ?? parse('DTSTAMP') ?? _appleEpoch;
   }
 
   final dueProperty = todo.property('DUE');
-  final due = _parseDateTime(dueProperty);
+  final due = parse('DUE');
   final timed = due != null && dueProperty!.value.contains('T');
   return Task(
     id: uid,
@@ -97,7 +111,12 @@ String writeTaskIcs(Task task, {String? base, required DateTime now}) {
     ],
   );
   var todo = mainTodo(calendar);
-  final before = todo == null ? null : taskFromVtodo(todo, listId: task.listId);
+  final zones = calendar.components.isEmpty
+      ? const <String, IcsComponent>{}
+      : zonesOf(calendar);
+  final before = todo == null
+      ? null
+      : taskFromVtodo(todo, listId: task.listId, zones: zones);
   if (todo == null) {
     todo = IcsComponent(
       'VTODO',
@@ -135,6 +154,15 @@ String writeTaskIcs(Task task, {String? base, required DateTime now}) {
   // on the due date, as Apple Reminders does, and moves on with it.
   if (task.recurrence != null && (dueChanged || recurrenceChanged)) {
     _writeDate(todo, 'DTSTART', task);
+  } else if (dueChanged && task.dueDate != null) {
+    // A start another app set must stay of DUE's kind, a date or a time,
+    // and not after it (RFC 5545 §3.6.2), or a server that checks tasks
+    // (Nextcloud's Sabre) refuses the upload for good. It moves to the
+    // due date then.
+    final start = todo.property('DTSTART');
+    if (start != null && !_startFits(start, task, zones)) {
+      _writeDate(todo, 'DTSTART', task);
+    }
   }
   if ((before?.hiddenUntilDue ?? false) != task.hiddenUntilDue) {
     task.hiddenUntilDue
@@ -249,27 +277,167 @@ int _sortOrderOf(IcsComponent todo) {
   return created.toUtc().difference(_appleEpoch).inSeconds;
 }
 
-/// Reads a DATE or DATE-TIME value. UTC times (`Z`) become local; floating
-/// and TZID times are taken as local, which is right for a due date.
-DateTime? _parseDateTime(IcsProperty? property) {
+/// Whether [start], another app's DTSTART, may stay beside [task]'s due
+/// date: of the same kind and not after it.
+bool _startFits(IcsProperty start, Task task, Map<String, IcsComponent> zones) {
+  final timed = start.value.contains('T');
+  final due = task.dueAt;
+  if (timed != (due != null)) return false;
+  final value = _parseDateTime(start, zones);
+  if (value == null) return false;
+  return !value.isAfter(due ?? task.dueDate!);
+}
+
+/// Reads a DATE or DATE-TIME value. UTC times (`Z`) become local, as do
+/// times in a zone the calendar defines (TZID); floating times, and those
+/// in a zone it leaves out, are taken as local, which is right for a due
+/// date.
+DateTime? _parseDateTime(
+  IcsProperty? property, [
+  Map<String, IcsComponent> zones = const {},
+]) {
   if (property == null) return null;
-  final match = RegExp(
-    r'^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})(Z?))?$',
-  ).firstMatch(property.value.trim());
+  final match = _dateTime.firstMatch(property.value.trim());
   if (match == null) return null;
   int part(int group) => int.parse(match.group(group) ?? '0');
   if (match.group(4) == null) return DateTime(part(1), part(2), part(3));
-  final args = [part(1), part(2), part(3), part(4), part(5), part(6)];
-  return match.group(7) == 'Z'
-      ? DateTime.utc(
-          args[0],
-          args[1],
-          args[2],
-          args[3],
-          args[4],
-          args[5],
-        ).toLocal()
-      : DateTime(args[0], args[1], args[2], args[3], args[4], args[5]);
+  final wall = DateTime.utc(
+    part(1),
+    part(2),
+    part(3),
+    part(4),
+    part(5),
+    part(6),
+  );
+  if (match.group(7) == 'Z') return wall.toLocal();
+  final zone = zones[property.params['TZID']?.trim()];
+  if (zone != null) {
+    if (offsetIn(zone, wall) case final offset?) {
+      return wall.subtract(offset).toLocal();
+    }
+  }
+  return DateTime(
+    wall.year,
+    wall.month,
+    wall.day,
+    wall.hour,
+    wall.minute,
+    wall.second,
+  );
+}
+
+final _dateTime = RegExp(
+  r'^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})(Z?))?$',
+);
+
+/// The offset from UTC that [zone], a VTIMEZONE, gives the clock time
+/// [wall] (its fields, held as UTC); null if the zone says nothing usable.
+///
+/// The observance (STANDARD or DAYLIGHT) whose latest onset is not after
+/// [wall] applies. Onsets are its DTSTART, its RDATEs and the yearly ones
+/// of its RRULE as every client writes them for time zones: a month and an
+/// nth weekday (`BYMONTH=10;BYDAY=-1SU`) or day of the month.
+@visibleForTesting
+Duration? offsetIn(IcsComponent zone, DateTime wall) {
+  DateTime? latest;
+  Duration? offset;
+  Duration? fallback;
+  for (final observance in zone.components) {
+    if (observance.name != 'STANDARD' && observance.name != 'DAYLIGHT') {
+      continue;
+    }
+    final to = _utcOffset(observance.property('TZOFFSETTO')?.value);
+    final start = _wallTime(observance.property('DTSTART')?.value);
+    if (to == null || start == null) continue;
+    if (observance.name == 'STANDARD') fallback ??= to;
+    for (final onset in _onsets(observance, start, wall.year)) {
+      if (onset.isAfter(wall) || (latest != null && !onset.isAfter(latest))) {
+        continue;
+      }
+      latest = onset;
+      offset = to;
+    }
+  }
+  return offset ?? fallback;
+}
+
+Iterable<DateTime> _onsets(
+  IcsComponent observance,
+  DateTime start,
+  int year,
+) sync* {
+  yield start;
+  for (final rdate in observance.all('RDATE')) {
+    for (final value in rdate.value.split(',')) {
+      if (_wallTime(value) case final onset?) yield onset;
+    }
+  }
+  final rule = observance.property('RRULE')?.value.toUpperCase();
+  if (rule == null) return;
+  final parts = {
+    for (final part in rule.split(';'))
+      if (part.split('=') case [final key, final value]) key.trim(): value,
+  };
+  if (parts['FREQ'] != 'YEARLY') return;
+  final until = _wallTime(parts['UNTIL']);
+  final month = int.tryParse(parts['BYMONTH'] ?? '') ?? start.month;
+  for (final y in [year - 1, year]) {
+    if (y < start.year) continue;
+    final day = _ruleDay(parts, y, month) ?? start.day;
+    final onset = DateTime.utc(
+      y,
+      month,
+      day,
+      start.hour,
+      start.minute,
+      start.second,
+    );
+    if (until == null || !onset.isAfter(until)) yield onset;
+  }
+}
+
+/// The day of [month] in [year] a time zone rule's BYDAY (`-1SU`, `2SU`)
+/// or BYMONTHDAY names; null if it names neither.
+int? _ruleDay(Map<String, String> parts, int year, int month) {
+  if (int.tryParse(parts['BYMONTHDAY'] ?? '') case final day?) return day;
+  final match = RegExp(
+    r'^([+-]?\d{1,2})(MO|TU|WE|TH|FR|SA|SU)$',
+  ).firstMatch(parts['BYDAY']?.trim() ?? '');
+  if (match == null) return null;
+  final nth = int.parse(match.group(1)!);
+  const names = ['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU'];
+  final weekday = names.indexOf(match.group(2)!) + 1;
+  final days = DateTime.utc(year, month + 1, 0).day;
+  if (nth > 0) {
+    final first = DateTime.utc(year, month).weekday;
+    final day = 1 + (weekday - first + 7) % 7 + (nth - 1) * 7;
+    return day <= days ? day : null;
+  }
+  final last = DateTime.utc(year, month, days).weekday;
+  final day = days - (last - weekday + 7) % 7 + (nth + 1) * 7;
+  return day >= 1 ? day : null;
+}
+
+/// A DATE-TIME's fields as UTC, whatever its zone; null if it is none.
+DateTime? _wallTime(String? value) {
+  final match = _dateTime.firstMatch(value?.trim() ?? '');
+  if (match == null) return null;
+  int part(int group) => int.parse(match.group(group) ?? '0');
+  return DateTime.utc(part(1), part(2), part(3), part(4), part(5), part(6));
+}
+
+/// A UTC offset such as `+0100` or `-053000`.
+Duration? _utcOffset(String? value) {
+  final match = RegExp(
+    r'^([+-])(\d{2})(\d{2})(\d{2})?$',
+  ).firstMatch(value?.trim() ?? '');
+  if (match == null) return null;
+  final size = Duration(
+    hours: int.parse(match.group(2)!),
+    minutes: int.parse(match.group(3)!),
+    seconds: int.parse(match.group(4) ?? '0'),
+  );
+  return match.group(1) == '-' ? -size : size;
 }
 
 DateTime? _dateOnly(DateTime? value) =>

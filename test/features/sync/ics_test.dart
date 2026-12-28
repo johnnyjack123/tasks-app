@@ -32,7 +32,111 @@ const _nextcloudTodo =
     'END:VTODO\r\n'
     'END:VCALENDAR\r\n';
 
+/// America/New_York as calendars define it, and a task due there.
+String _newYork(String due) =>
+    'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Other//EN\r\n'
+    'BEGIN:VTIMEZONE\r\nTZID:America/New_York\r\n'
+    'BEGIN:DAYLIGHT\r\nTZOFFSETFROM:-0500\r\nTZOFFSETTO:-0400\r\n'
+    'DTSTART:19700308T020000\r\nRRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=2SU\r\n'
+    'END:DAYLIGHT\r\n'
+    'BEGIN:STANDARD\r\nTZOFFSETFROM:-0400\r\nTZOFFSETTO:-0500\r\n'
+    'DTSTART:19701101T020000\r\nRRULE:FREQ=YEARLY;BYMONTH=11;BYDAY=1SU\r\n'
+    'END:STANDARD\r\nEND:VTIMEZONE\r\n'
+    'BEGIN:VTODO\r\nUID:ny\r\nDTSTAMP:20261201T080000Z\r\nSUMMARY:Call\r\n'
+    'DUE;TZID=America/New_York:$due\r\nEND:VTODO\r\nEND:VCALENDAR\r\n';
+
+/// Central Europe as Outlook names and defines it.
+final _outlookBerlin = IcsComponent.parse(
+  'BEGIN:VTIMEZONE\r\nTZID:W. Europe Standard Time\r\n'
+  'BEGIN:STANDARD\r\nDTSTART:16010101T030000\r\nTZOFFSETFROM:+0200\r\n'
+  'TZOFFSETTO:+0100\r\nRRULE:FREQ=YEARLY;INTERVAL=1;BYDAY=-1SU;BYMONTH=10\r\n'
+  'END:STANDARD\r\n'
+  'BEGIN:DAYLIGHT\r\nDTSTART:16010101T020000\r\nTZOFFSETFROM:+0100\r\n'
+  'TZOFFSETTO:+0200\r\nRRULE:FREQ=YEARLY;INTERVAL=1;BYDAY=-1SU;BYMONTH=3\r\n'
+  'END:DAYLIGHT\r\nEND:VTIMEZONE\r\n',
+);
+
 void main() {
+  group('time zones', () {
+    test('a due time in a zone the calendar defines is that moment here', () {
+      final winter = taskFromIcs(_newYork('20261215T170000'), listId: 'l')!;
+      expect(
+        winter.dueAt!.isAtSameMomentAs(DateTime.utc(2026, 12, 15, 22)),
+        isTrue,
+      );
+      final summer = taskFromIcs(_newYork('20260715T170000'), listId: 'l')!;
+      expect(
+        summer.dueAt!.isAtSameMomentAs(DateTime.utc(2026, 7, 15, 21)),
+        isTrue,
+      );
+    });
+
+    test('daylight saving begins and ends on the days the rules name', () {
+      Duration? at(int month, int day, int hour) =>
+          offsetIn(_outlookBerlin, DateTime.utc(2026, month, day, hour, 30));
+      expect(at(1, 15, 12), const Duration(hours: 1));
+      // The last Sundays of March and October 2026.
+      expect(at(3, 29, 1), const Duration(hours: 1));
+      expect(at(3, 29, 3), const Duration(hours: 2));
+      expect(at(7, 1, 12), const Duration(hours: 2));
+      expect(at(10, 25, 1), const Duration(hours: 2));
+      expect(at(10, 25, 3), const Duration(hours: 1));
+    });
+
+    test('a time written back unchanged keeps its zone', () {
+      final ics = _newYork('20261215T170000');
+      final task = taskFromIcs(ics, listId: 'l')!;
+      final written = writeTaskIcs(
+        task.copyWith(title: 'Call back'),
+        base: ics,
+        now: DateTime.utc(2026, 12, 2),
+      );
+      expect(written, contains('DUE;TZID=America/New_York:20261215T170000'));
+    });
+  });
+
+  group("another app's start date", () {
+    String todo(String start, String due) =>
+        'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Other//EN\r\n'
+        'BEGIN:VTODO\r\nUID:s1\r\nDTSTAMP:20261201T080000Z\r\n'
+        'SUMMARY:Plan\r\nDTSTART;VALUE=DATE:$start\r\n'
+        'DUE;VALUE=DATE:$due\r\nEND:VTODO\r\nEND:VCALENDAR\r\n';
+
+    String startOf(String ics) => IcsComponent.parse(
+      ics,
+    ).components.single.property('DTSTART')!.value;
+
+    test('becomes a time too when the due date gets one', () {
+      final ics = todo('20261201', '20261215');
+      final task = taskFromIcs(ics, listId: 'l')!;
+      final written = writeTaskIcs(
+        task.copyWith(dueTime: const DayTime(10, 0)),
+        base: ics,
+        now: DateTime.utc(2026, 12, 2),
+      );
+      final todoOut = IcsComponent.parse(written).components.single;
+      expect(startOf(written), todoOut.property('DUE')!.value);
+      expect(startOf(written), contains('T'));
+    });
+
+    test('moves with a due date put before it, and stays otherwise', () {
+      final ics = todo('20261210', '20261215');
+      final task = taskFromIcs(ics, listId: 'l')!;
+      final earlier = writeTaskIcs(
+        task.copyWith(dueDate: DateTime(2026, 12, 5)),
+        base: ics,
+        now: DateTime.utc(2026, 12, 2),
+      );
+      expect(startOf(earlier), '20261205');
+      final later = writeTaskIcs(
+        task.copyWith(dueDate: DateTime(2026, 12, 20)),
+        base: ics,
+        now: DateTime.utc(2026, 12, 2),
+      );
+      expect(startOf(later), '20261210');
+    });
+  });
+
   group('iCalendar text', () {
     test('writes back exactly what it read', () {
       expect(IcsComponent.parse(_nextcloudTodo).write(), _nextcloudTodo);
@@ -92,7 +196,7 @@ void main() {
       expect(task.title, 'Steuer, Belege; Ordner');
       expect(task.notes, 'Zeile 1\nZeile 2');
       expect(task.dueDate, DateTime(2026, 12, 15));
-      // A TZID time is read as local time; right while both are in one zone.
+      // A TZID the calendar does not define is read as local time.
       expect(task.dueTime, const DayTime(17, 0));
       expect(task.priority, 1);
       expect(task.flagged, isTrue);

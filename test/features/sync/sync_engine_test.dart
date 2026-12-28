@@ -1,5 +1,6 @@
 // Runs against a local fake server over real HTTP, so no testWidgets in
 // this file: its binding answers every HttpClient request with 400.
+import 'package:drift/drift.dart' show Value;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:todo_app/features/sync/dav_client.dart';
@@ -389,6 +390,52 @@ void main() {
     server.leftOutOfMultiget.clear();
     await sync();
     expect(store.taskById('from-elsewhere')?.title, 'Neu');
+  });
+
+  test('a time in a zone of its own, taken as local before, is read again '
+      'once, and nothing goes up for it', () async {
+    final calendar = server.addCalendar(
+      'tasks',
+      'Privat',
+      components: {'VTODO'},
+    );
+    server.putResource(
+      calendar,
+      'ny.ics',
+      'BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Other//EN\r\n'
+          'BEGIN:VTIMEZONE\r\nTZID:America/New_York\r\n'
+          'BEGIN:STANDARD\r\nTZOFFSETFROM:-0400\r\nTZOFFSETTO:-0500\r\n'
+          'DTSTART:19701101T020000\r\n'
+          'RRULE:FREQ=YEARLY;BYMONTH=11;BYDAY=1SU\r\nEND:STANDARD\r\n'
+          'BEGIN:DAYLIGHT\r\nTZOFFSETFROM:-0500\r\nTZOFFSETTO:-0400\r\n'
+          'DTSTART:19700308T020000\r\n'
+          'RRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=2SU\r\nEND:DAYLIGHT\r\n'
+          'END:VTIMEZONE\r\n'
+          'BEGIN:VTODO\r\nUID:ny\r\nDTSTAMP:20261201T080000Z\r\n'
+          'SUMMARY:Call\r\nDUE;TZID=America/New_York:20261215T170000\r\n'
+          'END:VTODO\r\nEND:VCALENDAR\r\n',
+    );
+    await sync();
+    // As 0.23.0 and older stored it: the clock time taken as local.
+    await persistence.flush();
+    await (db.update(db.taskRecords)..where((t) => t.id.equals('ny'))).write(
+      const TaskRecordsCompanion(dueTime: Value(17 * 60)),
+    );
+    await (db.delete(
+      db.settingRecords,
+    )..where((s) => s.key.equals('sync.zonesReread'))).go();
+    await restart();
+    expect(store.taskById('ny')!.dueTime, const DayTime(17, 0));
+
+    server.requests.clear();
+    await sync();
+    expect(
+      store.taskById('ny')!.dueAt!.isAtSameMomentAs(
+        DateTime.utc(2026, 12, 15, 22),
+      ),
+      isTrue,
+    );
+    expect(server.requests.where((r) => r.startsWith('PUT')), isEmpty);
   });
 
   test('a list made here joins a calendar of the same name', () async {

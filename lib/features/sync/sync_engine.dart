@@ -111,6 +111,7 @@ class SyncEngine {
       home = await dav.calendarHome();
       calendars = await dav.calendars(home);
     }
+    if (!await local.zonesReread()) _rereadZones(snapshot.tasks);
     _stale = await local.staleCopies();
     final gone = <String>{};
     final links = await _syncLists(home, snapshot.lists, calendars, gone);
@@ -295,6 +296,30 @@ class SyncEngine {
       local.purgeTask(id);
       _meta.remove(id);
     }
+  }
+
+  /// Reads once more each task whose last known text gives a time in a
+  /// zone (TZID), which was taken as local before 0.24.0, and takes the
+  /// moment it really names, unless the due date was edited here since.
+  void _rereadZones(List<TaskRecord> rows) {
+    final tasks = {for (final task in local.currentTasks) task.id: task};
+    for (final row in rows) {
+      final base = row.baseIcs;
+      final href = row.href;
+      final task = tasks[row.id];
+      if (base == null || href == null || task == null || row.deleted) {
+        continue;
+      }
+      if (!base.contains('TZID=')) continue;
+      if (local.taskDirty(row.id) & SyncField.dueDate.bit != 0) continue;
+      final read = taskFromIcs(base, listId: task.listId);
+      if (read == null ||
+          (read.dueDate == task.dueDate && read.dueTime == task.dueTime)) {
+        continue;
+      }
+      local.acceptRemoteTask(read, href: href, etag: row.etag, ics: base);
+    }
+    local.markZonesReread();
   }
 
   /// Checked between lists: true leaves the rest for the next run.

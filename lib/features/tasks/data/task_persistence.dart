@@ -666,6 +666,28 @@ class TaskPersistence implements TaskStoreSink {
 
   static const _staleKey = 'sync.staleCopies';
 
+  /// Whether the tasks were read again since times in a zone of their own
+  /// (TZID) are converted (version 0.24.0); before, they were taken as
+  /// local, and such a task edited here would send that time back.
+  Future<bool> zonesReread() async =>
+      await (_db.select(
+        _db.settingRecords,
+      )..where((s) => s.key.equals(_zonesKey))).getSingleOrNull() !=
+      null;
+
+  Future<void> markZonesReread() => _enqueue(
+    () => _db
+        .into(_db.settingRecords)
+        .insertOnConflictUpdate(
+          const SettingRecordsCompanion(
+            key: Value(_zonesKey),
+            value: Value('1'),
+          ),
+        ),
+  );
+
+  static const _zonesKey = 'sync.zonesReread';
+
   /// Makes sure the sync data belongs to [account] (server and user): for
   /// another account, everything counts as never uploaded, so it is copied
   /// to the new server instead of mixed up with the old one's paths.

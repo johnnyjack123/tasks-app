@@ -128,7 +128,10 @@ const _deadlineDefaultTime = DayTime(9, 0);
 /// A repeating task whose reminder went off, done or not, reminds again at
 /// its next date ([Reminder.follows]): left undone, it is not repeated
 /// beside the old notification but brings that one up to date, also while
-/// the app is closed.
+/// the app is closed. That holds on, once the task left undone moves on to
+/// today at midnight ([TaskStore.catchUpRepeats]), until its reminder
+/// today; ticked off, it waits for its date, and the old notification
+/// goes.
 ///
 /// With [deadlineLine], an open task that names a deadline in its text
 /// ([deadlineOf]) also reminds ahead of it, as [ReminderSettings.deadlines]
@@ -155,7 +158,8 @@ List<Reminder> wantedReminders(
     DateTime? on(DateTime day) => (task.dueTime ?? allDayAt)?.on(day);
     var at = on(task.dueDate!);
     if (at == null) continue;
-    var follows = false;
+    var follows =
+        task.repeats && !task.hiddenUntilDue && task.dueDate == store.today;
     if (task.repeats && !at.isAfter(now)) {
       for (final day in task.recurrence!.datesAfter(task.dueDate!)) {
         final next = on(day)!;

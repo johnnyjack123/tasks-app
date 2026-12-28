@@ -138,11 +138,17 @@ void main() {
       expect(undone.schedule.single.follows, isTrue);
       expect(undone.schedule.single.id, id);
 
-      // The next day the task itself moves on to it, and the plan holds.
-      now = DateTime(2026, 12, 11, 10, 30);
+      // At midnight the task itself moves on to it, and the notification
+      // on screen stays up, the one scheduled with it.
+      now = DateTime(2026, 12, 11, 0, 0, 5);
       store.dayMayHaveChanged();
       expect(store.taskById(task.id)!.dueDate, DateTime(2026, 12, 11));
-      final again = diffReminders(undone.state, wanted(), now: now);
+      final midnight = diffReminders(undone.state, wanted(), now: now);
+      expect(midnight.isEmpty, isTrue);
+
+      // Once it went off, the plan holds.
+      now = DateTime(2026, 12, 11, 10, 30);
+      final again = diffReminders(midnight.state, wanted(), now: now);
       expect(again.cancel, isEmpty);
       expect(again.schedule.single.at, DateTime(2026, 12, 12, 10));
 

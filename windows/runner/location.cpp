@@ -24,6 +24,7 @@ using winrt::Windows::Devices::Geolocation::Geolocator;
 using winrt::Windows::Devices::Geolocation::PositionAccuracy;
 
 using Result = std::unique_ptr<flutter::MethodResult<EncodableValue>>;
+using Alive = std::shared_ptr<std::atomic<bool>>;
 
 std::string AccessName(GeolocationAccessStatus status) {
   switch (status) {
@@ -39,8 +40,24 @@ std::string AccessName(GeolocationAccessStatus status) {
 // Each coroutine returns to the thread it started on before it answers
 // (`co_await caller`): a WinRT operation completes on a thread pool thread,
 // and Flutter takes answers only on its platform thread.
+//
+// Answers only while the channel is there ([alive]). That return throws
+// when the apartment is gone, at exit; caught, as an exception leaving a
+// fire_and_forget ends the process. The result is then dropped unanswered,
+// which only logs a warning and touches no engine.
+winrt::fire_and_forget Answer(winrt::apartment_context caller,
+                              Alive alive,
+                              Result result,
+                              EncodableValue value) {
+  try {
+    co_await caller;
+  } catch (...) {
+    co_return;
+  }
+  if (alive->load()) result->Success(value);
+}
 
-winrt::fire_and_forget Access(Result result) {
+winrt::fire_and_forget Access(Result result, Alive alive) {
   winrt::apartment_context caller;
   std::string access = "unspecified";
   try {
@@ -50,11 +67,10 @@ winrt::fire_and_forget Access(Result result) {
   } catch (...) {
     // No location service at all, as on some trimmed Windows editions.
   }
-  co_await caller;
-  result->Success(EncodableValue(access));
+  Answer(caller, std::move(alive), std::move(result), EncodableValue(access));
 }
 
-winrt::fire_and_forget Position(Result result) {
+winrt::fire_and_forget Position(Result result, Alive alive) {
   winrt::apartment_context caller;
   EncodableValue position;
   try {
@@ -77,8 +93,7 @@ winrt::fire_and_forget Position(Result result) {
   } catch (...) {
     // Location off, no fix in time, or nothing to locate by: no position.
   }
-  co_await caller;
-  result->Success(position);
+  Answer(caller, std::move(alive), std::move(result), std::move(position));
 }
 
 }  // namespace
@@ -87,12 +102,13 @@ Location::Location(flutter::BinaryMessenger* messenger)
     : channel_(std::make_unique<flutter::MethodChannel<EncodableValue>>(
           messenger, "todo_app/location",
           &flutter::StandardMethodCodec::GetInstance())) {
-  channel_->SetMethodCallHandler([](const auto& call, Result result) {
+  channel_->SetMethodCallHandler([alive = alive_](const auto& call,
+                                                 Result result) {
     const std::string& method = call.method_name();
     if (method == "position") {
-      Position(std::move(result));
+      Position(std::move(result), alive);
     } else if (method == "access") {
-      Access(std::move(result));
+      Access(std::move(result), alive);
     } else if (method == "openSettings") {
       ::ShellExecuteW(nullptr, L"open", L"ms-settings:privacy-location",
                       nullptr, nullptr, SW_SHOWNORMAL);
@@ -103,4 +119,7 @@ Location::Location(flutter::BinaryMessenger* messenger)
   });
 }
 
-Location::~Location() { channel_->SetMethodCallHandler(nullptr); }
+Location::~Location() {
+  alive_->store(false);
+  channel_->SetMethodCallHandler(nullptr);
+}

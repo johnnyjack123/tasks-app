@@ -5,6 +5,7 @@
 #include <flutter/encodable_value.h>
 #include <flutter/method_channel.h>
 
+#include <atomic>
 #include <memory>
 
 // Where the PC is, for location reminders, over the channel
@@ -29,6 +30,11 @@ class Location {
 
  private:
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> channel_;
+
+  // False once this is gone, with the engine: a fix that comes later (up
+  // to 30 s, as when the window closes meanwhile) is then not answered.
+  std::shared_ptr<std::atomic<bool>> alive_ =
+      std::make_shared<std::atomic<bool>>(true);
 };
 
 #endif  // RUNNER_LOCATION_H_

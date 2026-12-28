@@ -3,10 +3,14 @@ package dev.todoapp.todo_app
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.os.Handler
+import android.os.Looper
+import android.provider.DocumentsContract
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
 import java.io.IOException
 import java.io.OutputStream
+import java.util.concurrent.Executors
 
 /**
  * Lets the user choose where a file goes with the system's document picker
@@ -52,28 +56,60 @@ class DocumentSaver(private val activity: Activity) {
     /** False for results that belong to someone else. */
     fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?): Boolean {
         if (requestCode != REQUEST) return false
-        val (write, result) = pending ?: return true
-        pending = null
         val uri = data?.data
+        val waiting = pending
+        if (waiting == null) {
+            // The process was ended while the picker was open, and what to
+            // write went with it: the picker made an empty file, which goes.
+            if (resultCode == Activity.RESULT_OK && uri != null) removeEmpty(uri)
+            return true
+        }
+        val (write, result) = waiting
+        pending = null
         if (resultCode != Activity.RESULT_OK || uri == null) {
             result.success(false)
             return true
         }
-        try {
-            val out = activity.contentResolver.openOutputStream(uri, "wt")
-                ?: throw IOException("no stream for $uri")
-            out.use(write)
-            result.success(true)
-        } catch (e: Exception) {
-            // Not only IOException: providers also throw SecurityException,
-            // or IllegalArgumentException for a mode they lack. Uncaught,
-            // it ended the app here and the save never answered.
-            result.error("write", e.message, null)
+        val resolver = activity.contentResolver
+        // Off the main thread: an attachment can be large, and a provider
+        // such as Drive may write through the network.
+        writer.execute {
+            val error = try {
+                val out = resolver.openOutputStream(uri, "wt")
+                    ?: throw IOException("no stream for $uri")
+                out.use(write)
+                null
+            } catch (e: Exception) {
+                // Not only IOException: providers also throw
+                // SecurityException, or IllegalArgumentException for a mode
+                // they lack. Uncaught, it ended the app and the save never
+                // answered.
+                e
+            }
+            main.post {
+                if (error == null) result.success(true) else result.error("write", error.message, null)
+            }
         }
         return true
     }
 
+    private fun removeEmpty(uri: android.net.Uri) {
+        val resolver = activity.contentResolver
+        writer.execute {
+            try {
+                DocumentsContract.deleteDocument(resolver, uri)
+            } catch (e: Exception) {
+                // A provider that cannot delete keeps the empty file.
+            }
+        }
+    }
+
+    private val main = Handler(Looper.getMainLooper())
+
     private companion object {
         const val REQUEST = 4101
+
+        /** One writer for the process: saves come one at a time anyway. */
+        val writer = Executors.newSingleThreadExecutor()
     }
 }

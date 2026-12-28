@@ -263,6 +263,134 @@ void main() {
     expect(after, startsWith(workCalendar));
   });
 
+  String calendarNamed(String name) =>
+      server.calendars.entries.firstWhere((e) => e.value.name == name).key;
+
+  /// Hrefs of every copy of [uid] on the server.
+  List<String> copiesOf(String uid) => [
+    for (final MapEntry(:key, :value) in server.allResources.entries)
+      if (taskFromIcs(value, listId: '')?.id == uid) key,
+  ];
+
+  Future<void> restart() async {
+    await persistence.flush();
+    persistence = await TaskPersistence.open(db);
+    store = persistence.createStore();
+  }
+
+  test('a move made elsewhere stays, with an edit made here meanwhile, and '
+      'leaves no copy behind', () async {
+    final home = store.addList(name: 'Privat');
+    final work = store.addList(name: 'Arbeit');
+    final task = store.addTask(listId: home.id, title: 'Bericht');
+    await sync();
+    // Another device moves it, while this one edits it.
+    final old = hrefOf(task.id);
+    final name = old.substring(old.lastIndexOf('/') + 1);
+    server.putResource(calendarNamed('Arbeit'), name, server.allResources[old]!);
+    server.deleteResource(old);
+    store.updateTask(task.id, notes: 'mit Zahlen');
+
+    // "Privat" is read first, where the task is missing now.
+    await sync();
+    await sync();
+
+    expect(store.taskById(task.id)!.listId, work.id);
+    expect(copiesOf(task.id), [startsWith(calendarNamed('Arbeit'))]);
+    expect(serverTask(task.id)!.notes, 'mit Zahlen');
+  });
+
+  test('a move whose old copy could not be deleted is finished by a later '
+      'run, not undone', () async {
+    final home = store.addList(name: 'Privat');
+    final work = store.addList(name: 'Arbeit');
+    final task = store.addTask(listId: home.id, title: 'Bericht');
+    await sync();
+
+    store.moveTask(task.id, listId: work.id);
+    server.failingDeletes = 1;
+    await expectLater(sync(), throwsA(isA<SyncIncomplete>()));
+    expect(copiesOf(task.id), hasLength(2));
+
+    // The old copy is changed elsewhere meanwhile: that change comes along.
+    final old = copiesOf(
+      task.id,
+    ).firstWhere((h) => h.startsWith(calendarNamed('Privat')));
+    server.putResource(
+      calendarNamed('Privat'),
+      old.substring(old.lastIndexOf('/') + 1),
+      writeTaskIcs(
+        taskFromIcs(server.allResources[old]!, listId: '')!.copyWith(
+          title: 'Bericht 2026',
+        ),
+        base: server.allResources[old]!,
+        now: DateTime.utc(2026, 12, 9, 11),
+      ),
+    );
+    await restart();
+    await sync();
+    await sync();
+
+    expect(store.taskById(task.id)!.listId, work.id);
+    expect(store.taskById(task.id)!.title, 'Bericht 2026');
+    expect(copiesOf(task.id), [startsWith(calendarNamed('Arbeit'))]);
+    expect(serverTask(task.id)!.title, 'Bericht 2026');
+  });
+
+  test('a task deleted while its first upload was under way goes from the '
+      'server too, also after a restart', () async {
+    final list = store.addList(name: 'Privat');
+    await sync();
+    final task = store.addTask(listId: list.id, title: 'Kurz');
+    server.beforeAnswer = (request) {
+      if (request.startsWith('PUT') && store.taskById(task.id) != null) {
+        store.deleteTask(task.id);
+      }
+    };
+    await sync();
+    server.beforeAnswer = null;
+    expect(copiesOf(task.id), hasLength(1));
+
+    await restart();
+    await sync();
+    expect(copiesOf(task.id), isEmpty);
+    expect(store.taskById(task.id), isNull);
+  });
+
+  test('a list deleted while its calendar was being made is deleted on the '
+      'server too', () async {
+    final list = store.addList(name: 'Kurz');
+    server.beforeAnswer = (request) {
+      if (request.startsWith('MKCALENDAR') && store.listById(list.id) != null) {
+        store.deleteList(list.id);
+      }
+    };
+    await sync();
+    server.beforeAnswer = null;
+    await restart();
+    await sync();
+    expect(server.calendars.values.where((c) => c.name == 'Kurz'), isEmpty);
+    expect(store.lists.where((l) => l.name == 'Kurz'), isEmpty);
+  });
+
+  test('a task the server left out of its answer is asked for next time',
+      () async {
+    store.addList(name: 'Privat');
+    await sync();
+    final href = server.putResource(
+      calendarNamed('Privat'),
+      'from-elsewhere.ics',
+      _todo('from-elsewhere', 'Neu'),
+    );
+    server.leftOutOfMultiget.add(href);
+    await sync();
+    expect(store.taskById('from-elsewhere'), isNull);
+
+    server.leftOutOfMultiget.clear();
+    await sync();
+    expect(store.taskById('from-elsewhere')?.title, 'Neu');
+  });
+
   test('a list made here joins a calendar of the same name', () async {
     final shopping = server.addCalendar('einkaufen', 'Einkaufen');
     server.putResource(shopping, 'm.ics', _todo('m', 'Milch'));

@@ -73,6 +73,13 @@ class SyncEngine {
   final _problems = <String>[];
   final _report = SyncReport();
 
+  /// See [TaskPersistence.staleCopies]: href to the ETag last seen.
+  var _stale = <String, String?>{};
+
+  /// Tasks a list no longer had, as href and id, settled once every list
+  /// is read ([_settleMissing]).
+  final _missing = <(String, String)>[];
+
   /// Runs one sync.
   ///
   /// Throws [DavException] when the server cannot be reached or refuses
@@ -104,16 +111,26 @@ class SyncEngine {
       home = await dav.calendarHome();
       calendars = await dav.calendars(home);
     }
+    _stale = await local.staleCopies();
     final gone = <String>{};
     final links = await _syncLists(home, snapshot.lists, calendars, gone);
     await _deleteTasks(gone);
+    // Every list is read before any is written. A task another device
+    // moved is then found in its new list before its absence from the old
+    // one counts as a deletion, which would send it up there again, and
+    // the old copy's changes are in before the task goes anywhere.
+    final complete = <String>{};
     for (final MapEntry(key: listId, value: link) in links.entries) {
-      if (_stopped?.call() ?? false) {
-        _problems.add('stopped before every list was synced');
-        break;
-      }
-      await _syncTasks(listId, link);
+      if (_stop()) break;
+      if (await _pullList(listId, link)) complete.add(listId);
     }
+    _settleMissing();
+    for (final MapEntry(key: listId, value: link) in links.entries) {
+      if (_stop()) break;
+      await _pushList(listId, link, complete: complete.contains(listId));
+    }
+    if (!_stop()) await _deleteStaleCopies(gone);
+    await local.setStaleCopies(_stale);
 
     // Done means stored: whoever awaits this may read the database.
     await local.flush();
@@ -280,24 +297,41 @@ class SyncEngine {
     }
   }
 
-  Future<void> _syncTasks(String listId, _Link link) async {
-    final collection = link.href;
-    final unchanged = link.token != null && link.token == link.storedToken;
-    var complete = true;
-    if (!unchanged) {
-      complete = await _attempt(
-        'read list $collection',
-        () => _pull(listId, collection),
-      );
+  /// Checked between lists: true leaves the rest for the next run.
+  bool _stop() {
+    if (!(_stopped?.call() ?? false)) return false;
+    if (_problems.isEmpty || _problems.last != _stoppedProblem) {
+      _problems.add(_stoppedProblem);
     }
+    return true;
+  }
 
+  static const _stoppedProblem = 'stopped before every list was synced';
+
+  /// Reads the list's changes; true if all of them came.
+  Future<bool> _pullList(String listId, _Link link) async {
+    final unchanged = link.token != null && link.token == link.storedToken;
+    if (unchanged) return true;
+    var whole = false;
+    final read = await _attempt(
+      'read list ${link.href}',
+      () async => whole = await _pull(listId, link.href),
+    );
+    return read && whole;
+  }
+
+  Future<void> _pushList(
+    String listId,
+    _Link link, {
+    required bool complete,
+  }) async {
     var pushed = false;
     for (final task in local.currentTasks.toList()) {
       if (task.listId != listId) continue;
       final meta = _meta[task.id];
       if (local.taskDirty(task.id) == 0 && meta?.href != null) continue;
       pushed = true;
-      await _attempt('save task ${task.title}', () => _push(task, collection));
+      await _attempt('save task ${task.title}', () => _push(task, link.href));
     }
     // An upload changes the calendar's token; the next run lists the
     // ETags again, finds them all known and stores the new token then.
@@ -306,8 +340,20 @@ class SyncEngine {
     }
   }
 
-  Future<void> _pull(String listId, String collection) async {
+  /// Where tasks live now, by href.
+  Set<String> get _current => {for (final meta in _meta.values) ?meta.href};
+
+  /// A copy left behind by a move, unless the task lives there again (its
+  /// move never went up).
+  bool _isStale(String href, Set<String> current) =>
+      _stale.containsKey(href) && !current.contains(href);
+
+  /// Reads the changes of [collection]; false if the server left out some
+  /// it was asked for, so its token is not stored and the next run asks
+  /// again.
+  Future<bool> _pull(String listId, String collection) async {
     final etags = await dav.taskEtags(collection);
+    final current = _current;
     final known = <String, String>{
       for (final MapEntry(key: id, value: meta) in _meta.entries)
         if (meta.href != null && _collectionOf(meta.href!) == collection)
@@ -315,9 +361,31 @@ class SyncEngine {
     };
     final changed = [
       for (final MapEntry(key: href, value: etag) in etags.entries)
-        if (known[href] == null || _meta[known[href]]?.etag != etag) href,
+        if (!_isStale(href, current) &&
+            (known[href] == null || _meta[known[href]]?.etag != etag))
+          href,
     ];
-    for (final resource in await dav.fetch(collection, changed)) {
+    // A copy left behind, changed elsewhere since it was last seen: its
+    // changes join the task in its new list. Never the task itself.
+    final staleChanged = [
+      for (final MapEntry(key: href, value: etag) in etags.entries)
+        if (_isStale(href, current) && _stale[href] != etag) href,
+    ];
+    for (final href in _stale.keys.toList()) {
+      if (_collectionOf(href) == collection && !etags.containsKey(href)) {
+        _stale.remove(href);
+      }
+    }
+    final asked = [...changed, ...staleChanged];
+    final resources = await dav.fetch(collection, asked);
+    final came = {for (final resource in resources) _hrefKey(resource.href)};
+    for (final resource in resources) {
+      if (staleChanged.contains(resource.href)) {
+        final theirs = taskFromIcs(resource.ics, listId: listId);
+        if (theirs != null) local.adoptEditsOf(theirs);
+        _stale[resource.href] = resource.etag;
+        continue;
+      }
       final task = taskFromIcs(resource.ics, listId: listId);
       if (task == null) continue;
       final meta = _meta[task.id];
@@ -345,9 +413,28 @@ class SyncEngine {
     }
 
     for (final MapEntry(key: href, value: id) in known.entries) {
-      if (etags.containsKey(href)) continue;
+      if (!etags.containsKey(href)) _missing.add((href, id));
+    }
+    return asked.every((href) => came.contains(_hrefKey(href)));
+  }
+
+  /// Compares hrefs as the server may write them: encoded or not.
+  String _hrefKey(String href) {
+    final path = dav.canonical(href);
+    try {
+      return Uri.decodeFull(path);
+    } on ArgumentError {
+      return path;
+    }
+  }
+
+  /// Tasks gone from their list, now that every list is read: one found
+  /// in another list was moved there; the others were deleted on the
+  /// server, and go here too unless edited since ([TaskPersistence.
+  /// dropRemoteTask]).
+  void _settleMissing() {
+    for (final (href, id) in _missing) {
       final meta = _meta[id];
-      // Another collection may have taken the task over in this run.
       if (meta == null || meta.href != href) continue;
       if (meta.deleted) {
         local.purgeTask(id);
@@ -361,6 +448,33 @@ class SyncEngine {
         _meta.remove(id);
       }
     }
+    _missing.clear();
+  }
+
+  /// Deletes the copies moves left behind ([TaskPersistence.staleCopies]).
+  /// One changed elsewhere since it was read gives its changes to the task
+  /// first; one whose calendar is gone needs nothing.
+  Future<void> _deleteStaleCopies(Set<String> goneCalendars) async {
+    final current = _current;
+    for (final MapEntry(key: href, value: etag) in Map.of(_stale).entries) {
+      if (current.contains(href)) continue;
+      if (goneCalendars.contains(_collectionOf(href))) {
+        _stale.remove(href);
+        continue;
+      }
+      final done = await _attempt('delete the old copy $href', () async {
+        try {
+          await dav.delete(href, etag: etag);
+        } on PreconditionFailed {
+          if (await dav.get(href) case final theirs?) {
+            final task = taskFromIcs(theirs.ics, listId: '');
+            if (task != null) local.adoptEditsOf(task);
+          }
+          await dav.delete(href);
+        }
+      });
+      if (done) _stale.remove(href);
+    }
   }
 
   Future<void> _push(Task task, String collection) async {
@@ -371,6 +485,17 @@ class SyncEngine {
     var etag = inPlace ? meta.etag : null;
     var base = meta.base;
     var sending = task;
+    if (!inPlace) {
+      // Moved back to where a copy of it was left: that copy is its own.
+      if (_stale.containsKey(href)) etag = _stale.remove(href);
+      if (oldHref != null) {
+        // Noted before the upload, which may reach the server unanswered:
+        // the old copy must go even then, and never be taken for a move
+        // back by another device.
+        _stale[oldHref] = meta.etag;
+        await local.setStaleCopies(_stale);
+      }
+    }
 
     // Two tries: the second after merging a version saved elsewhere in the
     // meantime.
@@ -381,10 +506,8 @@ class SyncEngine {
         local.markTaskUploaded(sending, href: href, etag: newEtag, ics: ics);
         _meta[task.id] = _Meta(href: href, etag: newEtag, base: ics);
         _report.pushed++;
-        // Moved to another list: the copy in the old calendar goes.
-        if (!inPlace && oldHref != null) {
-          await _deleteRemote(oldHref, meta.etag);
-        }
+        // Moved to another list: the copy in the old calendar goes at the
+        // end of the run (_deleteStaleCopies).
         return;
       } on PreconditionFailed {
         final theirs = await dav.get(href);

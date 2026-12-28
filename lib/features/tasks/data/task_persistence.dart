@@ -362,17 +362,65 @@ class TaskPersistence implements TaskStoreSink {
     required String ics,
   }) {
     if (_tasks[sent.id] == sent) _taskDirty.remove(sent.id);
-    _enqueue(
-      () => (_db.update(_db.taskRecords)..where((t) => t.id.equals(sent.id)))
-          .write(
-            TaskRecordsCompanion(
-              href: Value(href),
-              etag: Value(etag),
-              baseIcs: Value(ics),
-              dirtyFields: Value(taskDirty(sent.id)),
-            ),
-          ),
+    // Deleted here while its first upload was under way: its row went at
+    // once, as nothing was on the server yet. A deleted row with the href
+    // takes the deletion to the server with the next sync, also after a
+    // restart, which forgets [_deletedTaskIds].
+    final deleted = _deletedTaskIds.contains(sent.id);
+    _enqueue(() async {
+      if (deleted) {
+        final now = _clock().toUtc().millisecondsSinceEpoch;
+        await _db
+            .into(_db.taskRecords)
+            .insertOnConflictUpdate(
+              _taskCompanion(sent, createdAt: now, now: now).copyWith(
+                href: Value(href),
+                etag: Value(etag),
+                baseIcs: Value(ics),
+                deleted: const Value(true),
+                dirtyFields: const Value(0),
+              ),
+            );
+        return;
+      }
+      await (_db.update(
+        _db.taskRecords,
+      )..where((t) => t.id.equals(sent.id))).write(
+        TaskRecordsCompanion(
+          href: Value(href),
+          etag: Value(etag),
+          baseIcs: Value(ics),
+          dirtyFields: Value(taskDirty(sent.id)),
+        ),
+      );
+    });
+  }
+
+  /// Takes into the task what [theirs], a copy of it left behind in the
+  /// calendar it was moved out of, changed there meanwhile: each field not
+  /// edited here that differs, as an edit of this device's, so it goes up
+  /// to the task's new place. The list stays. Null if the task is gone.
+  Task? adoptEditsOf(Task theirs) {
+    final id = theirs.id;
+    final local = _tasks[id];
+    if (local == null) return null;
+    final merged = mergeTask(
+      remote: theirs.copyWith(listId: local.listId),
+      local: local,
+      dirty: taskDirty(id),
     );
+    final fields = _changedTaskFields(local, merged);
+    if (fields == 0) return local;
+    _tasks[id] = merged;
+    _applyRemoteTask(merged);
+    _taskDirty[id] = taskDirty(id) | fields;
+    _pendingTasks.putIfAbsent(id, _Pending.new)
+      ..value = merged
+      ..deleted = false
+      ..fields |= fields;
+    _schedule();
+    _localEdits.value++;
+    return merged;
   }
 
   /// The deletion of a task reached the server.
@@ -462,15 +510,32 @@ class TaskPersistence implements TaskStoreSink {
   /// [sent] reached the server at [href].
   void markListUploaded(TaskList sent, {required String href}) {
     if (_lists[sent.id] == sent) _listDirty.remove(sent.id);
-    _enqueue(
-      () => (_db.update(_db.listRecords)..where((l) => l.id.equals(sent.id)))
-          .write(
-            ListRecordsCompanion(
-              remoteHref: Value(href),
-              dirtyFields: Value(listDirty(sent.id)),
-            ),
-          ),
-    );
+    // As for a task (markTaskUploaded): deleted while its calendar was
+    // being made, the list's row went, and a deleted one has the next
+    // sync delete the calendar instead of taking it for a new list.
+    final deleted = _deletedListIds.contains(sent.id);
+    _enqueue(() async {
+      if (deleted) {
+        await _db
+            .into(_db.listRecords)
+            .insertOnConflictUpdate(
+              _listCompanion(sent).copyWith(
+                remoteHref: Value(href),
+                deleted: const Value(true),
+                dirtyFields: const Value(0),
+              ),
+            );
+        return;
+      }
+      await (_db.update(
+        _db.listRecords,
+      )..where((l) => l.id.equals(sent.id))).write(
+        ListRecordsCompanion(
+          remoteHref: Value(href),
+          dirtyFields: Value(listDirty(sent.id)),
+        ),
+      );
+    });
   }
 
   /// Remembers the calendar's change token from the last complete pull.
@@ -566,6 +631,41 @@ class TaskPersistence implements TaskStoreSink {
 
   static const _dismissedKey = 'sync.dismissedCalendars';
 
+  /// Copies of moved tasks left in the calendar they were moved out of, by
+  /// href, with the ETag each had: the sync deletes them and keeps them out
+  /// of the tasks until then. Stored, so a move cut short (a lost answer,
+  /// a failed deletion) is finished by a later run, not taken for a move
+  /// back by another device.
+  Future<Map<String, String?>> staleCopies() async {
+    final row = await (_db.select(
+      _db.settingRecords,
+    )..where((s) => s.key.equals(_staleKey))).getSingleOrNull();
+    if (row == null) return {};
+    try {
+      return (jsonDecode(row.value) as Map).cast<String, String?>();
+    } on Object {
+      return {};
+    }
+  }
+
+  /// Replaces [staleCopies].
+  Future<void> setStaleCopies(Map<String, String?> copies) => _enqueue(
+    () => copies.isEmpty
+        ? (_db.delete(
+            _db.settingRecords,
+          )..where((s) => s.key.equals(_staleKey))).go()
+        : _db
+              .into(_db.settingRecords)
+              .insertOnConflictUpdate(
+                SettingRecordsCompanion(
+                  key: const Value(_staleKey),
+                  value: Value(jsonEncode(copies)),
+                ),
+              ),
+  );
+
+  static const _staleKey = 'sync.staleCopies';
+
   /// Makes sure the sync data belongs to [account] (server and user): for
   /// another account, everything counts as never uploaded, so it is copied
   /// to the new server instead of mixed up with the old one's paths.
@@ -597,7 +697,7 @@ class TaskPersistence implements TaskStoreSink {
       () => _db.transaction(() async {
         await (_db.delete(
           _db.settingRecords,
-        )..where((s) => s.key.equals(_dismissedKey))).go();
+        )..where((s) => s.key.isIn([_dismissedKey, _staleKey]))).go();
         await (_db.delete(_db.taskRecords)..where((t) => t.deleted)).go();
         await (_db.delete(_db.listRecords)..where((l) => l.deleted)).go();
         await _db

@@ -57,6 +57,13 @@ class FakeCalDav {
   /// Answer the next PUT with 412, as if another client saved first.
   int conflictsBeforePut = 0;
 
+  /// Answer the next DELETEs of tasks with 500, as a server in trouble.
+  int failingDeletes = 0;
+
+  /// Hrefs a calendar-multiget leaves out of its answer, as some servers
+  /// do now and then.
+  final leftOutOfMultiget = <String>{};
+
   /// Compresses what a GET asks to have compressed, tagging it apart as
   /// Apache's mod_deflate does ("-gzip"), as in front of many Nextclouds.
   /// Its ETag never matches an `If-Match`, as on such a server.
@@ -410,7 +417,9 @@ class FakeCalDav {
     response.write(
       _multistatus([
         for (final href in hrefs)
-          if (calendar.resources[href] case final resource?)
+          if (leftOutOfMultiget.contains(href))
+            ''
+          else if (calendar.resources[href] case final resource?)
             _entry(
               href,
               '<d:getetag>${_escape(resource.etag)}</d:getetag>'
@@ -455,6 +464,11 @@ class FakeCalDav {
     final response = request.response;
     if (calendars.remove(path) != null) {
       response.statusCode = 204;
+      return;
+    }
+    if (failingDeletes > 0) {
+      failingDeletes--;
+      response.statusCode = 500;
       return;
     }
     final calendar = calendars[_collectionOf(path)];

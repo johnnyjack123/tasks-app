@@ -14,10 +14,10 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationManager
-import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.PowerManager
 import android.os.SystemClock
+import android.provider.Settings
 import com.google.android.gms.location.CurrentLocationRequest
 import com.google.android.gms.location.Geofence
 import com.google.android.gms.location.GeofenceStatusCodes
@@ -766,10 +766,18 @@ object GeofenceReminders {
             val bucket = context.getSystemService(UsageStatsManager::class.java).appStandbyBucket
             lines += "Standby bucket: $bucket (10 active, 20 working set, 30 frequent, 40 rare, 45 restricted)"
         }
-        // Deprecated for apps asking to scan, which this does not; it still
-        // tells the setting that Wi-Fi positions indoors depend on.
-        @Suppress("DEPRECATION")
-        val scanning = context.applicationContext.getSystemService(WifiManager::class.java).isScanAlwaysAvailable
+        // The setting Wi-Fi positions indoors depend on. Read from the
+        // system settings: WifiManager.isScanAlwaysAvailable needs
+        // ACCESS_WIFI_STATE, which the app does not hold, and threw.
+        val scanning = try {
+            when (Settings.Global.getInt(context.contentResolver, "wifi_scan_always_enabled", -1)) {
+                1 -> "true"
+                0 -> "false"
+                else -> "unknown"
+            }
+        } catch (error: RuntimeException) {
+            "unknown (${error.message})"
+        }
         lines += "Wi-Fi scanning always on: $scanning"
         val power = context.getSystemService(PowerManager::class.java)
         lines += "Battery use unrestricted: ${power.isIgnoringBatteryOptimizations(context.packageName)}"

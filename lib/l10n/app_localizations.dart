@@ -2114,6 +2114,12 @@ abstract class AppLocalizations {
   /// **'Location log saved'**
   String get placeLogSaved;
 
+  /// No description provided for @placeLogFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The log could not be read.'**
+  String get placeLogFailed;
+
   /// No description provided for @placeRename.
   ///
   /// In en, this message translates to:

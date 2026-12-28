@@ -16,7 +16,11 @@ class PlaceLogSection extends StatelessWidget {
   Future<void> _save(BuildContext context) async {
     final l10n = AppLocalizations.of(context);
     final log = await places.log();
-    if (log == null || !context.mounted) return;
+    if (!context.mounted) return;
+    if (log == null) {
+      AppToastHost.show(context, message: l10n.placeLogFailed);
+      return;
+    }
     final day = DateTime.now().toIso8601String().substring(0, 10);
     final saved = await FileDialogs.saveText(
       log,

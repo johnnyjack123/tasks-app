@@ -738,6 +738,7 @@
     "description": "Footer of the Android settings section with the button that saves the diagnostic log of location reminders."
   },
   "placeLogSaved": "Location log saved",
+  "placeLogFailed": "The log could not be read.",
   "placeRename": "Rename {name}",
   "placeRemove": "Remove {name}",
   "placeName": "Name",

@@ -170,7 +170,66 @@ ImportCount importBackup(
   if (contents.places case final saved? when places != null) {
     places.insertMissing(saved);
   }
-  return store.insertMissing(lists: contents.lists, tasks: contents.tasks);
+  final matched = matchListsByName(contents, store.lists);
+  return store.insertMissing(lists: matched.lists, tasks: matched.tasks);
+}
+
+/// [contents] with each list this device knows under another id taken as
+/// that one: the same name, any case.
+///
+/// List ids are made per device, as each device names the calendars it
+/// finds on its own, and a reinstalled one anew. A backup from another
+/// device, or from before a reinstall, would otherwise bring every list as
+/// new and drop every list here; with Nextcloud every calendar would be
+/// deleted and made again, its shares and other apps' entries with it.
+/// Task ids are the server's UIDs, the same on every device.
+BackupContents matchListsByName(
+  BackupContents contents,
+  Iterable<TaskList> here,
+) {
+  final known = {for (final list in here) list.id};
+  // A list here that the backup holds by its id stays that list.
+  final claimed = {
+    for (final list in contents.lists)
+      if (known.contains(list.id)) list.id,
+  };
+  final byName = <String, TaskList>{};
+  for (final list in here) {
+    if (claimed.contains(list.id)) continue;
+    byName.putIfAbsent(list.name.trim().toLowerCase(), () => list);
+  }
+  final ids = <String, String>{};
+  for (final list in contents.lists) {
+    if (known.contains(list.id)) continue;
+    if (byName.remove(list.name.trim().toLowerCase()) case final match?) {
+      ids[list.id] = match.id;
+    }
+  }
+  if (ids.isEmpty) return contents;
+  return BackupContents(
+    lists: [
+      for (final list in contents.lists)
+        if (ids[list.id] case final id?)
+          TaskList(
+            id: id,
+            name: list.name,
+            color: list.color,
+            icon: list.icon,
+            sortOrder: list.sortOrder,
+          )
+        else
+          list,
+    ],
+    tasks: [
+      for (final task in contents.tasks)
+        if (ids[task.listId] case final id?)
+          task.copyWith(listId: id)
+        else
+          task,
+    ],
+    places: contents.places,
+    exportedAt: contents.exportedAt,
+  );
 }
 
 /// The toast after an import: what it added, or that nothing was new.
@@ -204,9 +263,10 @@ Task? _taskFrom(Map<String, Object?> json) {
     dueDate: due,
     dueTime: due == null || time == null ? null : _parseTime(time),
     priority: ((json['priority'] as num?)?.toInt() ?? 0).clamp(0, 9),
-    completedAt: completed == null
-        ? null
-        : DateTime.tryParse(completed)?.toLocal(),
+    completedAt: switch (DateTime.tryParse(completed ?? '')) {
+      final time? => truncateToMilliseconds(time.toLocal()),
+      null => null,
+    },
     sortOrder: (json['sortOrder'] as num?)?.toInt() ?? 0,
     attachments: [
       for (final item in json['attachments'] as List? ?? const [])

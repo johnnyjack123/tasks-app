@@ -62,12 +62,14 @@ class RestorePlan {
     required this._tasksPerList,
   });
 
-  /// Compares what [store] and [places] hold with [contents].
+  /// Compares what [store] and [places] hold with [backup], its lists
+  /// matched by name where their ids differ ([matchListsByName]).
   factory RestorePlan.of(
-    BackupContents contents, {
+    BackupContents backup, {
     required TaskStore store,
     List<SavedPlace> places = const [],
   }) {
+    final contents = matchListsByName(backup, store.lists);
     final backupLists = {for (final list in contents.lists) list.id: list};
     // As TaskStore.replaceAll: a task without its list is not restored.
     final backupTasks = {

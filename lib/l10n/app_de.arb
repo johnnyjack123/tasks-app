@@ -189,6 +189,7 @@
   "autoBackupUnreachable": "Der Backup-Ordner ist nicht erreichbar.",
   "autoBackupLast": "Letztes Backup: {time}",
   "autoBackupNone": "Noch keine Backups in diesem Ordner.",
+  "autoBackupAndroidFooter": "Die Backups liegen im Ordner „Download“. Apps mit Zugriff auf alle Dateien und ein per USB verbundener Computer können sie lesen. Nach einer Neuinstallation öffnest du ältere mit „Aus Datei wiederherstellen …“.",
   "restore": "Wiederherstellen",
   "restoreFooter": "Vor dem Wiederherstellen siehst du, was sich ändert. Der aktuelle Stand wird vorher gesichert, so lässt sich auch das rückgängig machen.",
   "restoreFromFile": "Aus Datei wiederherstellen …",

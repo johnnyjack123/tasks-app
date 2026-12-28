@@ -45,6 +45,11 @@ class TaskStore extends ChangeNotifier {
   DateTime get today => dateOnly(_clock());
   DateTime now() => _clock();
 
+  /// Now to the millisecond, as the database keeps times: a finer one
+  /// differs from the same task read back after a restart, which a restore
+  /// preview showed as a change.
+  DateTime _stamp() => truncateToMilliseconds(_clock());
+
   late DateTime _shownDay;
 
   /// The counts of [openCount], [smartCount] and [subtaskCount], made in
@@ -314,7 +319,7 @@ class TaskStore extends ChangeNotifier {
         return [occurrence.done.id, id];
       }
     }
-    final now = _clock();
+    final now = _stamp();
     final changed = <Task>[];
     if (completed) {
       for (final t in [task, ..._descendantsOf(id)]) {
@@ -366,7 +371,7 @@ class TaskStore extends ChangeNotifier {
       dueDate: task.dueDate,
       dueTime: task.dueTime,
       priority: task.priority,
-      completedAt: _clock(),
+      completedAt: _stamp(),
       sortOrder: task.sortOrder,
     );
     _putTasks([

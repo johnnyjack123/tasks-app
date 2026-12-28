@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:fsguard/fsguard.dart';
 import 'package:fsguard/testing.dart';
 import 'package:todo_app/features/backup/backup_folder.dart';
+import 'package:todo_app/features/backup/auto_backup.dart';
 
 void main() {
   group('names', () {
@@ -55,6 +56,30 @@ void main() {
       path = '${temp.path}${Platform.pathSeparator}Tasks-Backups';
     });
     tearDown(() => temp.deleteSync(recursive: true));
+
+    test(
+      'the default is a folder per computer, made with its parents',
+      () async {
+        final sep = Platform.pathSeparator;
+        final nested = await defaultPcBackupFolder(
+          documents: () async => temp,
+          hostName: 'Anna/PC 1',
+        );
+        expect(nested, '${temp.path}${sep}Tasks-Backups${sep}Anna_PC_1');
+        final entry = BackupEntry.at(DateTime(2026, 12, 28, 8));
+        await GuardedBackupFolder(nested!).write(entry, 'text');
+        expect(await GuardedBackupFolder(nested).read(entry), 'text');
+      },
+    );
+
+    test('without the documents, the home folder\'s Documents', () async {
+      final folder = await defaultPcBackupFolder(
+        documents: () => throw StateError('no xdg-user-dir'),
+        hostName: 'pc',
+      );
+      final home = Platform.environment['HOME'];
+      expect(folder, home == null ? isNull : startsWith(home));
+    });
 
     test('is made on the first backup, then lists, reads and deletes its '
         'backups, newest first', () async {

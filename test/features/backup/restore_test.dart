@@ -1,9 +1,12 @@
+import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:todo_app/features/backup/auto_backup.dart';
 import 'package:todo_app/features/backup/backup.dart';
 import 'package:todo_app/features/backup/backup_folder.dart';
 import 'package:todo_app/features/backup/restore_plan.dart';
 import 'package:todo_app/features/reminders/saved_places.dart';
+import 'package:todo_app/features/tasks/data/task_database.dart';
+import 'package:todo_app/features/tasks/data/task_persistence.dart';
 import 'package:todo_app/features/tasks/data/task_store.dart';
 import 'package:todo_app/features/tasks/domain/models.dart';
 
@@ -119,6 +122,61 @@ void main() {
       expect(store.taskById('n1'), isNull);
       expect(store.taskById('deleted-since'), isNotNull);
       expect(store.taskById('renamed')!.title, 'Old name');
+    });
+
+    test('a backup from another device takes its lists as the ones here '
+        'of the same name', () {
+      // Each device has its own ids for the same calendars.
+      const there = TaskList(
+        id: 'home-on-the-phone',
+        name: 'HOME',
+        color: ListColor.red,
+        icon: ListIcon.list,
+        sortOrder: 0,
+      );
+      final then = BackupContents(
+        lists: [there],
+        tasks: [
+          _task('h', 'home-on-the-phone', title: 'Changed'),
+          _task('h2', 'home-on-the-phone'),
+        ],
+      );
+      final store = storeWith([_home], [_task('h', 'home')]);
+      final plan = RestorePlan.of(then, store: store);
+      expect(plan.listsBack, isEmpty);
+      expect(plan.listsGone, isEmpty);
+      expect([for (final c in plan.listsChanged) c.after.name], ['HOME']);
+      expect([for (final t in plan.tasksBack) t.id], ['h2']);
+      expect([for (final c in plan.tasksChanged) c.after.id], ['h']);
+
+      plan.apply(store);
+      expect([for (final l in store.lists) l.id], ['home']);
+      expect(store.taskById('h2')!.listId, 'home');
+
+      // Importing it adds into the list here, too.
+      final other = storeWith([_home], const []);
+      expect(importBackup(other, then), (lists: 0, tasks: 2));
+      expect([for (final l in other.lists) l.id], ['home']);
+    });
+
+    test('a backup taken before a restart shows no change after it', () async {
+      final db = TaskDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+      // A clock with microseconds, which the database does not keep.
+      DateTime clock() => DateTime(2026, 12, 28, 8, 0, 0, 123, 456);
+      final persistence = await TaskPersistence.open(db, clock: clock);
+      final store = persistence.createStore();
+      final list = store.addList(name: 'Home');
+      final task = store.addTask(listId: list.id, title: 'Done');
+      store.setCompleted(task.id, true);
+      await persistence.flush();
+      final backup = parseBackup(exportBackup(store, now: clock()));
+
+      final restarted = (await TaskPersistence.open(
+        db,
+        clock: clock,
+      )).createStore();
+      expect(RestorePlan.of(backup, store: restarted).isEmpty, isTrue);
     });
 
     test('a list that comes back brings its tasks', () {

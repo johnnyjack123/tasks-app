@@ -314,6 +314,10 @@ class Task {
   );
 }
 
+/// [value] without its microseconds, as the database keeps times.
+DateTime truncateToMilliseconds(DateTime value) =>
+    value.subtract(Duration(microseconds: value.microsecond));
+
 /// Strips the time of day, keeping the local calendar date.
 DateTime dateOnly(DateTime value) =>
     DateTime(value.year, value.month, value.day);

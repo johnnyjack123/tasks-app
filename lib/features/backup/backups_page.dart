@@ -188,9 +188,15 @@ class _BackupsPageState extends State<_BackupsPage> {
               ],
             ),
             AppFormSection(
-              footer: newest == null
-                  ? null
-                  : l10n.autoBackupLast(_timeLabel(l10n, newest.time, today)),
+              footer: switch ([
+                if (newest != null)
+                  l10n.autoBackupLast(_timeLabel(l10n, newest.time, today)),
+                // The media store's Download folder is not private.
+                if (Platform.isAndroid) l10n.autoBackupAndroidFooter,
+              ]) {
+                [] => null,
+                final lines => lines.join('\n\n'),
+              },
               children: [
                 AppFormRow(
                   leading: _badge(AppIcons.folder, AppHue.blue),
@@ -277,7 +283,8 @@ class _RestorePageState extends State<_RestorePage> {
     setState(() => _busy = true);
     try {
       await widget.backups.restore(plan);
-    } on BackupFolderException {
+    } on Object catch (error) {
+      if (error is! BackupFolderException) debugPrint('Restore failed: $error');
       if (!mounted) return;
       setState(() => _busy = false);
       AppToastHost.show(context, message: l10n.restoreBackupFailed);

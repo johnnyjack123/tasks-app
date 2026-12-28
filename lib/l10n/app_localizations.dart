@@ -1232,6 +1232,12 @@ abstract class AppLocalizations {
   /// **'No backups in this folder yet.'**
   String get autoBackupNone;
 
+  /// No description provided for @autoBackupAndroidFooter.
+  ///
+  /// In en, this message translates to:
+  /// **'Backups are kept in the “Download” folder. Apps with access to all files and a computer connected by USB can read them. After a reinstall, open older ones with “Restore from file …”.'**
+  String get autoBackupAndroidFooter;
+
   /// No description provided for @restore.
   ///
   /// In en, this message translates to:

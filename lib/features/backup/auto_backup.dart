@@ -110,7 +110,7 @@ class AutoBackupSettings {
 /// Where this platform keeps automatic backups, by their settings; null
 /// where it cannot keep them by itself.
 ///
-/// A PC uses the folder chosen, else `Tasks-Backups` in the documents.
+/// A PC uses the folder chosen, else [defaultPcBackupFolder].
 Future<BackupFolder Function(AutoBackupSettings settings)?>
 platformBackupFolders() async {
   if (Platform.isAndroid) {
@@ -118,11 +118,42 @@ platformBackupFolders() async {
     return (_) => const AndroidBackupFolder();
   }
   if (Platform.isWindows || Platform.isLinux) {
-    final documents = await getApplicationDocumentsDirectory();
-    final fallback = '${documents.path}${Platform.pathSeparator}Tasks-Backups';
+    final fallback = await defaultPcBackupFolder();
+    if (fallback == null) return null;
     return (settings) => GuardedBackupFolder(settings.folder ?? fallback);
   }
   return null;
+}
+
+/// `Tasks-Backups/<this computer's name>` in the documents; null if there
+/// are none.
+///
+/// The computer's name keeps PCs apart whose documents are synced, as
+/// OneDrive does with Windows' documents: each would otherwise take the
+/// other's backups as its own, to compare with, delete when old and offer
+/// for a restore.
+@visibleForTesting
+Future<String?> defaultPcBackupFolder({
+  Future<Directory> Function() documents = getApplicationDocumentsDirectory,
+  String? hostName,
+}) async {
+  String folder;
+  try {
+    folder = (await documents()).path;
+  } on Object {
+    // Linux asks `xdg-user-dir`, which minimal systems lack, and
+    // path_provider then throws; this runs before the first frame.
+    final home = Platform.environment['HOME'];
+    if (home == null) return null;
+    folder = '$home${Platform.pathSeparator}Documents';
+  }
+  var device = (hostName ?? Platform.localHostname).replaceAll(
+    RegExp(r'[^A-Za-z0-9._-]'),
+    '_',
+  );
+  if (device.isEmpty || device == '.' || device == '..') device = 'PC';
+  final separator = Platform.pathSeparator;
+  return '$folder${separator}Tasks-Backups$separator$device';
 }
 
 /// Where [AutoBackupSettings] are stored. Not one of the synced settings:
@@ -273,7 +304,11 @@ class AutoBackup extends ChangeNotifier {
   /// two runs at once could both write, or prune what the other just read.
   Future<void> _serially(Future<void> Function() body) async {
     for (var running = _running; running != null; running = _running) {
-      await running;
+      try {
+        await running;
+      } on Object {
+        // That run's caller gets its error; this one starts afresh.
+      }
     }
     final run = _running = body();
     try {

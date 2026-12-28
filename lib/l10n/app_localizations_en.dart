@@ -699,6 +699,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get autoBackupNone => 'No backups in this folder yet.';
 
   @override
+  String get autoBackupAndroidFooter =>
+      'Backups are kept in the “Download” folder. Apps with access to all files and a computer connected by USB can read them. After a reinstall, open older ones with “Restore from file …”.';
+
+  @override
   String get restore => 'Restore';
 
   @override

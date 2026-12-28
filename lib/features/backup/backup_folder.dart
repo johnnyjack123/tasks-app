@@ -173,8 +173,12 @@ class GuardedBackupFolder implements BackupFolder {
       deny: const ['.git', '.env', '*.key', '*.pem'],
     );
 
-  static Future<T> _guarded<T>(String path, T Function(Guard guard) body) =>
-      Isolate.run(() {
+  static Future<T> _guarded<T>(
+    String path,
+    T Function(Guard guard) body,
+  ) async {
+    try {
+      return await Isolate.run(() {
         Guard? guard;
         try {
           guard = guardFor(path);
@@ -187,6 +191,15 @@ class GuardedBackupFolder implements BackupFolder {
           guard?.close();
         }
       });
+    } on BackupFolderException {
+      rethrow;
+    } on Object catch (error) {
+      // Anything else, such as fsguard's library failing to load or the
+      // isolate not starting, counts as the folder failing, which the app
+      // shows, instead of an error nobody catches.
+      throw BackupFolderException('failed: ${error.runtimeType}');
+    }
+  }
 }
 
 /// `Download/Tasks-Backups` on Android, through the media store

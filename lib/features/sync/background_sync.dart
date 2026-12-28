@@ -42,7 +42,8 @@ typedef BackgroundStep =
 /// places that reminded meanwhile, or checks them on a PC. [afterSync]
 /// brings further state of the tasks up to date, such as Android's watched
 /// places and widget. With [backupFolders], an automatic backup that is due
-/// is written too (AutoBackup), also without an account.
+/// is written too (AutoBackup). The platforms schedule these runs only
+/// with an account, so without one backups are written while the app runs.
 Future<BackgroundSyncResult> runBackgroundSync({
   required TaskDatabase db,
   required SecretCipher cipher,
@@ -57,7 +58,7 @@ Future<BackgroundSyncResult> runBackgroundSync({
   final settings = AppSettingsStore(db);
   final values = await settings.load();
   final account = await accountFromSettings(values, cipher);
-  if (account == null && beforeSync == null) {
+  if (account == null && beforeSync == null && backupFolders == null) {
     return BackgroundSyncResult.noAccount;
   }
 

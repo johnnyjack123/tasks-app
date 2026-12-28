@@ -372,6 +372,7 @@
     }
   },
   "autoBackupNone": "No backups in this folder yet.",
+  "autoBackupAndroidFooter": "Backups are kept in the “Download” folder. Apps with access to all files and a computer connected by USB can read them. After a reinstall, open older ones with “Restore from file …”.",
   "restore": "Restore",
   "restoreFooter": "Before restoring, you see what changes. The current state is saved first, so that can be undone too.",
   "restoreFromFile": "Restore from file …",

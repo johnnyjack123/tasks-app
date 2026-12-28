@@ -100,7 +100,19 @@ void cancelAll(NativePlugin* plugin) {
 void cancelNotification(NativePlugin* plugin, int id) {
   if (!plugin->isReady) return;
   const auto tag = winrt::to_hstring(id);
-  if (plugin->hasIdentity) plugin->history.value().Remove(tag);
+  // Patched: without package identity the shown toast stayed in the
+  // Action Center. Its app id names it then, with the empty group these
+  // toasts have, as the Windows Community Toolkit's
+  // DesktopNotificationHistoryCompat.Remove does.
+  try {
+    if (plugin->hasIdentity) {
+      plugin->history.value().Remove(tag);
+    } else {
+      plugin->history.value().Remove(tag, L"", plugin->aumid);
+    }
+  } catch (winrt::hresult_error const&) {
+    // None shown under the tag, or the history is not reachable.
+  }
   for (const auto notification : plugin->notifier.value().GetScheduledToastNotifications()) {
     if (notification.Tag() == tag) {
       plugin->notifier.value().RemoveFromSchedule(notification);

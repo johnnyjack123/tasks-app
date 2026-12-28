@@ -1308,6 +1308,9 @@ class AppLocalizationsDe extends AppLocalizations {
   String get placeLogFailed => 'Das Protokoll ließ sich nicht lesen.';
 
   @override
+  String get saveFailed => 'Die Datei ließ sich dort nicht speichern.';
+
+  @override
   String placeRename(String name) {
     return '$name umbenennen';
   }

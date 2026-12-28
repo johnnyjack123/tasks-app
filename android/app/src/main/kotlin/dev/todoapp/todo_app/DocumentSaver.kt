@@ -1,6 +1,7 @@
 package dev.todoapp.todo_app
 
 import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
@@ -37,8 +38,15 @@ class DocumentSaver(private val activity: Activity) {
             .addCategory(Intent.CATEGORY_OPENABLE)
             .setType(mimeType)
             .putExtra(Intent.EXTRA_TITLE, name)
-        @Suppress("DEPRECATION")
-        activity.startActivityForResult(intent, REQUEST)
+        try {
+            @Suppress("DEPRECATION")
+            activity.startActivityForResult(intent, REQUEST)
+        } catch (e: ActivityNotFoundException) {
+            // No documents app (some stripped-down phones): say so, and
+            // let the next save try again instead of staying "busy".
+            pending = null
+            result.error("no-picker", e.message, null)
+        }
     }
 
     /** False for results that belong to someone else. */
@@ -52,9 +60,14 @@ class DocumentSaver(private val activity: Activity) {
             return true
         }
         try {
-            activity.contentResolver.openOutputStream(uri, "wt")!!.use(write)
+            val out = activity.contentResolver.openOutputStream(uri, "wt")
+                ?: throw IOException("no stream for $uri")
+            out.use(write)
             result.success(true)
-        } catch (e: IOException) {
+        } catch (e: Exception) {
+            // Not only IOException: providers also throw SecurityException,
+            // or IllegalArgumentException for a mode they lack. Uncaught,
+            // it ended the app here and the save never answered.
             result.error("write", e.message, null)
         }
         return true

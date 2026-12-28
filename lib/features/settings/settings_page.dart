@@ -396,11 +396,19 @@ class _DataSection extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     final now = store.now();
     final places = TaskServices.maybeOf(context)?.savedPlaces;
-    final saved = await FileDialogs.saveText(
-      exportBackup(store, now: now, places: places?.places),
-      suggestedName: backupFileName(now),
-      kind: jsonFiles,
-    );
+    final bool saved;
+    try {
+      saved = await FileDialogs.saveText(
+        exportBackup(store, now: now, places: places?.places),
+        suggestedName: backupFileName(now),
+        kind: jsonFiles,
+      );
+    } on SaveFailedException {
+      if (context.mounted) {
+        AppToastHost.show(context, message: l10n.saveFailed);
+      }
+      return;
+    }
     if (saved && context.mounted) {
       AppToastHost.show(context, message: l10n.backupSaved);
     }

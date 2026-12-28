@@ -35,9 +35,32 @@ const textFiles = FileKind(
   mimeTypes: ['text/plain'],
 );
 
+/// A file could not be written where the user chose, e.g. a cloud folder
+/// that refused it or a drive that is full.
+class SaveFailedException implements Exception {
+  const SaveFailedException(this.cause);
+
+  final Object cause;
+
+  @override
+  String toString() => 'SaveFailedException: $cause';
+}
+
 /// The system's dialogs for opening and saving files.
 abstract final class FileDialogs {
   static const _android = MethodChannel('todo_app/files');
+
+  /// Runs [save], turning the ways writing fails into one exception the
+  /// callers can tell the user about.
+  static Future<bool> _saving(Future<bool> Function() save) async {
+    try {
+      return await save();
+    } on PlatformException catch (error) {
+      throw SaveFailedException(error);
+    } on FileSystemException catch (error) {
+      throw SaveFailedException(error);
+    }
+  }
 
   /// The text of a file the user picks; null if they cancel.
   static Future<String?> openText(FileKind kind) async {
@@ -46,12 +69,13 @@ abstract final class FileDialogs {
     return utf8.decode(await file.readAsBytes(), allowMalformed: true);
   }
 
-  /// Saves [text] where the user chooses; false if they cancel.
+  /// Saves [text] where the user chooses; false if they cancel. Throws
+  /// [SaveFailedException] when it cannot be written there.
   static Future<bool> saveText(
     String text, {
     required String suggestedName,
     required FileKind kind,
-  }) async {
+  }) => _saving(() async {
     final bytes = utf8.encode(text);
     if (Platform.isAndroid) {
       // The plugin has no save dialog on Android; the system's document
@@ -70,7 +94,7 @@ abstract final class FileDialogs {
     if (location == null) return false;
     await File(location.path).writeAsBytes(bytes, flush: true);
     return true;
-  }
+  });
 
   /// Paths of files the user picks; empty if they cancel. On Android the
   /// plugin hands out copies in the app's cache.
@@ -78,12 +102,13 @@ abstract final class FileDialogs {
     for (final file in await openFiles()) file.path,
   ];
 
-  /// Copies [file] to where the user chooses; false if they cancel.
+  /// Copies [file] to where the user chooses; false if they cancel. Throws
+  /// [SaveFailedException] when it cannot be written there.
   static Future<bool> saveFile(
     File file, {
     required String suggestedName,
     required String mimeType,
-  }) async {
+  }) => _saving(() async {
     if (Platform.isAndroid) {
       // Streams from the file: attachments may be too large to pass over
       // the channel as bytes.
@@ -98,5 +123,5 @@ abstract final class FileDialogs {
     if (location == null) return false;
     await file.copy(location.path);
     return true;
-  }
+  });
 }

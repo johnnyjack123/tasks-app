@@ -1302,6 +1302,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get placeLogFailed => 'The log could not be read.';
 
   @override
+  String get saveFailed => 'The file could not be saved there.';
+
+  @override
   String placeRename(String name) {
     return 'Rename $name';
   }

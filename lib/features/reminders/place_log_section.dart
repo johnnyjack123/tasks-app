@@ -22,11 +22,19 @@ class PlaceLogSection extends StatelessWidget {
       return;
     }
     final day = DateTime.now().toIso8601String().substring(0, 10);
-    final saved = await FileDialogs.saveText(
-      log,
-      suggestedName: 'tasks-location-log-$day.txt',
-      kind: textFiles,
-    );
+    final bool saved;
+    try {
+      saved = await FileDialogs.saveText(
+        log,
+        suggestedName: 'tasks-location-log-$day.txt',
+        kind: textFiles,
+      );
+    } on SaveFailedException {
+      if (context.mounted) {
+        AppToastHost.show(context, message: l10n.saveFailed);
+      }
+      return;
+    }
     if (saved && context.mounted) {
       AppToastHost.show(context, message: l10n.placeLogSaved);
     }

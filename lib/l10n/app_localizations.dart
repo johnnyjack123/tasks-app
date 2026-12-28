@@ -2120,6 +2120,12 @@ abstract class AppLocalizations {
   /// **'The log could not be read.'**
   String get placeLogFailed;
 
+  /// No description provided for @saveFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The file could not be saved there.'**
+  String get saveFailed;
+
   /// No description provided for @placeRename.
   ///
   /// In en, this message translates to:

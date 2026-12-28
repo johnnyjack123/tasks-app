@@ -337,6 +337,7 @@
   "placeLogFooter": "Hält fest, wann Android einen Ort meldet und was die App daraus macht, nur mit Abständen, ohne Koordinaten. Es bleibt auf diesem Handy, bis du es sicherst.",
   "placeLogSaved": "Standort-Protokoll gesichert",
   "placeLogFailed": "Das Protokoll ließ sich nicht lesen.",
+  "saveFailed": "Die Datei ließ sich dort nicht speichern.",
   "placeRename": "{name} umbenennen",
   "placeRemove": "{name} entfernen",
   "placeName": "Name",

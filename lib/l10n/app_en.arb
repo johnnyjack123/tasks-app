@@ -739,6 +739,7 @@
   },
   "placeLogSaved": "Location log saved",
   "placeLogFailed": "The log could not be read.",
+  "saveFailed": "The file could not be saved there.",
   "placeRename": "Rename {name}",
   "placeRemove": "Remove {name}",
   "placeName": "Name",

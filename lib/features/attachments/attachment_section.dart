@@ -141,11 +141,19 @@ class _AttachmentTileState extends State<AttachmentTile> {
   Future<void> _save() async {
     final file = await _fetch();
     if (file == null) return;
-    await FileDialogs.saveFile(
-      file,
-      suggestedName: _attachment.name,
-      mimeType: _attachment.mimeType ?? 'application/octet-stream',
-    );
+    try {
+      await FileDialogs.saveFile(
+        file,
+        suggestedName: _attachment.name,
+        mimeType: _attachment.mimeType ?? 'application/octet-stream',
+      );
+    } on SaveFailedException {
+      if (!mounted) return;
+      AppToastHost.show(
+        context,
+        message: AppLocalizations.of(context).saveFailed,
+      );
+    }
   }
 
   void _dragOut() {

@@ -74,18 +74,20 @@ TaskLocation? locationOf(IcsComponent todo) {
       r'^geo:(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)',
     ).firstMatch(place.value.trim());
     if (geo == null) continue;
-    return TaskLocation(
+    final location = TaskLocation(
       title: place.param('X-TITLE') ?? '',
       latitude: double.parse(geo.group(1)!),
       longitude: double.parse(geo.group(2)!),
-      radius:
-          double.tryParse(place.param('X-APPLE-RADIUS') ?? '') ??
-          TaskLocation.defaultRadius,
+      radius: TaskLocation.usableRadius(
+        double.tryParse(place.param('X-APPLE-RADIUS') ?? ''),
+      ),
       trigger: proximity.toUpperCase() == 'DEPART'
           ? LocationTrigger.leaving
           : LocationTrigger.arriving,
       acknowledged: _utc(alarm.property('ACKNOWLEDGED')?.value),
     );
+    if (!location.onEarth) continue;
+    return location;
   }
   return null;
 }

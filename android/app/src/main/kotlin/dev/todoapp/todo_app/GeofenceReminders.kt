@@ -30,6 +30,7 @@ import com.google.android.gms.tasks.Task
 import com.google.android.gms.tasks.Tasks
 import org.json.JSONArray
 import org.json.JSONObject
+import java.security.MessageDigest
 
 /**
  * Location reminders: Android watches the places of open tasks
@@ -230,7 +231,7 @@ object GeofenceReminders {
         }
         val now = System.currentTimeMillis()
         val fired = firedKeys(context)
-        val open = fences(context).filter { key(it) !in fired }
+        val open = fences(context).filter { key(it) !in fired && usable(it) }
         val next = open.map { notBefore(it) }.filter { it > now }.minOrNull()
         armAt(context, next)
         prefs(context).edit()
@@ -276,33 +277,41 @@ object GeofenceReminders {
         }
         val removal: Task<Void>? = when {
             refresh -> client.removeGeofences(geofenceIntent(context))
-            stale.isNotEmpty() -> client.removeGeofences(stale)
+            stale.isNotEmpty() -> client.removeGeofences(stale.map(::requestId))
             else -> null
         }
         val addAll = {
-            forgetRegistered(context, stale)
-            val (leaving, arriving) = added.partition { it.getBoolean("leaving") }
-            // A place whose time came since it was last given to Android:
-            // already there then, the user has arrived as far as the task
-            // goes.
-            val fresh = arriving.filter { it.has("notBefore") && key(it) !in armed }
-            val adding = listOfNotNull(
-                add(context, client, arriving - fresh.toSet(), 0),
-                add(context, client, fresh, GeofencingRequest.INITIAL_TRIGGER_DWELL),
-                // Also when the phone is there already, so that leaving
-                // soon after counts: two minutes there confirm it was.
-                add(context, client, leaving, GeofencingRequest.INITIAL_TRIGGER_DWELL),
-            )
-            if (adding.isEmpty()) {
-                done()
-            } else {
-                Tasks.whenAllComplete(adding).addOnCompleteListener {
-                    // Location off, say: the places failed are not noted, so
-                    // the retry adds them. Once per registration, so that
-                    // its delay doubles once.
-                    if (adding.any { !it.isSuccessful }) retryLater(context)
+            // Play services throws on what it will not watch, here inside
+            // the removal's listener, where it would end the process at
+            // every start; usable() keeps out what is known.
+            try {
+                forgetRegistered(context, stale)
+                val (leaving, arriving) = added.partition { it.getBoolean("leaving") }
+                // A place whose time came since it was last given to Android:
+                // already there then, the user has arrived as far as the task
+                // goes.
+                val fresh = arriving.filter { it.has("notBefore") && key(it) !in armed }
+                val adding = listOfNotNull(
+                    add(context, client, arriving - fresh.toSet(), 0),
+                    add(context, client, fresh, GeofencingRequest.INITIAL_TRIGGER_DWELL),
+                    // Also when the phone is there already, so that leaving
+                    // soon after counts: two minutes there confirm it was.
+                    add(context, client, leaving, GeofencingRequest.INITIAL_TRIGGER_DWELL),
+                )
+                if (adding.isEmpty()) {
                     done()
+                } else {
+                    Tasks.whenAllComplete(adding).addOnCompleteListener {
+                        // Location off, say: the places failed are not noted, so
+                        // the retry adds them. Once per registration, so that
+                        // its delay doubles once.
+                        if (adding.any { !it.isSuccessful }) retryLater(context)
+                        done()
+                    }
                 }
+            } catch (error: RuntimeException) {
+                PlaceLog.add(context, "Android refused the places: ${error.message}")
+                done()
             }
         }
         if (removal == null) {
@@ -382,6 +391,29 @@ object GeofenceReminders {
         return registered.keys().asSequence().associateWith { registered.getString(it) }
     }
 
+    /**
+     * The id Android knows the place of [taskId] by. Play services takes at
+     * most 100 characters, and a task's id is its UID, which other apps
+     * may make longer (Outlook's run to over a hundred).
+     */
+    private fun requestId(taskId: String): String =
+        if (taskId.length <= 100) {
+            taskId
+        } else {
+            "#" + MessageDigest.getInstance("SHA-256")
+                .digest(taskId.toByteArray())
+                .joinToString("") { "%02x".format(it) }
+        }
+
+    /** Whether Play services takes [fence]: it throws on anything else. */
+    private fun usable(fence: JSONObject): Boolean {
+        val latitude = fence.optDouble("latitude", Double.NaN)
+        val longitude = fence.optDouble("longitude", Double.NaN)
+        val radius = fence.optDouble("radius", Double.NaN)
+        return latitude in -90.0..90.0 && longitude in -180.0..180.0 &&
+            radius.isFinite() && radius > 0
+    }
+
     /** What Android was given for [fence]: a change means adding it anew. */
     private fun signature(fence: JSONObject) = "${key(fence)}|${fence.getDouble("radius")}"
 
@@ -405,7 +437,7 @@ object GeofenceReminders {
             .addGeofences(fences.map { fence ->
                 val leaving = fence.getBoolean("leaving")
                 Geofence.Builder()
-                    .setRequestId(fence.getString("id"))
+                    .setRequestId(requestId(fence.getString("id")))
                     .setCircularRegion(
                         fence.getDouble("latitude"),
                         fence.getDouble("longitude"),
@@ -452,7 +484,7 @@ object GeofenceReminders {
         reported: Location?,
         done: () -> Unit,
     ) {
-        val byId = fences(context).associateBy { it.getString("id") }
+        val byId = fences(context).associateBy { requestId(it.getString("id")) }
         val fired = firedKeys(context)
         val present = present(context)
         val now = System.currentTimeMillis()

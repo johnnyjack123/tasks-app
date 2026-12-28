@@ -38,7 +38,7 @@ class Geofence {
     'body': body,
     'latitude': location.latitude,
     'longitude': location.longitude,
-    'radius': location.radius,
+    'radius': TaskLocation.usableRadius(location.radius),
     'leaving': location.trigger == LocationTrigger.leaving,
     if (notBefore case final at?) 'notBefore': at.millisecondsSinceEpoch,
   };
@@ -60,6 +60,7 @@ List<Geofence> wantedGeofences(
       // without the app; one hidden only with its parent stays quiet.
       if (!task.isCompleted &&
           task.location != null &&
+          task.location!.onEarth &&
           !placeReminded(task) &&
           (!store.isWaiting(task) || task.waitsOn(store.today)))
         Geofence(

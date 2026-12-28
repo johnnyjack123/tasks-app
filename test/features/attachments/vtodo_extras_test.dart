@@ -115,6 +115,27 @@ void main() {
     expect(nameIn('ATTACH:https://c.example/caf%E9.pdf'), 'c.example');
   });
 
+  test('a place another app wrote off the Earth or without a radius', () {
+    TaskLocation? placeIn(String value) => taskFromIcs(
+      _foreign.replaceFirst(
+        RegExp(r'X-APPLE-STRUCTURED-LOCATION[^\n]*'),
+        value,
+      ),
+      listId: 'l',
+    )!.location;
+
+    expect(
+      placeIn(
+        'X-APPLE-STRUCTURED-LOCATION;VALUE=URI;X-APPLE-RADIUS=0:geo:52.5,13.4',
+      )?.radius,
+      TaskLocation.defaultRadius,
+    );
+    expect(
+      placeIn('X-APPLE-STRUCTURED-LOCATION;VALUE=URI:geo:95.0,13.4'),
+      isNull,
+    );
+  });
+
   test('safe file names', () {
     expect(safeFileName('Receipt.pdf'), 'Receipt.pdf');
     expect(safeFileName('../../.bashrc'), '.bashrc');

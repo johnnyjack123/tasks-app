@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:todo_app/features/reminders/geofences.dart';
 import 'package:todo_app/features/reminders/reminder_plan.dart';
@@ -242,6 +244,29 @@ void main() {
         // Without a date the place counts at once.
         'Eier': null,
       });
+    });
+
+    test('a place Android would refuse is left out, a radius it would '
+        'refuse replaced', () {
+      final off = add('Nirgends');
+      store.updateTask(
+        off.id,
+        location: const TaskLocation(title: 'X', latitude: 95, longitude: 13),
+      );
+      final zero = add('Null');
+      store.updateTask(
+        zero.id,
+        location: const TaskLocation(
+          title: 'Y',
+          latitude: 51,
+          longitude: 13,
+          radius: double.nan,
+        ),
+      );
+      final [fence] = wantedGeofences(store, body: body);
+      expect(fence.title, 'Null');
+      // NaN would also break the JSON for Android.
+      expect(jsonEncode(fence.toJson()), contains('"radius":150.0'));
     });
 
     test('a repeating one counts from its next date once ticked off', () {

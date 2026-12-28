@@ -20,7 +20,7 @@ class TaskLocation {
     title: json['title'] as String,
     latitude: (json['lat'] as num).toDouble(),
     longitude: (json['lon'] as num).toDouble(),
-    radius: (json['radius'] as num?)?.toDouble() ?? defaultRadius,
+    radius: usableRadius((json['radius'] as num?)?.toDouble()),
     trigger: json['trigger'] == 'leaving'
         ? LocationTrigger.leaving
         : LocationTrigger.arriving,
@@ -32,6 +32,18 @@ class TaskLocation {
 
   /// In metres. Below about 100 m, Android's geofences get unreliable.
   static const double defaultRadius = 150;
+
+  /// [radius] if Android takes it, else [defaultRadius]. Another app may
+  /// write 0, and Play services throws on a radius that is not positive.
+  static double usableRadius(double? radius) =>
+      radius != null && radius.isFinite && radius > 0 ? radius : defaultRadius;
+
+  /// Whether the position is one on Earth; Play services throws on others.
+  bool get onEarth =>
+      latitude.isFinite &&
+      longitude.isFinite &&
+      latitude.abs() <= 90 &&
+      longitude.abs() <= 180;
 
   final String title;
   final double latitude;

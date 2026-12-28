@@ -41,9 +41,10 @@ typedef BackgroundStep =
 /// the changes go up in this run, also without an account: it marks the
 /// places that reminded meanwhile, or checks them on a PC. [afterSync]
 /// brings further state of the tasks up to date, such as Android's watched
-/// places and widget. With [backupFolders], an automatic backup that is due
-/// is written too (AutoBackup). The platforms schedule these runs only
-/// with an account, so without one backups are written while the app runs.
+/// places and widget, also without an account. With [backupFolders], an
+/// automatic backup that is due is written too (AutoBackup). Once [stopped]
+/// says so, as the app wants to start, the steps left that wait on the
+/// server are skipped; what this run changed is still written down.
 Future<BackgroundSyncResult> runBackgroundSync({
   required TaskDatabase db,
   required SecretCipher cipher,
@@ -54,7 +55,9 @@ Future<BackgroundSyncResult> runBackgroundSync({
   Future<BackupFolder Function(AutoBackupSettings settings)?> Function()?
   backupFolders,
   Duration timeout = const Duration(minutes: 2),
+  bool Function()? stopped,
 }) async {
+  bool stop() => stopped?.call() ?? false;
   final settings = AppSettingsStore(db);
   final values = await settings.load();
   final account = await accountFromSettings(values, cipher);
@@ -74,8 +77,9 @@ Future<BackgroundSyncResult> runBackgroundSync({
     }
   }
   if (account == null) {
-    await _backUpIfDue(store, values, backupFolders, timeout);
+    if (!stop()) await _backUpIfDue(store, values, backupFolders, timeout);
     await persistence.flush();
+    await _after(persistence, store, afterSync);
     return BackgroundSyncResult.noAccount;
   }
   var result = BackgroundSyncResult.synced;
@@ -84,6 +88,7 @@ Future<BackgroundSyncResult> runBackgroundSync({
       : AttachmentService(store: store, directory: attachmentDirectory);
   DavClient? dav;
   try {
+    if (stop()) throw const _Stopped();
     // As the app does at the start of a sync (SyncController).
     final ready = await withAppFolder(account, setUpAppFolder).timeout(timeout);
     if (ready.folder != account.folder) {
@@ -93,7 +98,12 @@ Future<BackgroundSyncResult> runBackgroundSync({
     final client = dav = DavClient(ready);
     // Files dropped on a task while offline go up with it.
     await attachments?.uploadPendingFor(ready).timeout(timeout);
-    await SyncEngine(local: persistence, dav: client).sync().timeout(timeout);
+    await SyncEngine(
+      local: persistence,
+      dav: client,
+      stopped: stop,
+    ).sync().timeout(timeout);
+    if (stop()) throw const _Stopped();
     await _syncPlaces(settings, values, ready, client).timeout(timeout);
     await syncStoredSettings(ready, settings, dav: client).timeout(timeout);
     await AttachmentCleanup(
@@ -123,15 +133,27 @@ Future<BackgroundSyncResult> runBackgroundSync({
     );
     await reminders.update();
   }
-  await _backUpIfDue(store, current, backupFolders, timeout);
+  if (!stop()) await _backUpIfDue(store, current, backupFolders, timeout);
   await persistence.flush();
-  if (afterSync != null) {
-    await afterSync(store);
-    // E.g. a place that reminded during the run, marked by the update of
-    // Android's watched places; it goes up with the next run.
-    await persistence.flush();
-  }
+  await _after(persistence, store, afterSync);
   return result;
+}
+
+/// Thrown to skip the rest of a run's steps on the server.
+class _Stopped implements Exception {
+  const _Stopped();
+}
+
+Future<void> _after(
+  TaskPersistence persistence,
+  TaskStore store,
+  Future<void> Function(TaskStore store)? afterSync,
+) async {
+  if (afterSync == null) return;
+  await afterSync(store);
+  // E.g. a place that reminded during the run, marked by the update of
+  // Android's watched places; it goes up with the next run.
+  await persistence.flush();
 }
 
 /// Writes the automatic backup if one is due, as the app does while it runs.

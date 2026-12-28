@@ -5,7 +5,9 @@ import android.os.Handler
 import android.os.Looper
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.Worker
@@ -27,26 +29,44 @@ import java.util.concurrent.TimeUnit
  * A run starts a windowless Flutter engine at the Dart entrypoint
  * `backgroundSync` (lib/main.dart). The app and a run must never have the
  * database open at the same time, since both keep the tasks in memory and
- * would overwrite each other: a run is skipped while the app's engine lives
- * (it syncs by itself then), and the app waits for a running one before it
- * opens the database ("awaitIdle").
+ * would overwrite each other. While the app's engine lives, even stopped in
+ * the background, the run asks the app to sync instead ("sync"): only a job
+ * gets the network in Doze and keeps a cached process from being frozen,
+ * so the app's own timer cannot be relied on there. The app waits for a
+ * running one before it opens the database ("awaitIdle"), and asks it to
+ * wind up early ("stop"), so the splash does not stay for minutes.
  */
 object BackgroundSync {
     private const val WORK_NAME = "sync"
     private const val CHANNEL = "todo_app/background"
 
     private val lock = Any()
-    private var appOpen = false
+
+    /** The app's channel while its engine lives. */
+    private var app: MethodChannel? = null
+    private var appMessenger: BinaryMessenger? = null
     private var running = false
+
+    /** The running run's channel, to ask it to wind up. */
+    private var run: MethodChannel? = null
     private val waiting = mutableListOf<MethodChannel.Result>()
 
-    /** The app's engine starts; counterpart of BackgroundSyncGate in Dart. */
+    /** The app's engine starts; counterpart of AndroidBackgroundSync in Dart. */
     fun attachApp(context: Context, messenger: BinaryMessenger) {
-        synchronized(lock) { appOpen = true }
-        MethodChannel(messenger, CHANNEL).setMethodCallHandler { call, result ->
+        val channel = MethodChannel(messenger, CHANNEL)
+        synchronized(lock) {
+            app = channel
+            appMessenger = messenger
+        }
+        channel.setMethodCallHandler { call, result ->
             when (call.method) {
-                "awaitIdle" -> synchronized(lock) {
-                    if (running) waiting.add(result) else result.success(null)
+                "awaitIdle" -> {
+                    val stop = synchronized(lock) {
+                        if (running) waiting.add(result) else result.success(null)
+                        if (running) run else null
+                    }
+                    // On the main thread, as every channel call is.
+                    stop?.invokeMethod("stop", null)
                 }
                 "schedule" -> {
                     schedule(context, call.arguments as? Boolean ?: false)
@@ -57,8 +77,13 @@ object BackgroundSync {
         }
     }
 
-    fun detachApp() {
-        synchronized(lock) { appOpen = false }
+    /** The engine of [messenger] goes; another app engine may have come since. */
+    fun detachApp(messenger: BinaryMessenger) {
+        synchronized(lock) {
+            if (appMessenger !== messenger) return
+            app = null
+            appMessenger = null
+        }
     }
 
     private fun schedule(context: Context, enabled: Boolean) {
@@ -78,16 +103,31 @@ object BackgroundSync {
         work.enqueueUniquePeriodicWork(WORK_NAME, ExistingPeriodicWorkPolicy.KEEP, request)
     }
 
-    /** False while the app is open. */
-    internal fun begin(): Boolean = synchronized(lock) {
-        if (appOpen) return false
-        running = true
-        true
+    /**
+     * The app's channel while it is open, for the run to ask the app to
+     * sync; otherwise null, and the run may start.
+     */
+    internal fun begin(): MethodChannel? = synchronized(lock) {
+        app ?: run {
+            running = true
+            null
+        }
+    }
+
+    /** Asks a run under way to skip what is left of it; on the main thread. */
+    fun askToStop() {
+        synchronized(lock) { run }?.invokeMethod("stop", null)
+    }
+
+    /** The started run listens on [channel]. */
+    internal fun started(channel: MethodChannel) {
+        synchronized(lock) { run = channel }
     }
 
     internal fun end() {
         val released = synchronized(lock) {
             running = false
+            run = null
             waiting.toList().also { waiting.clear() }
         }
         if (released.isNotEmpty()) {
@@ -98,8 +138,11 @@ object BackgroundSync {
 
 class SyncWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
     override fun doWork(): Result {
-        if (!BackgroundSync.begin()) return Result.success()
         val main = Handler(Looper.getMainLooper())
+        BackgroundSync.begin()?.let { app ->
+            syncInApp(main, app)
+            return Result.success()
+        }
         val done = CountDownLatch(1)
         var engine: FlutterEngine? = null
         try {
@@ -125,10 +168,43 @@ class SyncWorker(context: Context, params: WorkerParameters) : Worker(context, p
         return Result.success()
     }
 
+    companion object {
+        /**
+         * A run as soon as Android allows, without waiting for the network:
+         * at the turn of the day the widget's "Today" and due labels change,
+         * and a daily backup may be due, with or without an account.
+         */
+        fun runSoon(context: Context) {
+            WorkManager.getInstance(context).enqueueUniqueWork(
+                "day",
+                ExistingWorkPolicy.KEEP,
+                OneTimeWorkRequestBuilder<SyncWorker>().build(),
+            )
+        }
+    }
+
+    /**
+     * The app syncs, while this job keeps the process awake and online; it
+     * answers once done. An engine destroyed meanwhile never answers, which
+     * the wait outlasts.
+     */
+    private fun syncInApp(main: Handler, app: MethodChannel) {
+        val done = CountDownLatch(1)
+        main.post {
+            app.invokeMethod("sync", null, object : MethodChannel.Result {
+                override fun success(result: Any?) = done.countDown()
+                override fun error(code: String, message: String?, details: Any?) = done.countDown()
+                override fun notImplemented() = done.countDown()
+            })
+        }
+        done.await(4, TimeUnit.MINUTES)
+    }
+
     private fun start(engine: FlutterEngine, done: CountDownLatch) {
         val messenger = engine.dartExecutor.binaryMessenger
         SecretBox.register(messenger)
-        MethodChannel(messenger, "todo_app/background").setMethodCallHandler { call, result ->
+        val channel = MethodChannel(messenger, "todo_app/background")
+        channel.setMethodCallHandler { call, result ->
             if (call.method == "done") {
                 result.success(null)
                 done.countDown()
@@ -136,6 +212,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : Worker(context, p
                 result.notImplemented()
             }
         }
+        BackgroundSync.started(channel)
         engine.dartExecutor.executeDartEntrypoint(
             DartExecutor.DartEntrypoint(
                 FlutterInjector.instance().flutterLoader().findAppBundlePath(),

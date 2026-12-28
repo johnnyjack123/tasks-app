@@ -58,11 +58,16 @@ class SyncEngine {
     required this.local,
     required this.dav,
     DateTime Function()? clock,
+    this._stopped,
   }) : _clock = clock ?? DateTime.now;
 
   final TaskPersistence local;
   final DavClient dav;
   final DateTime Function() _clock;
+
+  /// Asked between lists: true leaves the rest for the next run, which
+  /// then counts as incomplete.
+  final bool Function()? _stopped;
 
   final _meta = <String, _Meta>{};
   final _problems = <String>[];
@@ -103,6 +108,10 @@ class SyncEngine {
     final links = await _syncLists(home, snapshot.lists, calendars, gone);
     await _deleteTasks(gone);
     for (final MapEntry(key: listId, value: link) in links.entries) {
+      if (_stopped?.call() ?? false) {
+        _problems.add('stopped before every list was synced');
+        break;
+      }
       await _syncTasks(listId, link);
     }
 

@@ -62,15 +62,20 @@ class WidgetClickActivity : Activity() {
  */
 class WidgetTickWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
     override fun doWork(): Result {
-        val taskIds = inputData.getStringArray(KEY_TASKS)?.toList() ?: return Result.success()
+        val args = inputData.getString(KEY_ADD)?.let { listOf("--add", it) }
+            ?: inputData.getStringArray(KEY_TASKS)?.toList()
+            ?: return Result.success()
         val main = Handler(Looper.getMainLooper())
         val done = CountDownLatch(1)
+        var applied = false
         var engine: FlutterEngine? = null
         try {
             // An engine must be created and driven on the main thread.
             main.post {
                 try {
-                    engine = FlutterEngine(applicationContext).also { start(it, taskIds, done) }
+                    engine = FlutterEngine(applicationContext).also {
+                        start(it, args, done) { applied = it }
+                    }
                 } catch (error: RuntimeException) {
                     done.countDown()
                 }
@@ -81,14 +86,23 @@ class WidgetTickWorker(context: Context, params: WorkerParameters) : Worker(cont
         } finally {
             main.post { engine?.destroy() }
         }
-        return Result.success()
+        // Not applied: the tasks were busy for a minute, most likely with a
+        // slow background sync. Android tries again with a growing pause; a
+        // day of that means the tick is not coming.
+        return if (applied || runAttemptCount >= MAX_ATTEMPTS) Result.success() else Result.retry()
     }
 
-    private fun start(engine: FlutterEngine, taskIds: List<String>, done: CountDownLatch) {
+    private fun start(
+        engine: FlutterEngine,
+        args: List<String>,
+        done: CountDownLatch,
+        answer: (Boolean) -> Unit,
+    ) {
         // The same "done" as a background sync's (AndroidBackgroundSync.finish).
         MethodChannel(engine.dartExecutor.binaryMessenger, "todo_app/background")
             .setMethodCallHandler { call, result ->
                 if (call.method == "done") {
+                    answer(call.arguments as? Boolean ?: true)
                     result.success(null)
                     done.countDown()
                 } else {
@@ -100,20 +114,31 @@ class WidgetTickWorker(context: Context, params: WorkerParameters) : Worker(cont
                 FlutterInjector.instance().flutterLoader().findAppBundlePath(),
                 "widgetTickInBackground",
             ),
-            taskIds,
+            args,
         )
     }
 
     companion object {
         private const val KEY_TASKS = "tasks"
+        private const val KEY_ADD = "add"
+
+        /** With the default backoff from 30 s, doubling up to 5 h: about a day. */
+        private const val MAX_ATTEMPTS = 12
 
         /**
          * One after the other: each takes the database in turn anyway, and
          * a tap was made just now, so Android runs it right away.
          */
-        fun enqueue(context: Context, taskId: String) {
+        fun enqueue(context: Context, taskId: String) =
+            enqueue(context, Data.Builder().putStringArray(KEY_TASKS, arrayOf(taskId)).build())
+
+        /** A task to add, as QuickAddDraft's JSON. */
+        fun enqueueAdd(context: Context, json: String) =
+            enqueue(context, Data.Builder().putString(KEY_ADD, json).build())
+
+        private fun enqueue(context: Context, input: Data) {
             val request = OneTimeWorkRequestBuilder<WidgetTickWorker>()
-                .setInputData(Data.Builder().putStringArray(KEY_TASKS, arrayOf(taskId)).build())
+                .setInputData(input)
                 .build()
             WorkManager.getInstance(context)
                 .enqueueUniqueWork("widget-tick", ExistingWorkPolicy.APPEND_OR_REPLACE, request)

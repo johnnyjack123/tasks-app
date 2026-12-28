@@ -28,6 +28,16 @@ class TasksApplication : Application() {
                     TasksWidget.setSnapshot(context, call.arguments as String)
                     result.success(null)
                 }
+                // Changes an engine could not write down in time, from a
+                // reminder's button or the quick add sheet.
+                "completeLater" -> {
+                    WidgetTickWorker.enqueue(context, call.arguments as String)
+                    result.success(null)
+                }
+                "addLater" -> {
+                    WidgetTickWorker.enqueueAdd(context, call.arguments as String)
+                    result.success(null)
+                }
                 // An engine without a view never learns it from Flutter.
                 "isDark" -> {
                     val night = context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
@@ -50,5 +60,15 @@ class TasksApplication : Application() {
             }
         }
         BackupFiles.attach(context, messenger)
+        // An engine waiting for the database asks a background sync to
+        // leave the server for its next run (AndroidBackgroundSync.askRunToStop).
+        MethodChannel(messenger, "todo_app/runs").setMethodCallHandler { call, result ->
+            if (call.method == "stop") {
+                BackgroundSync.askToStop()
+                result.success(null)
+            } else {
+                result.notImplemented()
+            }
+        }
     }
 }

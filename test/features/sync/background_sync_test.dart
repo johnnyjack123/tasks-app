@@ -147,4 +147,64 @@ void main() {
       contains('"theme.mode"'),
     );
   });
+
+  test('without an account, a run for its own steps still brings the '
+      'widget and places up to date', () async {
+    final db = TaskDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    var before = false;
+    var followed = false;
+    final result = await runBackgroundSync(
+      db: db,
+      cipher: _Cipher(),
+      notifications: () async => null,
+      // Android marks the places that reminded here.
+      beforeSync: (_, _) async => before = true,
+      afterSync: (_) async => followed = true,
+    );
+    expect(result, BackgroundSyncResult.noAccount);
+    expect(before, isTrue);
+    expect(followed, isTrue);
+  });
+
+  test('a run asked to stop leaves the server for the next one, but still '
+      'writes its reminders and widget', () async {
+    final server = await FakeCalDav.start();
+    addTearDown(server.close);
+    server.addCalendar('tasks', 'Privat', components: {'VTODO'});
+    final db = TaskDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    final account = server.account;
+    await AppSettingsStore(db).save({
+      'account.server': '${account.server}',
+      'account.user': account.user,
+      'account.password': account.password,
+    });
+    final due = DateTime.now().add(const Duration(days: 2));
+    final setup = await TaskPersistence.open(db);
+    final store = setup.createStore();
+    final list = store.addList(name: 'Privat', color: ListColor.blue);
+    final task = store.addTask(listId: list.id, title: 'Zahnarzt');
+    store.updateTask(
+      task.id,
+      dueDate: DateTime(due.year, due.month, due.day),
+      dueTime: const DayTime(10, 0),
+    );
+    await setup.flush();
+
+    final backend = _Backend();
+    var followed = false;
+    final result = await runBackgroundSync(
+      db: db,
+      cipher: _Cipher(),
+      notifications: () async => backend,
+      afterSync: (_) async => followed = true,
+      timeout: const Duration(seconds: 5),
+      stopped: () => true,
+    );
+    expect(result, BackgroundSyncResult.failed);
+    expect(server.requests, isEmpty);
+    expect(backend.scheduled, ['Zahnarzt']);
+    expect(followed, isTrue);
+  });
 }

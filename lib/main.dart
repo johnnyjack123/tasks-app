@@ -184,12 +184,9 @@ Future<void> _startApp(List<String> args) async {
   DayTicker(store).start();
   ticks.attach(store);
   lease?.onComplete = ticks.complete;
-  lease?.onAdd = (json) {
-    final draft = QuickAddDraft.fromJson(
-      jsonDecode(json) as Map<String, Object?>,
-    );
-    if (store.listById(draft.listId) != null) draft.addTo(store);
-  };
+  lease?.onAdd = (json) => QuickAddDraft.fromJson(
+    jsonDecode(json) as Map<String, Object?>,
+  ).addOnceTo(store);
 
   final attachments = AttachmentService(
     store: store,
@@ -233,9 +230,6 @@ Future<void> _startApp(List<String> args) async {
             settings.syncedEdits,
           ]),
         )..start());
-  if (accountController != null && AndroidBackgroundSync.supported) {
-    AndroidBackgroundSync.follow(accountController);
-  }
   if (accountController != null) agent?.follow(accountController);
 
   final backups = switch (await platformBackupFolders()) {
@@ -253,7 +247,27 @@ Future<void> _startApp(List<String> args) async {
 
   final PlaceFinder? places;
   if (GeofenceScheduler.supported) {
-    places = GeofenceScheduler(store: store, body: reminderBody)..start();
+    final geofences = places = GeofenceScheduler(
+      store: store,
+      body: reminderBody,
+    )..start();
+    if (accountController != null) {
+      AndroidBackgroundSync.follow(
+        accountController,
+        backups: backups,
+        backupsOn: () => backups?.settings.enabled ?? false,
+      );
+    }
+    // What a background run does, for one that found the app open: its job
+    // gives this process the network and keeps it from being frozen, which
+    // the app's own timers do not get behind other apps.
+    AndroidBackgroundSync.answerRuns(() async {
+      store.dayMayHaveChanged();
+      await geofences.update();
+      await sync?.syncNow();
+      await backups?.runIfDue();
+      await persistence.flush();
+    });
   } else if (WindowsPlaces.supported) {
     final watching = ValueNotifier(false);
     await settings.bindPlaceWatch(watching);
@@ -422,6 +436,10 @@ Future<void> backgroundSync() async {
   WidgetsFlutterBinding.ensureInitialized();
   DartPluginRegistrant.ensureInitialized();
   final cipher = SecretCipher.forPlatform();
+  var stopped = false;
+  if (AndroidBackgroundSync.supported) {
+    AndroidBackgroundSync.onStop(() => stopped = true);
+  }
   // Android: a reminder's button may have the database (Windows guards it
   // with a mutex in the runner). Busy for long, the run waits for the next.
   final lease = AndroidBackgroundSync.supported
@@ -453,6 +471,7 @@ Future<void> backgroundSync() async {
             ? (store) => _updateAroundAndroid(db, store)
             : null,
         backupFolders: platformBackupFolders,
+        stopped: () => stopped,
       );
       if (result == BackgroundSyncResult.failed) code = 1;
     }
@@ -481,28 +500,46 @@ Future<void> reminderButtonInBackground(NotificationResponse response) async {
   if (read == null || !read.complete) return;
   WidgetsFlutterBinding.ensureInitialized();
   DartPluginRegistrant.ensureInitialized();
-  await _changeBesideTheApp(
+  final done = await _changeBesideTheApp(
     forward: () => DatabaseLease.forwardCompletion(read.taskId),
     change: (store) => completeFromReminder(store, read.taskId),
   );
+  // This engine may end any time now; a job of Android's keeps trying.
+  if (!done) await AndroidBackgroundSync.completeLater(read.taskId);
 }
 
 /// Entry of a tick on the home-screen widget (TasksWidget.kt), in an engine
-/// of its own like [reminderButtonInBackground]; [taskIds] were ticked.
+/// of its own like [reminderButtonInBackground]; [args] are the ids of the
+/// tasks ticked, or `--add` and a [QuickAddDraft] as JSON, which a reminder
+/// button or the quick add sheet could not write down in time.
 @pragma('vm:entry-point')
-Future<void> widgetTickInBackground(List<String> taskIds) async {
+Future<void> widgetTickInBackground(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
   DartPluginRegistrant.ensureInitialized();
+  var applied = false;
   try {
-    for (final taskId in taskIds) {
-      await _changeBesideTheApp(
-        forward: () => DatabaseLease.forwardCompletion(taskId),
-        change: (store) => completeFromReminder(store, taskId),
+    if (args case ['--add', final json]) {
+      applied = await _changeBesideTheApp(
+        forward: () => DatabaseLease.forwardNewTask(json),
+        change: QuickAddDraft.fromJson(
+          jsonDecode(json) as Map<String, Object?>,
+        ).addOnceTo,
       );
+    } else {
+      var all = true;
+      for (final taskId in args) {
+        all &= await _changeBesideTheApp(
+          forward: () => DatabaseLease.forwardCompletion(taskId),
+          change: (store) => completeFromReminder(store, taskId),
+        );
+      }
+      applied = all;
     }
   } finally {
-    // The engine is the widget's (WidgetTickWorker), which ends it now.
-    await AndroidBackgroundSync.finish();
+    // The engine is the widget's (WidgetTickWorker), which ends it now and
+    // tries again later unless every tick was applied; a second tick off
+    // of a task done meanwhile changes nothing.
+    await AndroidBackgroundSync.finish(applied: applied);
   }
 }
 
@@ -557,14 +594,12 @@ Future<void> widgetQuickAdd(List<String> args) async {
             }
           }
           final json = jsonEncode(draft.toJson());
-          await _changeBesideTheApp(
+          final done = await _changeBesideTheApp(
             forward: () => DatabaseLease.forwardNewTask(json),
-            change: (store) {
-              if (store.listById(draft.listId) == null) return false;
-              draft.addTo(store);
-              return true;
-            },
+            change: draft.addOnceTo,
           );
+          // The sheet goes now; a job of Android's keeps trying.
+          if (!done) await AndroidBackgroundSync.addLater(json);
         }
         await SystemNavigator.pop();
       },
@@ -575,20 +610,27 @@ Future<void> widgetQuickAdd(List<String> args) async {
 /// Makes [change] to the tasks from an engine beside the app's: the app
 /// takes it through [forward] if it runs, so the list on screen follows;
 /// otherwise this opens the database and brings the reminders, places and
-/// widget up to date as well.
-Future<void> _changeBesideTheApp({
+/// widget up to date as well. False if neither came about in time.
+Future<bool> _changeBesideTheApp({
   required Future<bool> Function() forward,
   required bool Function(TaskStore store) change,
 }) async {
   // A background sync may hold the database for a while, and the app may
   // start meanwhile; ask again until one of them takes the change.
   final deadline = DateTime.now().add(const Duration(seconds: 60));
+  var hurried = false;
   while (DateTime.now().isBefore(deadline)) {
-    if (await forward()) return;
+    if (await forward()) return true;
     final lease = await DatabaseLease.acquire(
       timeout: const Duration(seconds: 2),
     );
-    if (lease == null) continue;
+    if (lease == null) {
+      // Most likely a background sync, which can leave the server for its
+      // next run.
+      if (!hurried) await AndroidBackgroundSync.askRunToStop();
+      hurried = true;
+      continue;
+    }
     final db = TaskDatabase.open();
     try {
       final label = await _completeLabelFrom(db);
@@ -602,8 +644,9 @@ Future<void> _changeBesideTheApp({
       await db.close();
       lease.release();
     }
-    return;
+    return true;
   }
+  return false;
 }
 
 /// Entry of a reminder's button on Linux while the app is closed

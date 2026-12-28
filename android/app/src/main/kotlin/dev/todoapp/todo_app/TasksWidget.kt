@@ -1,9 +1,11 @@
 package dev.todoapp.todo_app
 
 import android.app.Activity
+import android.app.AlarmManager
 import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -14,6 +16,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.text.SpannableString
 import android.text.Spanned
 import android.text.style.StrikethroughSpan
@@ -25,6 +28,7 @@ import android.widget.RemoteViews
 import android.widget.RemoteViewsService
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.Calendar
 
 /**
  * The home-screen widget: the open tasks of one list or smart list, chosen
@@ -56,6 +60,9 @@ object TasksWidget {
 
     /** How long a ticked row stays, as in the app (completionLinger). */
     const val LINGER_MS = 800L
+
+    /** How much longer than its linger a tick may wait for its post. */
+    private const val STALE_MS = 10_000L
 
     /** How long a ticked row fades after its linger (widget_row_out.xml). */
     private const val FADE_MS = 150L
@@ -93,10 +100,12 @@ object TasksWidget {
         redraw(context)
     }
 
-    private fun redraw(context: Context) {
+    /** Redraws every widget from the stored snapshot. */
+    fun redraw(context: Context) {
         finishStale(context)
         val manager = AppWidgetManager.getInstance(context)
         val ids = manager.getAppWidgetIds(ComponentName(context, TasksWidgetProvider::class.java))
+        scheduleNewDay(context, ids.isNotEmpty())
         for (id in ids) update(context, manager, id)
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
             @Suppress("DEPRECATION")
@@ -112,6 +121,52 @@ object TasksWidget {
         val app = context.applicationContext
         main.postDelayed({ redraw(app) }, delay)
     }
+
+    /**
+     * After midnight "Today", "Tomorrow" and overdue change, which only the
+     * app's Dart code works out: a run then sends a new snapshot
+     * ([WidgetAlarmReceiver]). The alarm does not wake the phone; it comes
+     * when the phone is next in use, which is when the widget is seen.
+     */
+    private fun scheduleNewDay(context: Context, wanted: Boolean) {
+        val alarms = context.getSystemService(AlarmManager::class.java) ?: return
+        val intent = alarmIntent(context, WidgetAlarmReceiver.ACTION_NEW_DAY)
+        if (!wanted) {
+            alarms.cancel(intent)
+            return
+        }
+        val next = Calendar.getInstance().apply {
+            add(Calendar.DAY_OF_YEAR, 1)
+            set(Calendar.HOUR_OF_DAY, 0)
+            set(Calendar.MINUTE, 0)
+            // A little late, so the day has surely turned (as DayTicker).
+            set(Calendar.SECOND, 5)
+            set(Calendar.MILLISECOND, 0)
+        }
+        alarms.set(AlarmManager.RTC, next.timeInMillis, intent)
+    }
+
+    /**
+     * A redraw once a tick's linger is surely over, which finishes it
+     * ([finishStale]) should the process end before its own post comes:
+     * nothing else redraws a widget while the app is closed.
+     */
+    private fun redrawAfterLinger(context: Context) {
+        val alarms = context.getSystemService(AlarmManager::class.java) ?: return
+        alarms.set(
+            AlarmManager.ELAPSED_REALTIME,
+            SystemClock.elapsedRealtime() + LINGER_MS + STALE_MS + 1_000,
+            alarmIntent(context, WidgetAlarmReceiver.ACTION_REDRAW),
+        )
+    }
+
+    private fun alarmIntent(context: Context, action: String): PendingIntent =
+        PendingIntent.getBroadcast(
+            context,
+            0,
+            Intent(context, WidgetAlarmReceiver::class.java).setAction(action),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
 
     fun sources(context: Context): List<JSONObject> {
         val json = prefs(context).getString(KEY_SNAPSHOT, null) ?: return emptyList()
@@ -149,6 +204,7 @@ object TasksWidget {
         val since = startCompleting(context, taskId)
         val app = context.applicationContext
         main.postDelayed({ finishCompleting(app, taskId, since) }, LINGER_MS)
+        redrawAfterLinger(app)
     }
 
     /**
@@ -210,7 +266,7 @@ object TasksWidget {
     private fun finishStale(context: Context) {
         val now = System.currentTimeMillis()
         val stale = stamps(context, KEY_COMPLETING)
-            .filterValues { now - it > LINGER_MS + 10_000 }
+            .filterValues { now - it > LINGER_MS + STALE_MS }
             .keys
         for (taskId in stale) {
             if (moveToGone(context, taskId)) WidgetTickWorker.enqueue(context, taskId)
@@ -492,9 +548,24 @@ object TasksWidget {
     private fun prefs(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 }
 
+/** The widget's alarms: the turn of the day, and a redraw after a tick. */
+class WidgetAlarmReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == ACTION_NEW_DAY) SyncWorker.runSoon(context)
+        TasksWidget.redraw(context)
+    }
+
+    companion object {
+        const val ACTION_NEW_DAY = "dev.todoapp.todo_app.WIDGET_NEW_DAY"
+        const val ACTION_REDRAW = "dev.todoapp.todo_app.WIDGET_REDRAW"
+    }
+}
+
 class TasksWidgetProvider : AppWidgetProvider() {
+    // Every widget, not just [ids]: this also comes after a reboot, which
+    // forgot the alarm for the turn of the day.
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
-        for (id in ids) TasksWidget.update(context, manager, id)
+        TasksWidget.redraw(context)
     }
 
     override fun onDeleted(context: Context, ids: IntArray) {

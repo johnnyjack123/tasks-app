@@ -156,4 +156,20 @@ void main() {
       ('', null, null, false),
     );
   });
+
+  test('a task handed on twice, as a retried job does, comes in once', () {
+    final store = testStore();
+    final before = store.allTasks.length;
+    const draft = QuickAddDraft(
+      listId: 'list-einkauf',
+      title: 'Zitronen',
+      id: 'task-from-the-widget',
+    );
+    expect(draft.addOnceTo(store), isTrue);
+    expect(draft.addOnceTo(store), isTrue);
+    expect(store.allTasks.length, before + 1);
+    // Its list was deleted meanwhile: nothing to add, nothing to retry.
+    expect(draft.withList('list-gone').addOnceTo(store), isFalse);
+    expect(store.allTasks.length, before + 1);
+  });
 }

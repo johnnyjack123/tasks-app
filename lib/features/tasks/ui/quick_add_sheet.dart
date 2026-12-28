@@ -129,6 +129,15 @@ class QuickAddDraft {
     atTop: true,
   );
 
+  /// Adds the task unless its list is gone (false) or a task of its [id]
+  /// is there already: a draft handed on twice comes in once.
+  bool addOnceTo(TaskStore store) {
+    if (store.listById(listId) == null) return false;
+    if (id case final id? when store.taskById(id) != null) return true;
+    addTo(store);
+    return true;
+  }
+
   Map<String, Object?> toJson() => {
     'id': ?id,
     'list': listId,

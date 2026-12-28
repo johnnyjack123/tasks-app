@@ -245,6 +245,29 @@ void main() {
     expect(s.taskById('t1')!.parentId, isNull);
   });
 
+  test('a loop of parents shows its tasks and breaks nothing', () {
+    // Two devices nested each under the other offline; one more task is
+    // its own parent, as another app may write it.
+    final s = store([
+      task('x', parent: 'y'),
+      task('y', parent: 'x'),
+      task('self', parent: 'self'),
+      task('child', parent: 'x'),
+    ]);
+    final top = s.childrenByParent('a')[null]!.map((t) => t.id);
+    expect(top, unorderedEquals(['x', 'y', 'self']));
+    expect(s.childrenOf('a', parentId: 'x', includeCompleted: true), [
+      isA<Task>().having((t) => t.id, 'id', 'child'),
+    ]);
+    expect(s.openCount('a'), 4);
+
+    expect(s.subtreeOf('x').map((t) => t.id), ['x', 'y', 'child']);
+    s.setCompleted('self', true);
+    s.moveTask('y', listId: 'b');
+    s.deleteTask('x');
+    expect(s.taskById('self')!.isCompleted, isTrue);
+  });
+
   test('a deleted task comes back with its subtasks on undo', () {
     final sink = RecordingSink();
     final s = store([task('p'), task('c', parent: 'p'), task('other')])

@@ -208,7 +208,14 @@ class TaskStore extends ChangeNotifier {
   /// top level instead of disappearing.
   String? _shownParentOf(Task task) {
     final parent = _tasks[task.parentId];
-    return parent != null && parent.listId == task.listId ? parent.id : null;
+    if (parent == null || parent.listId != task.listId) return null;
+    // In a loop of parents ([_descendantsOf]) nobody is at the top, and
+    // the list would show none of them; they show at the top level.
+    final seen = {task.id};
+    for (Task? up = parent; up != null; up = _tasks[up.parentId]) {
+      if (!seen.add(up.id)) return up.id == task.id ? null : parent.id;
+    }
+    return parent.id;
   }
 
   /// The task followed by all its descendants; empty if it does not exist.
@@ -884,11 +891,19 @@ class TaskStore extends ChangeNotifier {
 
   List<Task> _descendantsOf(String id) {
     final result = <Task>[];
-    for (final child in _tasks.values.where((t) => t.parentId == id).toList()) {
-      result
-        ..add(child)
-        ..addAll(_descendantsOf(child.id));
+    // Parents can form a loop: two devices nesting A under B and B under A
+    // offline both win the merge, and another app may make a task its own
+    // parent. Each task is visited once, so that ends.
+    final seen = {id};
+    void walk(String parentId) {
+      for (final child in _tasks.values.where((t) => t.parentId == parentId)) {
+        if (!seen.add(child.id)) continue;
+        result.add(child);
+        walk(child.id);
+      }
     }
+
+    walk(id);
     return result;
   }
 

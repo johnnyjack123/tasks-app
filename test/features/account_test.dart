@@ -320,6 +320,36 @@ void main() {
       expect(controller.account?.password, 'app-password');
     });
 
+    testWidgets('the stored password never goes to another server', (
+      tester,
+    ) async {
+      await loadAppFonts();
+      final asked = <NextcloudAccount>[];
+      final controller = AccountController(
+        account: _account,
+        check: (account) async {
+          asked.add(account);
+          return (result: ConnectionResult.connected, userId: null);
+        },
+      );
+      await pumpTestApp(tester, accountController: controller);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.comma);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('anna auf cloud.example.com'));
+      await tester.pumpAndSettle();
+
+      // A typo in the address.
+      await tester.enterText(sheetFields().at(0), 'cloud.exmaple.com');
+      await tester.pumpAndSettle();
+      expect(find.text('Gespeichert'), findsNothing);
+      await tester.tap(find.text('Verbinden'));
+      await tester.pumpAndSettle();
+      expect(asked, isEmpty);
+      expect(controller.account, _account);
+    });
+
     testWidgets('an http address is flagged as unencrypted', (tester) async {
       await openSheet(tester, ConnectionResult.connected);
       await tester.enterText(sheetFields().first, 'http://cloud.example.com');

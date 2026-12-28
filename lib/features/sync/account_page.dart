@@ -77,7 +77,12 @@ class _AccountPageState extends State<_AccountPage> {
 
   void _onServerChanged() => setState(() {});
 
-  bool get _keepsPassword => (_stored?.password ?? '').isNotEmpty;
+  /// Whether the stored password goes with what is typed: only to the
+  /// server it belongs to, never to an address changed by a typo or to a
+  /// look-alike host.
+  bool get _keepsPassword =>
+      (_stored?.password ?? '').isNotEmpty &&
+      parseServerAddress(_server.text) == _stored!.server;
 
   Future<void> _signInWithBrowser() async {
     final l10n = AppLocalizations.of(context);

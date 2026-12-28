@@ -434,6 +434,37 @@ void main() {
       );
     });
 
+    test('a date moved on elsewhere wins over catching up here', () {
+      // The phone ticked today's occurrence off: due tomorrow, hidden.
+      final remote = task(
+        't',
+        due: today.add(const Duration(days: 1)),
+        repeat: Recurrence.preset(RepeatPreset.daily),
+      ).copyWith(hiddenUntilDue: true);
+      // The PC, off overnight, moved its copy from yesterday to today.
+      final local = remote.copyWith(dueDate: today, hiddenUntilDue: false);
+      final merged = mergeTask(
+        remote: remote,
+        local: local,
+        dirty: SyncField.dueDate.bit,
+      );
+      expect(merged.dueDate, remote.dueDate);
+      expect(merged.hiddenUntilDue, isTrue);
+
+      // Postponed here past the server's date, it stays postponed.
+      final later = remote.copyWith(
+        dueDate: today.add(const Duration(days: 7)),
+      );
+      expect(
+        mergeTask(
+          remote: remote,
+          local: later,
+          dirty: SyncField.dueDate.bit,
+        ).dueDate,
+        later.dueDate,
+      );
+    });
+
     test('a local change of the repeat wins the merge', () {
       final remote = task('t', due: today, repeat: weekly);
       final local = remote.copyWith(

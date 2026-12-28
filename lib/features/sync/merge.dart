@@ -8,12 +8,23 @@ import '../tasks/domain/models.dart';
 /// A field changed on both sides keeps the local value. The user changed it
 /// last on this device, and the result is the same however often it runs,
 /// so there are no conflict copies to sort out.
+///
+/// One exception: a repeating task the server has at a later date keeps
+/// that date. Another device ticked an occurrence off there, while the
+/// date changed here is most often this device moving the task to today
+/// on its own (TaskStore.catchUpRepeats), with data from before that tick;
+/// keeping it would bring the done occurrence back.
 Task mergeTask({
   required Task remote,
   required Task local,
   required int dirty,
 }) {
-  bool mine(SyncField field) => dirty & field.bit != 0;
+  final movedOn =
+      remote.repeats &&
+      local.repeats &&
+      remote.dueDate!.isAfter(local.dueDate!);
+  bool mine(SyncField field) =>
+      dirty & field.bit != 0 && !(field == SyncField.dueDate && movedOn);
   return Task(
     id: local.id,
     listId: mine(SyncField.list) ? local.listId : remote.listId,

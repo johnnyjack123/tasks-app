@@ -89,6 +89,44 @@ void main() {
     expect(copy.location, place);
   });
 
+  test('a backup brings only web links: no paths on this device, no '
+      'file links, no names that lead elsewhere', () {
+    final json = jsonEncode({
+      'format': 'tasks-backup',
+      'version': 1,
+      'lists': [
+        {'id': 'l1', 'name': 'Privat', 'color': 'green', 'icon': 'house'},
+      ],
+      'tasks': [
+        {
+          'id': 't1',
+          'listId': 'l1',
+          'title': 'Belege',
+          'attachments': [
+            {'name': 'calc.exe', 'url': 'file:///C:/Windows/System32/calc.exe'},
+            {
+              'name': 'a.png',
+              'url': 'https://cloud.example.com/a.png',
+              'pending': r'\\host\share\a.exe',
+              'type': 'image/png',
+            },
+            {'name': r'..\..\Startup\x.bat', 'url': 'https://x.example/x'},
+          ],
+        },
+      ],
+    });
+    final store = TaskStore(lists: const [], tasks: const [], clock: () => now);
+    importBackup(store, parseBackup(json));
+    expect(store.taskById('t1')!.attachments, [
+      Attachment(
+        name: 'a.png',
+        url: Uri.parse('https://cloud.example.com/a.png'),
+        mimeType: 'image/png',
+      ),
+      Attachment(name: 'x.bat', url: Uri.parse('https://x.example/x')),
+    ]);
+  });
+
   test('a task whose parent is missing becomes a top-level task', () {
     final json = jsonEncode({
       'format': 'tasks-backup',

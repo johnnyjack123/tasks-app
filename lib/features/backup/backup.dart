@@ -210,8 +210,7 @@ Task? _taskFrom(Map<String, Object?> json) {
     sortOrder: (json['sortOrder'] as num?)?.toInt() ?? 0,
     attachments: [
       for (final item in json['attachments'] as List? ?? const [])
-        if (item is Map<String, Object?> && item['url'] is String)
-          Attachment.fromJson(item),
+        if (item is Map<String, Object?>) ?_attachmentFrom(item),
     ],
     location: switch (json['location']) {
       final Map<String, Object?> place => TaskLocation.fromJson(place),
@@ -219,6 +218,24 @@ Task? _taskFrom(Map<String, Object?> json) {
     },
     recurrence: Recurrence.tryParse(json['recurrence'] as String?),
     hiddenUntilDue: json['hiddenUntilDue'] == true,
+  );
+}
+
+/// An uploaded attachment from a backup, or null.
+///
+/// A backup file may come from anywhere, so only what an export writes is
+/// taken: a web link and a plain name. A path on this device (`pending`)
+/// or a `file:` link would open, or run, whatever it names when clicked.
+Attachment? _attachmentFrom(Map<String, Object?> json) {
+  final url = Uri.tryParse(json['url'] as String? ?? '');
+  if (url == null || !(url.isScheme('https') || url.isScheme('http'))) {
+    return null;
+  }
+  return Attachment(
+    name: safeFileName(json['name'] as String? ?? ''),
+    url: url,
+    mimeType: json['type'] as String?,
+    size: (json['size'] as num?)?.toInt(),
   );
 }
 

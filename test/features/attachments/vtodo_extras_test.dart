@@ -98,6 +98,33 @@ void main() {
     expect(read.location?.title, 'Home');
   });
 
+  test('a file name from another app is reduced to a plain name', () {
+    String nameIn(String attach) => taskFromIcs(
+      _foreign.replaceFirst(RegExp(r'ATTACH;FMTTYPE=[^\n]*'), attach),
+      listId: 'l',
+    )!.attachments.single.name;
+
+    expect(
+      nameIn(
+        r'ATTACH;FILENAME="..\..\Microsoft\Startup\a.bat":https://c.example/a',
+      ),
+      'a.bat',
+    );
+    expect(nameIn('ATTACH:https://c.example/f/..%5C..%5Cb.bat'), 'b.bat');
+    // An escape that is not UTF-8: kept, named after the server.
+    expect(nameIn('ATTACH:https://c.example/caf%E9.pdf'), 'c.example');
+  });
+
+  test('safe file names', () {
+    expect(safeFileName('Receipt.pdf'), 'Receipt.pdf');
+    expect(safeFileName('../../.bashrc'), '.bashrc');
+    expect(safeFileName('..'), 'attachment');
+    expect(safeFileName('a:b*c?.txt'), 'a_b_c_.txt');
+    expect(safeFileName('x.bat. . '), 'x.bat');
+    expect(safeFileName('CON.txt'), '_CON.txt');
+    expect(safeFileName('Console.txt'), 'Console.txt');
+  });
+
   test('a task without either writes neither', () {
     final task = Task(id: 'x', listId: 'l', title: 'Plain', sortOrder: 0);
     final ics = writeTaskIcs(task, now: now);

@@ -82,6 +82,28 @@ List<Attachment> decodeAttachments(String? text) {
   ];
 }
 
+/// [name] reduced to a plain file name, safe to put into a path here.
+///
+/// The name of an attachment comes from the server, another app or a
+/// backup file, and becomes part of the path of its copy on this device: a
+/// name like `..\..\Startup\x.bat` would otherwise be written outside
+/// the cache. Only the last part after a slash or backslash is kept,
+/// characters Windows refuses become `_`, and a device name such as `CON`
+/// gets a `_` in front.
+String safeFileName(String name) {
+  var base = name.split(RegExp(r'[/\\]')).last;
+  base = base.replaceAll(RegExp(r'[\x00-\x1f\x7f<>:"|?*]'), '_');
+  // Windows drops trailing dots and spaces; `..` and `.` end up empty.
+  base = base.replaceFirst(RegExp(r'[. ]+$'), '').trimLeft();
+  if (base.isEmpty) return 'attachment';
+  final stem = base.split('.').first.trimRight().toUpperCase();
+  return _windowsDeviceNames.hasMatch(stem) ? '_$base' : base;
+}
+
+final _windowsDeviceNames = RegExp(
+  r'^(CON|PRN|AUX|NUL|COM\d|LPT\d|CONIN\$|CONOUT\$)$',
+);
+
 /// The MIME type for a file name, for the common kinds a task gets.
 String mimeTypeOf(String name) {
   final dot = name.lastIndexOf('.');

@@ -123,6 +123,28 @@ void main() {
     },
   );
 
+  test('a name from elsewhere never leads out of the cache', () async {
+    server.files['Tasks/'] = const [];
+    server.files['Tasks/x.txt'] = utf8.encode('text');
+    final url = NextcloudFiles(server.account).urlOf('Tasks/x.txt');
+    final cache = Directory('${temp.path}/attachments').absolute.path;
+    for (final name in [
+      r'..\..\..\Startup\x.bat',
+      '../../x.sh',
+      '..',
+    ]) {
+      store.updateTask(
+        task().id,
+        attachments: [Attachment(name: name, url: url)],
+      );
+      final file = await service.localFile(task().attachments.single);
+      expect(file.absolute.path, startsWith(cache), reason: name);
+      expect(file.readAsStringSync(), 'text');
+      await service.forgetCached(url);
+    }
+    expect(File('${temp.path}/x.sh').existsSync(), isFalse);
+  });
+
   test('links to other servers are not fetched with the password', () async {
     final foreign = Attachment(
       name: 'x.pdf',

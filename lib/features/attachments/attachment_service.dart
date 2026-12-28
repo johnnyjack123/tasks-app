@@ -215,8 +215,16 @@ class AttachmentService extends ChangeNotifier {
   /// Drops this device's copy of the file at [url], deleted in Nextcloud.
   Future<void> forgetCached(Uri url) => _deleteOwn(_cacheFolderOf(url));
 
-  File _cacheFileOf(Attachment attachment) =>
-      File('${_cacheFolderOf(attachment.url!).path}$_sep${attachment.name}');
+  File _cacheFileOf(Attachment attachment) {
+    final folder = _cacheFolderOf(attachment.url!);
+    final file = File('${folder.path}$_sep${safeFileName(attachment.name)}');
+    // Names are made safe where they come in; this holds even if one was
+    // missed, since the copy may be opened and run.
+    if (!isInside(file.path, folder.path)) {
+      throw StateError('attachment name leaves its folder: ${attachment.name}');
+    }
+    return file;
+  }
 
   Directory _cacheFolderOf(Uri url) {
     final hash = sha1.convert(utf8.encode(url.toString()));

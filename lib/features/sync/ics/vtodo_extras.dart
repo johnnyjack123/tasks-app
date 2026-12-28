@@ -16,15 +16,12 @@ List<Attachment> attachmentsOf(IcsComponent todo) {
     if (url == null || !(url.isScheme('https') || url.isScheme('http'))) {
       continue;
     }
-    final segments = url.pathSegments.where((s) => s.isNotEmpty);
     // FILENAME and SIZE: RFC 8607 (managed attachments), which Nextcloud
     // and Apple write.
-    final name =
-        property.param('FILENAME')?.split('/').last ??
-        (segments.isEmpty ? url.host : segments.last);
+    final name = property.param('FILENAME') ?? _lastSegment(url) ?? url.host;
     attachments.add(
       Attachment(
-        name: name,
+        name: safeFileName(name),
         url: url,
         mimeType: property.param('FMTTYPE'),
         size: int.tryParse(property.param('SIZE') ?? ''),
@@ -32,6 +29,19 @@ List<Attachment> attachmentsOf(IcsComponent todo) {
     );
   }
   return attachments;
+}
+
+/// The last part of [url]'s path; null if it has none or cannot be decoded
+/// (an escape that is not UTF-8, which another app may write).
+String? _lastSegment(Uri url) {
+  try {
+    final segments = url.pathSegments.where((s) => s.isNotEmpty);
+    return segments.isEmpty ? null : segments.last;
+  } on FormatException {
+    return null;
+  } on ArgumentError {
+    return null;
+  }
 }
 
 /// Replaces the linked attachments of [todo] with the uploaded ones of

@@ -94,6 +94,11 @@ class SystemNotifications implements NotificationBackend {
   Future<void> schedule(Reminder reminder) async {
     // The plugin refuses past times; this one passed since it was planned.
     if (!reminder.at.isAfter(DateTime.now())) return;
+    // Windows' half of the plugin passes the time as a 32-bit int of
+    // seconds, which wraps to 1901 after this and makes Windows throw out of
+    // native code, ending the app at every start. A reminder that far off
+    // is left out instead.
+    if (Platform.isWindows && reminder.at.isAfter(_windowsLatest)) return;
     // Windows keeps a second scheduled toast under the same id instead of
     // replacing the first. Not before a follow-up, though: that would also
     // take down the notification on screen, which it is to replace. Its
@@ -111,6 +116,8 @@ class SystemNotifications implements NotificationBackend {
       payload: reminder.taskId,
     );
   }
+
+  static final _windowsLatest = DateTime.utc(2038, 1, 19, 3, 14, 7);
 
   NotificationDetails _details(Reminder reminder) {
     final label = _completeLabel();

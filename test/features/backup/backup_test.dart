@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:todo_app/features/backup/backup.dart';
+import 'package:todo_app/features/reminders/saved_places.dart';
 import 'package:todo_app/features/tasks/data/sample_data.dart';
 import 'package:todo_app/features/tasks/data/task_store.dart';
 import 'package:todo_app/features/tasks/domain/models.dart';
@@ -119,6 +120,49 @@ void main() {
     expect(
       () => parseBackup('{"format": "tasks-backup", "version": 1}'),
       throwsFormatException,
+    );
+  });
+
+  test('a backup holds the saved places; an import adds the missing ones '
+      'and leaves those of the same name', () {
+    final store = createSampleStore(clock: () => now);
+    final text = exportBackup(
+      store,
+      now: now,
+      places: [
+        SavedPlace(
+          id: 'gym',
+          name: 'Gym',
+          latitude: 1,
+          longitude: 2,
+          modified: now.toUtc(),
+        ),
+        const SavedPlace(id: 'home', name: 'Home', latitude: 3, longitude: 4),
+      ],
+    );
+    // Without the time of a change, which only the sync needs.
+    expect(text, isNot(contains('modified')));
+    final contents = parseBackup(text);
+    expect([for (final p in contents.places!) p.name], ['Gym', 'Home']);
+    expect(contents.exportedAt, now);
+
+    final places = SavedPlacesController([
+      const SavedPlace(id: 'other', name: 'Home', latitude: 9, longitude: 9),
+    ]);
+    importBackup(store, contents, places: places);
+    expect(
+      [for (final p in places.places) (p.id, p.latitude)],
+      [('other', 9), ('gym', 1)],
+    );
+  });
+
+  test('a backup from before places has none, which is not the same as an '
+      'empty list', () {
+    final store = createSampleStore(clock: () => now);
+    expect(parseBackup(exportBackup(store, now: now)).places, isNull);
+    expect(
+      parseBackup(exportBackup(store, now: now, places: const [])).places,
+      isEmpty,
     );
   });
 }

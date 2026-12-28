@@ -301,6 +301,68 @@ class SavedPlacesController extends ChangeNotifier {
     _edits.tell();
   }
 
+  /// Adds the [saved] places whose id and name are not here yet, as an
+  /// import of a backup does: nothing here changes.
+  void insertMissing(Iterable<SavedPlace> saved) {
+    final ids = {for (final place in places) place.id};
+    final names = {for (final place in places) place.name};
+    final added = [
+      for (final place in saved)
+        if (!ids.contains(place.id) && !names.contains(place.name))
+          place.copyWith(
+            id: place.id.isEmpty ? newUid() : place.id,
+            modified: _now(),
+          ),
+    ];
+    if (added.isEmpty) return;
+    _state = PlacesState(
+      places: [...places, ...added],
+      files: _state.files,
+      changed: {..._state.changed, for (final place in added) place.id},
+      removed: _state.removed,
+    );
+    notifyListeners();
+    _edits.tell();
+  }
+
+  /// Makes the saved places [target], as restoring a backup does: places
+  /// not in it go (their files with the next sync), the others come back or
+  /// take its name and position. Unchanged ones stay untouched.
+  void replaceAll(List<SavedPlace> target) {
+    final now = _now();
+    final kept = {for (final place in places) place.id: place};
+    final files = {..._state.files};
+    final changed = {..._state.changed};
+    final removed = {..._state.removed};
+    final next = <SavedPlace>[];
+    for (final place in target) {
+      final id = place.id.isEmpty ? newUid() : place.id;
+      final before = kept.remove(id);
+      if (before != null && sameSavedPlace(before, place)) {
+        next.add(before);
+        continue;
+      }
+      next.add(place.copyWith(id: id, modified: now));
+      changed.add(id);
+      // Its file still waits to be deleted: it is written again instead.
+      if (removed.remove(id) case final file?) files[id] = file;
+    }
+    for (final gone in kept.keys) {
+      changed.remove(gone);
+      if (files.remove(gone) case final file?) removed[gone] = file;
+    }
+    final state = PlacesState(
+      places: next,
+      files: files,
+      changed: changed,
+      removed: removed,
+    );
+    if (state == _state) return;
+    _state = state;
+    notifyListeners();
+    _edits.tell();
+  }
+
   /// Takes in what a sync made of [before], keeping what changed here
   /// meanwhile: such a place keeps its change for the next sync and only
   /// learns where its file now is.
@@ -414,6 +476,14 @@ class SavedPlacesController extends ChangeNotifier {
     _edits.tell();
   }
 }
+
+/// Whether [a] and [b] are the same place under the same name, whenever
+/// each was last changed.
+bool sameSavedPlace(SavedPlace a, SavedPlace b) =>
+    a.name == b.name &&
+    a.latitude == b.latitude &&
+    a.longitude == b.longitude &&
+    a.address == b.address;
 
 class _Edits extends ChangeNotifier {
   void tell() => notifyListeners();

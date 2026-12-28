@@ -1079,7 +1079,7 @@ abstract class AppLocalizations {
   /// No description provided for @backupHint.
   ///
   /// In en, this message translates to:
-  /// **'A file with all lists and tasks. Importing only adds what is missing; nothing is changed or deleted.'**
+  /// **'A file with all lists, tasks and places. Importing only adds what is missing; nothing is changed or deleted.'**
   String get backupHint;
 
   /// No description provided for @backupSaved.
@@ -1111,6 +1111,336 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This backup is from a newer version of Tasks. Update the app first.'**
   String get backupTooNew;
+
+  /// No description provided for @autoBackupTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Automatic backups'**
+  String get autoBackupTitle;
+
+  /// Value of the automatic backups row while they are off.
+  ///
+  /// In en, this message translates to:
+  /// **'Off'**
+  String get autoBackupOff;
+
+  /// No description provided for @autoBackupIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'Saves all lists, tasks and places regularly to a folder on this device, so you can go back to an earlier state. Each device is set up on its own.'**
+  String get autoBackupIntro;
+
+  /// No description provided for @autoBackupSwitch.
+  ///
+  /// In en, this message translates to:
+  /// **'Back up automatically'**
+  String get autoBackupSwitch;
+
+  /// No description provided for @autoBackupEvery.
+  ///
+  /// In en, this message translates to:
+  /// **'Frequency'**
+  String get autoBackupEvery;
+
+  /// No description provided for @autoBackupHourly.
+  ///
+  /// In en, this message translates to:
+  /// **'Hourly'**
+  String get autoBackupHourly;
+
+  /// No description provided for @autoBackupDaily.
+  ///
+  /// In en, this message translates to:
+  /// **'Daily'**
+  String get autoBackupDaily;
+
+  /// No description provided for @autoBackupWeekly.
+  ///
+  /// In en, this message translates to:
+  /// **'Weekly'**
+  String get autoBackupWeekly;
+
+  /// No description provided for @autoBackupKeep.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep for'**
+  String get autoBackupKeep;
+
+  /// No description provided for @autoBackupKeepWeek.
+  ///
+  /// In en, this message translates to:
+  /// **'1 week'**
+  String get autoBackupKeepWeek;
+
+  /// No description provided for @autoBackupKeepMonth.
+  ///
+  /// In en, this message translates to:
+  /// **'1 month'**
+  String get autoBackupKeepMonth;
+
+  /// No description provided for @autoBackupKeepQuarter.
+  ///
+  /// In en, this message translates to:
+  /// **'3 months'**
+  String get autoBackupKeepQuarter;
+
+  /// No description provided for @autoBackupKeepYear.
+  ///
+  /// In en, this message translates to:
+  /// **'1 year'**
+  String get autoBackupKeepYear;
+
+  /// No description provided for @autoBackupFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Folder'**
+  String get autoBackupFolder;
+
+  /// No description provided for @autoBackupFolderPick.
+  ///
+  /// In en, this message translates to:
+  /// **'Choose another folder …'**
+  String get autoBackupFolderPick;
+
+  /// No description provided for @autoBackupFooter.
+  ///
+  /// In en, this message translates to:
+  /// **'A new backup is only made when something changed since the last one. Older ones are deleted; the newest always stays.'**
+  String get autoBackupFooter;
+
+  /// No description provided for @autoBackupNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Back up now'**
+  String get autoBackupNow;
+
+  /// No description provided for @autoBackupUnreachable.
+  ///
+  /// In en, this message translates to:
+  /// **'The backup folder cannot be reached.'**
+  String get autoBackupUnreachable;
+
+  /// E.g. "Last backup: Today, 14:30".
+  ///
+  /// In en, this message translates to:
+  /// **'Last backup: {time}'**
+  String autoBackupLast(String time);
+
+  /// No description provided for @autoBackupNone.
+  ///
+  /// In en, this message translates to:
+  /// **'No backups in this folder yet.'**
+  String get autoBackupNone;
+
+  /// No description provided for @restore.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore'**
+  String get restore;
+
+  /// No description provided for @restoreFooter.
+  ///
+  /// In en, this message translates to:
+  /// **'Before restoring, you see what changes. The current state is saved first, so that can be undone too.'**
+  String get restoreFooter;
+
+  /// No description provided for @restoreFromFile.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore from file …'**
+  String get restoreFromFile;
+
+  /// No description provided for @backupBeforeRestore.
+  ///
+  /// In en, this message translates to:
+  /// **'Saved before a restore'**
+  String get backupBeforeRestore;
+
+  /// No description provided for @restoreIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'State: {time}. This is how your lists and tasks change, with Nextcloud also on your other devices:'**
+  String restoreIntro(String time);
+
+  /// No description provided for @restoreNoChange.
+  ///
+  /// In en, this message translates to:
+  /// **'This backup matches the current state. There is nothing to restore.'**
+  String get restoreNoChange;
+
+  /// No description provided for @restoreListsBack.
+  ///
+  /// In en, this message translates to:
+  /// **'Lists that come back'**
+  String get restoreListsBack;
+
+  /// No description provided for @restoreListsGone.
+  ///
+  /// In en, this message translates to:
+  /// **'Lists that are deleted'**
+  String get restoreListsGone;
+
+  /// No description provided for @restoreListsChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'Lists that change'**
+  String get restoreListsChanged;
+
+  /// No description provided for @restoreTasksBack.
+  ///
+  /// In en, this message translates to:
+  /// **'Tasks that come back'**
+  String get restoreTasksBack;
+
+  /// No description provided for @restoreTasksGone.
+  ///
+  /// In en, this message translates to:
+  /// **'Tasks that are deleted'**
+  String get restoreTasksGone;
+
+  /// No description provided for @restoreTasksChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'Tasks that change'**
+  String get restoreTasksChanged;
+
+  /// No description provided for @restorePlacesBack.
+  ///
+  /// In en, this message translates to:
+  /// **'Places that come back'**
+  String get restorePlacesBack;
+
+  /// No description provided for @restorePlacesGone.
+  ///
+  /// In en, this message translates to:
+  /// **'Places that are deleted'**
+  String get restorePlacesGone;
+
+  /// No description provided for @restorePlacesChanged.
+  ///
+  /// In en, this message translates to:
+  /// **'Places that change'**
+  String get restorePlacesChanged;
+
+  /// No description provided for @restoreListTasks.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{No tasks} =1{With 1 task} other{With {count} tasks}}'**
+  String restoreListTasks(int count);
+
+  /// No description provided for @restoreReordered.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 task moves back to its earlier position.} other{{count} tasks move back to their earlier positions.}}'**
+  String restoreReordered(int count);
+
+  /// No description provided for @restoreMore.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{and 1 more} other{and {count} more}}'**
+  String restoreMore(int count);
+
+  /// No description provided for @restoreRenamed.
+  ///
+  /// In en, this message translates to:
+  /// **'Now called “{name}”'**
+  String restoreRenamed(String name);
+
+  /// No description provided for @restoreLooks.
+  ///
+  /// In en, this message translates to:
+  /// **'Colour or symbol'**
+  String get restoreLooks;
+
+  /// No description provided for @restoreAspectTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Title'**
+  String get restoreAspectTitle;
+
+  /// No description provided for @restoreAspectNotes.
+  ///
+  /// In en, this message translates to:
+  /// **'Notes'**
+  String get restoreAspectNotes;
+
+  /// No description provided for @restoreAspectDate.
+  ///
+  /// In en, this message translates to:
+  /// **'Date'**
+  String get restoreAspectDate;
+
+  /// No description provided for @restoreAspectPriority.
+  ///
+  /// In en, this message translates to:
+  /// **'Priority'**
+  String get restoreAspectPriority;
+
+  /// No description provided for @restoreAspectReopened.
+  ///
+  /// In en, this message translates to:
+  /// **'open again'**
+  String get restoreAspectReopened;
+
+  /// No description provided for @restoreAspectCompleted.
+  ///
+  /// In en, this message translates to:
+  /// **'done'**
+  String get restoreAspectCompleted;
+
+  /// No description provided for @restoreAspectList.
+  ///
+  /// In en, this message translates to:
+  /// **'List'**
+  String get restoreAspectList;
+
+  /// No description provided for @restoreAspectParent.
+  ///
+  /// In en, this message translates to:
+  /// **'Nesting'**
+  String get restoreAspectParent;
+
+  /// No description provided for @restoreAspectAttachments.
+  ///
+  /// In en, this message translates to:
+  /// **'Attachments'**
+  String get restoreAspectAttachments;
+
+  /// No description provided for @restoreAspectLocation.
+  ///
+  /// In en, this message translates to:
+  /// **'Place'**
+  String get restoreAspectLocation;
+
+  /// No description provided for @restoreAspectRepeat.
+  ///
+  /// In en, this message translates to:
+  /// **'Repeat'**
+  String get restoreAspectRepeat;
+
+  /// No description provided for @restoreAspectHidden.
+  ///
+  /// In en, this message translates to:
+  /// **'Hiding'**
+  String get restoreAspectHidden;
+
+  /// No description provided for @restoreConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore this state'**
+  String get restoreConfirm;
+
+  /// No description provided for @restoreDone.
+  ///
+  /// In en, this message translates to:
+  /// **'State restored: {time}'**
+  String restoreDone(String time);
+
+  /// No description provided for @restoreBackupFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'The current state could not be saved, so nothing was changed.'**
+  String get restoreBackupFailed;
 
   /// No description provided for @googleImport.
   ///

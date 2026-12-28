@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart';
 import '../../design/design.dart';
 import '../../l10n/app_localizations.dart';
 import '../../platform/secret_cipher.dart';
+import '../backup/auto_backup.dart';
 import '../google/google_client_controller.dart';
 import '../google/google_sign_in.dart';
 import '../reminders/deadlines.dart';
@@ -185,6 +186,22 @@ class AppSettingsStore {
       (stored ?? await load())[savedPlacesKey],
     );
     controller.addListener(() => save({savedPlacesKey: controller.encode()}));
+  }
+
+  /// Like [bindTheme], for how this device backs up by itself.
+  Future<void> bindAutoBackup(
+    AutoBackup backups, {
+    Map<String, String>? stored,
+  }) async {
+    var saved = backups.settings = AutoBackupSettings.decode(
+      (stored ?? await load())[autoBackupKey],
+    );
+    // The backups also notify for each run; only their settings are stored.
+    backups.addListener(() {
+      if (backups.settings == saved) return;
+      saved = backups.settings;
+      save({autoBackupKey: saved.encode()});
+    });
   }
 
   /// Like [bindTheme], for whether this PC checks places itself.

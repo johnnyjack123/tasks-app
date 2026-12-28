@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:io';
 
 import '../attachments/attachment_cleanup.dart';
+import '../backup/auto_backup.dart';
+import '../backup/backup_folder.dart';
 import '../attachments/attachment_service.dart';
 import '../reminders/deadlines.dart';
 import '../reminders/places_sync.dart';
@@ -39,7 +41,8 @@ typedef BackgroundStep =
 /// the changes go up in this run, also without an account: it marks the
 /// places that reminded meanwhile, or checks them on a PC. [afterSync]
 /// brings further state of the tasks up to date, such as Android's watched
-/// places and widget.
+/// places and widget. With [backupFolders], an automatic backup that is due
+/// is written too (AutoBackup), also without an account.
 Future<BackgroundSyncResult> runBackgroundSync({
   required TaskDatabase db,
   required SecretCipher cipher,
@@ -47,6 +50,8 @@ Future<BackgroundSyncResult> runBackgroundSync({
   Directory? attachmentDirectory,
   BackgroundStep? beforeSync,
   Future<void> Function(TaskStore store)? afterSync,
+  Future<BackupFolder Function(AutoBackupSettings settings)?> Function()?
+  backupFolders,
   Duration timeout = const Duration(minutes: 2),
 }) async {
   final settings = AppSettingsStore(db);
@@ -68,6 +73,7 @@ Future<BackgroundSyncResult> runBackgroundSync({
     }
   }
   if (account == null) {
+    await _backUpIfDue(store, values, backupFolders, timeout);
     await persistence.flush();
     return BackgroundSyncResult.noAccount;
   }
@@ -116,6 +122,7 @@ Future<BackgroundSyncResult> runBackgroundSync({
     );
     await reminders.update();
   }
+  await _backUpIfDue(store, current, backupFolders, timeout);
   await persistence.flush();
   if (afterSync != null) {
     await afterSync(store);
@@ -124,6 +131,36 @@ Future<BackgroundSyncResult> runBackgroundSync({
     await persistence.flush();
   }
   return result;
+}
+
+/// Writes the automatic backup if one is due, as the app does while it runs.
+Future<void> _backUpIfDue(
+  TaskStore store,
+  Map<String, String> values,
+  Future<BackupFolder Function(AutoBackupSettings settings)?> Function()?
+  backupFolders,
+  Duration timeout,
+) async {
+  final settings = AutoBackupSettings.decode(values[autoBackupKey]);
+  if (backupFolders == null || !settings.enabled) return;
+  final places = SavedPlacesController()
+    ..state = PlacesState.decode(values[savedPlacesKey]);
+  try {
+    final folderFor = await backupFolders();
+    if (folderFor == null) return;
+    final backups = AutoBackup(
+      store: store,
+      places: places,
+      folderFor: folderFor,
+      settings: settings,
+    );
+    await backups.runIfDue().timeout(timeout);
+    backups.dispose();
+  } on Object {
+    // The next run tries again.
+  } finally {
+    places.dispose();
+  }
 }
 
 /// The saved places, from and back into the settings; the app is closed,

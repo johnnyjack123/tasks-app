@@ -9,9 +9,10 @@ import io.flutter.plugin.common.MethodChannel
 
 /**
  * Sets up the channels that change what Android shows outside the app, the
- * home-screen widget and the watched places, in every Flutter engine of the
- * process: the app's, a background sync's, and the one a reminder's button
- * runs in, which flutter_local_notifications starts.
+ * home-screen widget and the watched places, and the one for the automatic
+ * backups, in every Flutter engine of the process: the app's, a background
+ * sync's, and the one a reminder's button runs in, which
+ * flutter_local_notifications starts.
  */
 class TasksApplication : Application() {
     override fun onCreate() {
@@ -48,5 +49,6 @@ class TasksApplication : Application() {
                 else -> result.notImplemented()
             }
         }
+        BackupFiles.attach(context, messenger)
     }
 }

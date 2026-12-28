@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import '../attachments/attachment_service.dart';
+import '../backup/auto_backup.dart';
 import '../reminders/place_finder.dart';
 import '../reminders/reminder_scheduler.dart';
 import '../reminders/saved_places.dart';
@@ -14,6 +15,7 @@ class TaskServices extends InheritedWidget {
     this.places,
     this.savedPlaces,
     this.reminders,
+    this.backups,
     required super.child,
   });
 
@@ -31,6 +33,10 @@ class TaskServices extends InheritedWidget {
   /// when a deadline reminds.
   final ReminderSettingsController? reminders;
 
+  /// Null where backups cannot be written by themselves (tests, the design
+  /// gallery, Android before 10): the settings then do not offer them.
+  final AutoBackup? backups;
+
   static TaskServices? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<TaskServices>();
 
@@ -39,5 +45,6 @@ class TaskServices extends InheritedWidget {
       old.attachments != attachments ||
       old.places != places ||
       old.savedPlaces != savedPlaces ||
-      old.reminders != reminders;
+      old.reminders != reminders ||
+      old.backups != backups;
 }

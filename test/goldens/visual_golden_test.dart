@@ -9,6 +9,9 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:todo_app/features/attachments/attachment_service.dart';
+import 'package:todo_app/features/backup/auto_backup.dart';
+import 'package:todo_app/features/backup/backup.dart';
+import 'package:todo_app/features/backup/backup_folder.dart';
 import 'package:todo_app/features/reminders/geofences.dart';
 import 'package:todo_app/features/reminders/reminder_scheduler.dart';
 import 'package:todo_app/features/reminders/reminder_settings_section.dart';
@@ -24,6 +27,7 @@ import 'package:todo_app/features/tasks/domain/models.dart';
 import 'package:todo_app/features/tasks/ui/task_row.dart';
 import 'package:todo_app/platform/wallpaper_backdrop.dart';
 
+import '../helpers/memory_backup_folder.dart';
 import '../helpers/test_app.dart';
 
 /// Renders the gallery and the app with real fonts for visual review.
@@ -1005,6 +1009,67 @@ void main() {
       await expectLater(
         find.byType(CupertinoApp),
         matchesGoldenFile('glass_toast_light.png'),
+      );
+    });
+  });
+
+  group('automatic backups', () {
+    Future<(TaskStore, AutoBackup)> pumpWithBackups(
+      WidgetTester tester, {
+      AppThemeMode mode = AppThemeMode.light,
+    }) async {
+      final store = testStore();
+      final folder = MemoryFolder();
+      final backups = AutoBackup(
+        store: store,
+        folderFor: (_) => folder,
+        settings: const AutoBackupSettings(enabled: true),
+        clock: () => testNow,
+      );
+      for (final (days, beforeRestore) in [(9, false), (2, true), (1, false)]) {
+        final at = testNow.subtract(Duration(days: days, hours: days * 3));
+        folder.files[BackupEntry.at(at, beforeRestore: beforeRestore).name] =
+            exportBackup(store, now: at);
+      }
+      await pumpTestApp(
+        tester,
+        size: const Size(390, 760),
+        mode: mode,
+        store: store,
+        wrap: (app) => TaskServices(backups: backups, child: app),
+      );
+      await tester.tap(find.bySemanticsLabel('Einstellungen'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Automatische Backups'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Automatische Backups'));
+      await tester.pumpAndSettle();
+      return (store, backups);
+    }
+
+    testGolden('their page, light', (tester) async {
+      await pumpWithBackups(tester);
+      await expectLater(
+        find.byType(CupertinoApp),
+        matchesGoldenFile('backups_phone_light.png'),
+      );
+    });
+
+    testGolden('what a restore changes, dark', (tester) async {
+      final (store, _) = await pumpWithBackups(tester, mode: AppThemeMode.dark);
+      final home = store.lists.first;
+      final [first, second, third, ...] = store.tasksOf(home.id);
+      store
+        ..addTask(listId: home.id, title: 'Neu seit dem Backup')
+        ..deleteTask(first.id)
+        ..renameTask(second.id, 'Umbenannt')
+        ..setCompleted(third.id, true);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Gestern, 07:00'));
+      await tester.pumpAndSettle();
+      await expectLater(
+        find.byType(CupertinoApp),
+        matchesGoldenFile('restore_phone_dark.png'),
       );
     });
   });

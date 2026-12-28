@@ -14,6 +14,7 @@ import 'design/design.dart';
 import 'features/attachments/attachment_cleanup.dart';
 import 'features/attachments/attachment_service.dart';
 import 'features/attachments/file_drop.dart';
+import 'features/backup/auto_backup.dart';
 import 'features/google/google_client_controller.dart';
 import 'features/reminders/deadlines.dart';
 import 'features/reminders/geofences.dart';
@@ -226,6 +227,19 @@ Future<void> main(List<String> args) async {
   }
   if (accountController != null) agent?.follow(accountController);
 
+  final backups = switch (await platformBackupFolders()) {
+    final folderFor? => AutoBackup(
+      store: store,
+      places: savedPlaces,
+      folderFor: folderFor,
+    ),
+    null => null,
+  };
+  if (backups != null) {
+    await settings.bindAutoBackup(backups);
+    backups.start();
+  }
+
   final PlaceFinder? places;
   if (GeofenceScheduler.supported) {
     places = GeofenceScheduler(store: store, body: reminderBody)..start();
@@ -279,6 +293,7 @@ Future<void> main(List<String> args) async {
         places: places,
         savedPlaces: savedPlaces,
         reminders: reminders == null ? null : reminderSettings,
+        backups: backups,
         child: FileDropScope(
           onDrop: attachments.addFiles,
           child: app(store, sync: sync),
@@ -426,6 +441,7 @@ Future<void> backgroundSync() async {
         afterSync: AndroidBackgroundSync.supported
             ? (store) => _updateAroundAndroid(db, store)
             : null,
+        backupFolders: platformBackupFolders,
       );
       if (result == BackgroundSyncResult.failed) code = 1;
     }

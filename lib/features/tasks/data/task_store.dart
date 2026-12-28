@@ -769,6 +769,68 @@ class TaskStore extends ChangeNotifier {
     return (lists: newLists.length, tasks: newTasks.length);
   }
 
+  /// Makes the lists and tasks exactly [lists] and [tasks], keeping their
+  /// ids, as restoring a backup does: what is not in them is deleted, what
+  /// differs is changed, the rest stays untouched. One change, so the sync
+  /// and the screens hear of it once.
+  ///
+  /// As in [insertMissing], a task whose list is not in [lists] is left
+  /// out, and one whose parent is missing becomes a top-level task.
+  void replaceAll({required List<TaskList> lists, required List<Task> tasks}) {
+    final listIds = {for (final list in lists) list.id};
+    final kept = [
+      for (final task in tasks)
+        if (listIds.contains(task.listId)) task,
+    ];
+    final taskIds = {for (final task in kept) task.id};
+    final goneTasks = [
+      for (final task in _tasks.values)
+        if (!taskIds.contains(task.id)) task,
+    ];
+    final goneLists = [
+      for (final list in _lists.values)
+        if (!listIds.contains(list.id)) list,
+    ];
+    final putLists = [
+      for (final list in lists)
+        if (_lists[list.id] != list) list,
+    ];
+    final putTasks = [
+      for (final task in kept)
+        if (task.parentId == null || taskIds.contains(task.parentId)
+                ? task
+                : task.copyWith(parentId: null)
+            case final next when _tasks[task.id] != next)
+          next,
+    ];
+    if (goneTasks.isEmpty &&
+        goneLists.isEmpty &&
+        putLists.isEmpty &&
+        putTasks.isEmpty) {
+      return;
+    }
+    for (final task in goneTasks) {
+      _tasks.remove(task.id);
+    }
+    for (final list in goneLists) {
+      _lists.remove(list.id);
+    }
+    for (final list in putLists) {
+      _lists[list.id] = list;
+    }
+    for (final task in putTasks) {
+      _tasks[task.id] = task;
+    }
+    // In the order of deleteList and restoreList: tasks leave before their
+    // lists, lists exist before their tasks.
+    if (goneTasks.isNotEmpty) sink?.tasksChanged(const [], goneTasks);
+    if (putLists.isNotEmpty || goneLists.isNotEmpty) {
+      sink?.listsChanged(putLists, goneLists);
+    }
+    if (putTasks.isNotEmpty) sink?.tasksChanged(putTasks, const []);
+    notifyListeners();
+  }
+
   /// Applies changes that came from the server. They are no local edits,
   /// so the sink does not hear of them.
   void applyRemote({

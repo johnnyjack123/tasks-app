@@ -600,7 +600,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get backupHint =>
-      'A file with all lists and tasks. Importing only adds what is missing; nothing is changed or deleted.';
+      'A file with all lists, tasks and places. Importing only adds what is missing; nothing is changed or deleted.';
 
   @override
   String get backupSaved => 'Backup saved';
@@ -633,6 +633,209 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get backupTooNew =>
       'This backup is from a newer version of Tasks. Update the app first.';
+
+  @override
+  String get autoBackupTitle => 'Automatic backups';
+
+  @override
+  String get autoBackupOff => 'Off';
+
+  @override
+  String get autoBackupIntro =>
+      'Saves all lists, tasks and places regularly to a folder on this device, so you can go back to an earlier state. Each device is set up on its own.';
+
+  @override
+  String get autoBackupSwitch => 'Back up automatically';
+
+  @override
+  String get autoBackupEvery => 'Frequency';
+
+  @override
+  String get autoBackupHourly => 'Hourly';
+
+  @override
+  String get autoBackupDaily => 'Daily';
+
+  @override
+  String get autoBackupWeekly => 'Weekly';
+
+  @override
+  String get autoBackupKeep => 'Keep for';
+
+  @override
+  String get autoBackupKeepWeek => '1 week';
+
+  @override
+  String get autoBackupKeepMonth => '1 month';
+
+  @override
+  String get autoBackupKeepQuarter => '3 months';
+
+  @override
+  String get autoBackupKeepYear => '1 year';
+
+  @override
+  String get autoBackupFolder => 'Folder';
+
+  @override
+  String get autoBackupFolderPick => 'Choose another folder …';
+
+  @override
+  String get autoBackupFooter =>
+      'A new backup is only made when something changed since the last one. Older ones are deleted; the newest always stays.';
+
+  @override
+  String get autoBackupNow => 'Back up now';
+
+  @override
+  String get autoBackupUnreachable => 'The backup folder cannot be reached.';
+
+  @override
+  String autoBackupLast(String time) {
+    return 'Last backup: $time';
+  }
+
+  @override
+  String get autoBackupNone => 'No backups in this folder yet.';
+
+  @override
+  String get restore => 'Restore';
+
+  @override
+  String get restoreFooter =>
+      'Before restoring, you see what changes. The current state is saved first, so that can be undone too.';
+
+  @override
+  String get restoreFromFile => 'Restore from file …';
+
+  @override
+  String get backupBeforeRestore => 'Saved before a restore';
+
+  @override
+  String restoreIntro(String time) {
+    return 'State: $time. This is how your lists and tasks change, with Nextcloud also on your other devices:';
+  }
+
+  @override
+  String get restoreNoChange =>
+      'This backup matches the current state. There is nothing to restore.';
+
+  @override
+  String get restoreListsBack => 'Lists that come back';
+
+  @override
+  String get restoreListsGone => 'Lists that are deleted';
+
+  @override
+  String get restoreListsChanged => 'Lists that change';
+
+  @override
+  String get restoreTasksBack => 'Tasks that come back';
+
+  @override
+  String get restoreTasksGone => 'Tasks that are deleted';
+
+  @override
+  String get restoreTasksChanged => 'Tasks that change';
+
+  @override
+  String get restorePlacesBack => 'Places that come back';
+
+  @override
+  String get restorePlacesGone => 'Places that are deleted';
+
+  @override
+  String get restorePlacesChanged => 'Places that change';
+
+  @override
+  String restoreListTasks(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'With $count tasks',
+      one: 'With 1 task',
+      zero: 'No tasks',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String restoreReordered(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count tasks move back to their earlier positions.',
+      one: '1 task moves back to its earlier position.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String restoreMore(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'and $count more',
+      one: 'and 1 more',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String restoreRenamed(String name) {
+    return 'Now called “$name”';
+  }
+
+  @override
+  String get restoreLooks => 'Colour or symbol';
+
+  @override
+  String get restoreAspectTitle => 'Title';
+
+  @override
+  String get restoreAspectNotes => 'Notes';
+
+  @override
+  String get restoreAspectDate => 'Date';
+
+  @override
+  String get restoreAspectPriority => 'Priority';
+
+  @override
+  String get restoreAspectReopened => 'open again';
+
+  @override
+  String get restoreAspectCompleted => 'done';
+
+  @override
+  String get restoreAspectList => 'List';
+
+  @override
+  String get restoreAspectParent => 'Nesting';
+
+  @override
+  String get restoreAspectAttachments => 'Attachments';
+
+  @override
+  String get restoreAspectLocation => 'Place';
+
+  @override
+  String get restoreAspectRepeat => 'Repeat';
+
+  @override
+  String get restoreAspectHidden => 'Hiding';
+
+  @override
+  String get restoreConfirm => 'Restore this state';
+
+  @override
+  String restoreDone(String time) {
+    return 'State restored: $time';
+  }
+
+  @override
+  String get restoreBackupFailed =>
+      'The current state could not be saved, so nothing was changed.';
 
   @override
   String get googleImport => 'Import from Google Tasks …';

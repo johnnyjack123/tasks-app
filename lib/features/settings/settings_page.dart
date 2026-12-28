@@ -5,6 +5,7 @@ import '../../design/design.dart';
 import '../../l10n/app_localizations.dart';
 import '../../platform/file_dialogs.dart';
 import '../backup/backup.dart';
+import '../backup/backups_page.dart';
 import '../google/google_client_controller.dart';
 import '../google/google_import_page.dart';
 import '../reminders/reminder_scheduler.dart';
@@ -12,6 +13,7 @@ import '../reminders/reminder_settings_section.dart';
 import '../reminders/place_watch_section.dart';
 import '../reminders/geofences.dart';
 import '../reminders/place_log_section.dart';
+import '../reminders/saved_places.dart';
 import '../reminders/saved_places_section.dart';
 import '../reminders/windows_places.dart';
 import '../shell/shell_page.dart';
@@ -370,8 +372,9 @@ class _DataSection extends StatelessWidget {
   Future<void> _export(BuildContext context) async {
     final l10n = AppLocalizations.of(context);
     final now = store.now();
+    final places = TaskServices.maybeOf(context)?.savedPlaces;
     final saved = await FileDialogs.saveText(
-      exportBackup(store, now: now),
+      exportBackup(store, now: now, places: places?.places),
       suggestedName: backupFileName(now),
       kind: jsonFiles,
     );
@@ -382,14 +385,22 @@ class _DataSection extends StatelessWidget {
 
   Future<void> _import(BuildContext context) async {
     final l10n = AppLocalizations.of(context);
+    final places = TaskServices.maybeOf(context)?.savedPlaces;
     final text = await FileDialogs.openText(jsonFiles);
     if (text == null || !context.mounted) return;
-    AppToastHost.show(context, message: _importFrom(text, l10n));
+    AppToastHost.show(context, message: _importFrom(text, l10n, places));
   }
 
-  String _importFrom(String text, AppLocalizations l10n) {
+  String _importFrom(
+    String text,
+    AppLocalizations l10n,
+    SavedPlacesController? places,
+  ) {
     try {
-      return importMessage(l10n, importBackup(store, parseBackup(text)));
+      return importMessage(
+        l10n,
+        importBackup(store, parseBackup(text), places: places),
+      );
     } on BackupTooNewException {
       return l10n.backupTooNew;
     } on FormatException {
@@ -400,10 +411,22 @@ class _DataSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final backups = TaskServices.maybeOf(context)?.backups;
     return AppFormSection(
       header: l10n.dataSection,
       footer: l10n.backupHint,
       children: [
+        if (backups != null)
+          ListenableBuilder(
+            listenable: backups,
+            builder: (context, _) => AppFormRow(
+              leading: _badge(AppIcons.backups, AppHue.teal),
+              title: l10n.autoBackupTitle,
+              value: autoBackupValue(l10n, backups.settings),
+              chevron: true,
+              onPressed: () => showBackups(context, backups: backups),
+            ),
+          ),
         AppFormRow(
           leading: _badge(AppIcons.exportFile, AppHue.green),
           title: l10n.backupExport,

@@ -1,5 +1,6 @@
 /// Backups as JSON files: every list and task with the fields this app
-/// shows, readable by people and by later versions of the app.
+/// shows, and the saved places, readable by people and by later versions of
+/// the app.
 ///
 /// Sync state (server URLs, etags) stays out. A restored task keeps its id,
 /// which is its iCalendar UID, so the server recognises it.
@@ -8,6 +9,7 @@ library;
 import 'dart:convert';
 
 import '../../l10n/app_localizations.dart';
+import '../reminders/saved_places.dart';
 import '../tasks/data/task_store.dart';
 import '../tasks/domain/models.dart';
 
@@ -22,16 +24,33 @@ final class BackupTooNewException extends FormatException {
 
 /// What a backup file holds.
 class BackupContents {
-  const BackupContents({required this.lists, required this.tasks});
+  const BackupContents({
+    required this.lists,
+    required this.tasks,
+    this.places,
+    this.exportedAt,
+  });
 
   final List<TaskList> lists;
   final List<Task> tasks;
+
+  /// Null in backups from before 0.23.0, which did not hold the places: a
+  /// restore then leaves the saved places as they are.
+  final List<SavedPlace>? places;
+
+  final DateTime? exportedAt;
 }
 
 /// The file name a backup is offered under, e.g. `Tasks-Backup-2026-12-10.json`.
 String backupFileName(DateTime now) => 'Tasks-Backup-${_date(now)}.json';
 
-String exportBackup(TaskStore store, {required DateTime now}) {
+/// [places] go in when given; the backups of 0.23.0 on hold them, and
+/// earlier versions read such a file and ignore them.
+String exportBackup(
+  TaskStore store, {
+  required DateTime now,
+  List<SavedPlace>? places,
+}) {
   final tasks = [for (final list in store.lists) ...store.tasksOf(list.id)];
   return const JsonEncoder.withIndent('  ').convert({
     'format': _format,
@@ -71,8 +90,24 @@ String exportBackup(TaskStore store, {required DateTime now}) {
           if (task.hiddenUntilDue) 'hiddenUntilDue': true,
         },
     ],
+    if (places != null)
+      'places': [
+        // Without the time of the last change, which only the sync needs:
+        // two backups of the same places are then the same text.
+        for (final place in places) place.toJson()..remove('modified'),
+      ],
   });
 }
+
+/// [backup] without the time it was written, to compare two backups by
+/// what they hold.
+String backupWithoutTime(String backup) =>
+    backup.replaceFirst(_exportedAtLine, '');
+
+final _exportedAtLine = RegExp(
+  r'^\s*"exportedAt": "[^"]*",?\n',
+  multiLine: true,
+);
 
 /// Reads a file written by [exportBackup].
 ///
@@ -100,7 +135,22 @@ BackupContents parseBackup(String text) {
       for (final item in json['tasks']! as List<Object?>)
         ?_taskFrom(item! as Map<String, Object?>),
     ];
-    return BackupContents(lists: lists, tasks: tasks);
+    final places = switch (json['places']) {
+      final List<Object?> items => [
+        for (final item in items)
+          SavedPlace.fromJson(item! as Map<String, Object?>),
+      ],
+      _ => null,
+    };
+    return BackupContents(
+      lists: lists,
+      tasks: tasks,
+      places: places,
+      exportedAt: switch (json['exportedAt']) {
+        final String at => DateTime.tryParse(at)?.toLocal(),
+        _ => null,
+      },
+    );
   } on TypeError {
     throw const FormatException('damaged');
   }
@@ -111,8 +161,17 @@ typedef ImportCount = ({int lists, int tasks});
 
 /// Adds what [contents] holds and the store does not, by id; nothing here
 /// is changed or removed, so importing the same backup twice adds nothing.
-ImportCount importBackup(TaskStore store, BackupContents contents) =>
-    store.insertMissing(lists: contents.lists, tasks: contents.tasks);
+/// Saved places come along into [places] the same way.
+ImportCount importBackup(
+  TaskStore store,
+  BackupContents contents, {
+  SavedPlacesController? places,
+}) {
+  if (contents.places case final saved? when places != null) {
+    places.insertMissing(saved);
+  }
+  return store.insertMissing(lists: contents.lists, tasks: contents.tasks);
+}
 
 /// The toast after an import: what it added, or that nothing was new.
 String importMessage(AppLocalizations l10n, ImportCount added) =>

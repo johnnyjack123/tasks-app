@@ -602,7 +602,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get backupHint =>
-      'Eine Datei mit allen Listen und Aufgaben. Beim Import kommt nur hinzu, was fehlt; nichts wird geändert oder gelöscht.';
+      'Eine Datei mit allen Listen, Aufgaben und Orten. Beim Import kommt nur hinzu, was fehlt; nichts wird geändert oder gelöscht.';
 
   @override
   String get backupSaved => 'Backup gespeichert';
@@ -635,6 +635,209 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get backupTooNew =>
       'Dieses Backup stammt aus einer neueren Version von Tasks. Aktualisiere zuerst die App.';
+
+  @override
+  String get autoBackupTitle => 'Automatische Backups';
+
+  @override
+  String get autoBackupOff => 'Aus';
+
+  @override
+  String get autoBackupIntro =>
+      'Sichert alle Listen, Aufgaben und Orte regelmäßig in einen Ordner auf diesem Gerät, damit du zu einem früheren Stand zurückkehren kannst. Das stellst du auf jedem Gerät selbst ein.';
+
+  @override
+  String get autoBackupSwitch => 'Automatisch sichern';
+
+  @override
+  String get autoBackupEvery => 'Häufigkeit';
+
+  @override
+  String get autoBackupHourly => 'Stündlich';
+
+  @override
+  String get autoBackupDaily => 'Täglich';
+
+  @override
+  String get autoBackupWeekly => 'Wöchentlich';
+
+  @override
+  String get autoBackupKeep => 'Aufbewahren';
+
+  @override
+  String get autoBackupKeepWeek => '1 Woche';
+
+  @override
+  String get autoBackupKeepMonth => '1 Monat';
+
+  @override
+  String get autoBackupKeepQuarter => '3 Monate';
+
+  @override
+  String get autoBackupKeepYear => '1 Jahr';
+
+  @override
+  String get autoBackupFolder => 'Ordner';
+
+  @override
+  String get autoBackupFolderPick => 'Anderen Ordner wählen …';
+
+  @override
+  String get autoBackupFooter =>
+      'Ein neues Backup entsteht nur, wenn sich seit dem letzten etwas geändert hat. Ältere werden gelöscht, das neueste bleibt immer.';
+
+  @override
+  String get autoBackupNow => 'Jetzt sichern';
+
+  @override
+  String get autoBackupUnreachable => 'Der Backup-Ordner ist nicht erreichbar.';
+
+  @override
+  String autoBackupLast(String time) {
+    return 'Letztes Backup: $time';
+  }
+
+  @override
+  String get autoBackupNone => 'Noch keine Backups in diesem Ordner.';
+
+  @override
+  String get restore => 'Wiederherstellen';
+
+  @override
+  String get restoreFooter =>
+      'Vor dem Wiederherstellen siehst du, was sich ändert. Der aktuelle Stand wird vorher gesichert, so lässt sich auch das rückgängig machen.';
+
+  @override
+  String get restoreFromFile => 'Aus Datei wiederherstellen …';
+
+  @override
+  String get backupBeforeRestore => 'Vor einer Wiederherstellung gesichert';
+
+  @override
+  String restoreIntro(String time) {
+    return 'Stand: $time. So ändern sich deine Listen und Aufgaben, mit Nextcloud auch auf deinen anderen Geräten:';
+  }
+
+  @override
+  String get restoreNoChange =>
+      'Dieses Backup entspricht dem aktuellen Stand. Es gibt nichts wiederherzustellen.';
+
+  @override
+  String get restoreListsBack => 'Listen, die wiederkommen';
+
+  @override
+  String get restoreListsGone => 'Listen, die gelöscht werden';
+
+  @override
+  String get restoreListsChanged => 'Listen, die sich ändern';
+
+  @override
+  String get restoreTasksBack => 'Aufgaben, die wiederkommen';
+
+  @override
+  String get restoreTasksGone => 'Aufgaben, die gelöscht werden';
+
+  @override
+  String get restoreTasksChanged => 'Aufgaben, die sich ändern';
+
+  @override
+  String get restorePlacesBack => 'Orte, die wiederkommen';
+
+  @override
+  String get restorePlacesGone => 'Orte, die gelöscht werden';
+
+  @override
+  String get restorePlacesChanged => 'Orte, die sich ändern';
+
+  @override
+  String restoreListTasks(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Mit $count Aufgaben',
+      one: 'Mit 1 Aufgabe',
+      zero: 'Ohne Aufgaben',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String restoreReordered(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count Aufgaben stehen wieder an ihrer früheren Stelle.',
+      one: '1 Aufgabe steht wieder an ihrer früheren Stelle.',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String restoreMore(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'und $count weitere',
+      one: 'und 1 weitere',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String restoreRenamed(String name) {
+    return 'Heißt jetzt „$name“';
+  }
+
+  @override
+  String get restoreLooks => 'Farbe oder Symbol';
+
+  @override
+  String get restoreAspectTitle => 'Titel';
+
+  @override
+  String get restoreAspectNotes => 'Notizen';
+
+  @override
+  String get restoreAspectDate => 'Datum';
+
+  @override
+  String get restoreAspectPriority => 'Priorität';
+
+  @override
+  String get restoreAspectReopened => 'wieder offen';
+
+  @override
+  String get restoreAspectCompleted => 'erledigt';
+
+  @override
+  String get restoreAspectList => 'Liste';
+
+  @override
+  String get restoreAspectParent => 'Einordnung';
+
+  @override
+  String get restoreAspectAttachments => 'Anhänge';
+
+  @override
+  String get restoreAspectLocation => 'Ort';
+
+  @override
+  String get restoreAspectRepeat => 'Wiederholung';
+
+  @override
+  String get restoreAspectHidden => 'Ausblenden';
+
+  @override
+  String get restoreConfirm => 'Diesen Stand wiederherstellen';
+
+  @override
+  String restoreDone(String time) {
+    return 'Stand wiederhergestellt: $time';
+  }
+
+  @override
+  String get restoreBackupFailed =>
+      'Der aktuelle Stand ließ sich nicht sichern, darum wurde nichts geändert.';
 
   @override
   String get googleImport => 'Aus Google Tasks importieren …';

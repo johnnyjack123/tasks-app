@@ -324,7 +324,7 @@
   },
   "backupExport": "Export backup …",
   "backupImport": "Import backup …",
-  "backupHint": "A file with all lists and tasks. Importing only adds what is missing; nothing is changed or deleted.",
+  "backupHint": "A file with all lists, tasks and places. Importing only adds what is missing; nothing is changed or deleted.",
   "backupSaved": "Backup saved",
   "importAdded": "{lists, plural, =0{} =1{1 list and } other{{lists} lists and }}{tasks, plural, =0{no tasks} =1{1 task} other{{tasks} tasks}} added",
   "@importAdded": {
@@ -341,6 +341,114 @@
   "importNothingNew": "Nothing new: everything is here already",
   "backupNotReadable": "This file is not a backup of Tasks.",
   "backupTooNew": "This backup is from a newer version of Tasks. Update the app first.",
+  "autoBackupTitle": "Automatic backups",
+  "autoBackupOff": "Off",
+  "@autoBackupOff": {
+    "description": "Value of the automatic backups row while they are off."
+  },
+  "autoBackupIntro": "Saves all lists, tasks and places regularly to a folder on this device, so you can go back to an earlier state. Each device is set up on its own.",
+  "autoBackupSwitch": "Back up automatically",
+  "autoBackupEvery": "Frequency",
+  "autoBackupHourly": "Hourly",
+  "autoBackupDaily": "Daily",
+  "autoBackupWeekly": "Weekly",
+  "autoBackupKeep": "Keep for",
+  "autoBackupKeepWeek": "1 week",
+  "autoBackupKeepMonth": "1 month",
+  "autoBackupKeepQuarter": "3 months",
+  "autoBackupKeepYear": "1 year",
+  "autoBackupFolder": "Folder",
+  "autoBackupFolderPick": "Choose another folder …",
+  "autoBackupFooter": "A new backup is only made when something changed since the last one. Older ones are deleted; the newest always stays.",
+  "autoBackupNow": "Back up now",
+  "autoBackupUnreachable": "The backup folder cannot be reached.",
+  "autoBackupLast": "Last backup: {time}",
+  "@autoBackupLast": {
+    "description": "E.g. \"Last backup: Today, 14:30\".",
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "autoBackupNone": "No backups in this folder yet.",
+  "restore": "Restore",
+  "restoreFooter": "Before restoring, you see what changes. The current state is saved first, so that can be undone too.",
+  "restoreFromFile": "Restore from file …",
+  "backupBeforeRestore": "Saved before a restore",
+  "restoreIntro": "State: {time}. This is how your lists and tasks change, with Nextcloud also on your other devices:",
+  "@restoreIntro": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "restoreNoChange": "This backup matches the current state. There is nothing to restore.",
+  "restoreListsBack": "Lists that come back",
+  "restoreListsGone": "Lists that are deleted",
+  "restoreListsChanged": "Lists that change",
+  "restoreTasksBack": "Tasks that come back",
+  "restoreTasksGone": "Tasks that are deleted",
+  "restoreTasksChanged": "Tasks that change",
+  "restorePlacesBack": "Places that come back",
+  "restorePlacesGone": "Places that are deleted",
+  "restorePlacesChanged": "Places that change",
+  "restoreListTasks": "{count, plural, =0{No tasks} =1{With 1 task} other{With {count} tasks}}",
+  "@restoreListTasks": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "restoreReordered": "{count, plural, =1{1 task moves back to its earlier position.} other{{count} tasks move back to their earlier positions.}}",
+  "@restoreReordered": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "restoreMore": "{count, plural, =1{and 1 more} other{and {count} more}}",
+  "@restoreMore": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "restoreRenamed": "Now called “{name}”",
+  "@restoreRenamed": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "restoreLooks": "Colour or symbol",
+  "restoreAspectTitle": "Title",
+  "restoreAspectNotes": "Notes",
+  "restoreAspectDate": "Date",
+  "restoreAspectPriority": "Priority",
+  "restoreAspectReopened": "open again",
+  "restoreAspectCompleted": "done",
+  "restoreAspectList": "List",
+  "restoreAspectParent": "Nesting",
+  "restoreAspectAttachments": "Attachments",
+  "restoreAspectLocation": "Place",
+  "restoreAspectRepeat": "Repeat",
+  "restoreAspectHidden": "Hiding",
+  "restoreConfirm": "Restore this state",
+  "restoreDone": "State restored: {time}",
+  "@restoreDone": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "restoreBackupFailed": "The current state could not be saved, so nothing was changed.",
   "googleImport": "Import from Google Tasks …",
   "googleImportTitle": "Import from Google Tasks",
   "googleImportIntro": "Reads your lists and tasks from Google once. Here it only adds; Google stays as it is.",

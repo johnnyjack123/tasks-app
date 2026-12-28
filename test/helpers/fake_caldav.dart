@@ -50,6 +50,10 @@ class FakeCalDav {
   /// `METHOD path` of every request, for checking what the sync sent.
   final requests = <String>[];
 
+  /// Runs before each request is answered, with `METHOD path`: for what
+  /// the user does while a sync is on its way.
+  void Function(String request)? beforeAnswer;
+
   /// Answer the next PUT with 412, as if another client saved first.
   int conflictsBeforePut = 0;
 
@@ -259,6 +263,7 @@ class FakeCalDav {
     final body = utf8.decode(bytes, allowMalformed: true);
     final path = Uri.decodeFull(request.uri.path);
     requests.add('${request.method} $path');
+    beforeAnswer?.call('${request.method} $path');
     final response = request.response;
     final expected = 'Basic ${base64.encode(utf8.encode('$user:$password'))}';
     if (request.headers.value(HttpHeaders.authorizationHeader) != expected) {

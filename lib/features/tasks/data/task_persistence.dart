@@ -482,6 +482,9 @@ class TaskPersistence implements TaskStoreSink {
 
   /// The deletion of a list reached the server, which took its tasks along.
   void purgeList(String id) {
+    if (_lists.containsKey(id) && !_deletedListIds.contains(id)) {
+      return _uploadAnew(id);
+    }
     _deletedListIds.remove(id);
     _enqueue(() async {
       await (_db.delete(
@@ -491,6 +494,43 @@ class TaskPersistence implements TaskStoreSink {
         _db.listRecords,
       )..where((l) => l.id.equals(id) & l.deleted)).go();
     });
+  }
+
+  /// The deletion of list [id] was undone while it reached the server: the
+  /// calendar is gone, so the list and its tasks count as never uploaded
+  /// and go up anew. Kept as they were, the next sync would find their
+  /// calendar missing and drop them.
+  void _uploadAnew(String id) {
+    _listDirty[id] = _allListFields;
+    for (final task in _tasks.values) {
+      if (task.listId == id) _taskDirty[task.id] = _allTaskFields;
+    }
+    _enqueue(
+      () => _db.transaction(() async {
+        await (_db.delete(
+          _db.taskRecords,
+        )..where((t) => t.listId.equals(id) & t.deleted)).go();
+        await (_db.update(
+          _db.taskRecords,
+        )..where((t) => t.listId.equals(id))).write(
+          TaskRecordsCompanion(
+            href: const Value(null),
+            etag: const Value(null),
+            baseIcs: const Value(null),
+            dirtyFields: Value(_allTaskFields),
+          ),
+        );
+        await (_db.update(
+          _db.listRecords,
+        )..where((l) => l.id.equals(id))).write(
+          ListRecordsCompanion(
+            remoteHref: const Value(null),
+            syncToken: const Value(null),
+            dirtyFields: Value(_allListFields),
+          ),
+        );
+      }),
+    );
   }
 
   /// Calendars that hold events as well, whose list the user deleted here:

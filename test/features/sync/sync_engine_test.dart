@@ -320,6 +320,27 @@ void main() {
     expect(store.lists, isEmpty);
   });
 
+  test('a list deletion undone while it reaches the server is made '
+      'again, with its tasks', () async {
+    final list = store.addList(name: 'Alt');
+    store.addTask(listId: list.id, title: 'Steuer');
+    await sync();
+    final deleted = store.deleteList(list.id)!;
+    // The undo lands while the calendar is being deleted.
+    server.beforeAnswer = (request) {
+      if (request.startsWith('DELETE ')) store.restoreList(deleted);
+    };
+    await sync();
+    server.beforeAnswer = null;
+    expect(store.lists.single.name, 'Alt');
+
+    await sync();
+    expect(store.lists.single.name, 'Alt');
+    expect(store.tasksOf(store.lists.single.id).single.title, 'Steuer');
+    expect(server.calendars.values.single.name, 'Alt');
+    expect(server.allResources, hasLength(1));
+  });
+
   test('another account gets everything as new', () async {
     final list = store.addList(name: 'Privat');
     store.addTask(listId: list.id, title: 'Steuer');

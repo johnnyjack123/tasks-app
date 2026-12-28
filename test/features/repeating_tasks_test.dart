@@ -8,6 +8,7 @@ import 'package:todo_app/features/reminders/geofences.dart';
 import 'package:todo_app/features/reminders/reminder_plan.dart';
 import 'package:todo_app/features/sync/ics/ics.dart';
 import 'package:todo_app/features/sync/ics/vtodo.dart';
+import 'package:todo_app/features/shell/sidebar.dart';
 import 'package:todo_app/features/sync/merge.dart';
 import 'package:todo_app/features/tasks/data/task_database.dart';
 import 'package:todo_app/features/tasks/data/task_persistence.dart';
@@ -646,6 +647,31 @@ void main() {
           .where((t) => t.title == task.title),
       hasLength(1),
     );
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+  testWidgets('a tick still showing when its list is left counts, '
+      'without a rebuild while the list is taken down', (tester) async {
+    final store = await pumpTestApp(tester);
+    final task = store.smartTasks(SmartList.today).first;
+    store.updateTask(task.id, recurrence: weekly);
+    final due = store.taskById(task.id)!.dueDate!;
+    await tapSidebar(tester, store.listById(task.listId)!.name);
+
+    await tester.tap(
+      find.bySemanticsLabel('„${task.title}“ als erledigt markieren'),
+    );
+    await tester.pump();
+    expect(store.taskById(task.id)!.dueDate, due);
+    // To another list before it moves on; the list it was in goes once
+    // its exit is over, well before the tick would move it on.
+    await tester.tap(
+      find.descendant(of: find.byType(Sidebar), matching: find.text('Geplant')),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pump();
+    expect(store.taskById(task.id)!.dueDate, isNot(due));
+    expect(store.taskById(task.id)!.isCompleted, isFalse);
   }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
   testWidgets('a ticked-off task waits in Scheduled at its next date, '

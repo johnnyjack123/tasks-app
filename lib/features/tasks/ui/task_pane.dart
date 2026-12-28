@@ -479,10 +479,13 @@ class _TaskListBodyState extends State<_TaskListBody>
     for (final pin in _flagPins.values) {
       pin.timer.cancel();
     }
-    // Leaving the view does not take back a tick.
+    // Leaving the view does not take back a tick. The store tells its
+    // listeners, which must not rebuild while the tree is being torn down
+    // (unmounting locks it), so once that is over.
+    final store = _store;
     for (final id in _ticking.keys.toList()) {
       _ticking.remove(id)!.timer.cancel();
-      _store.completeOccurrence(id);
+      scheduleMicrotask(() => store.completeOccurrence(id));
     }
     final flight = _flightEntry;
     _flightEntry = null;

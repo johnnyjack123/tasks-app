@@ -650,6 +650,16 @@ String _trimSlash(String path) =>
     path.endsWith('/') ? path.substring(0, path.length - 1) : path;
 
 String _lastSegment(String href) {
-  final segments = Uri.parse(href).pathSegments.where((s) => s.isNotEmpty);
-  return segments.isEmpty ? href : Uri.decodeComponent(segments.last);
+  try {
+    final segments = Uri.parse(href).pathSegments.where((s) => s.isNotEmpty);
+    // Decoded already: decoding again threw on a `%` in a name ("100%
+    // Rabatt.pdf" in the user's files stopped every sync) and misread
+    // `a%2541` as `aA`.
+    return segments.isEmpty ? href : segments.last;
+  } on FormatException {
+    // An escape that is not UTF-8: the raw name, which matches nothing the
+    // app makes.
+    final raw = href.split('/').where((s) => s.isNotEmpty);
+    return raw.isEmpty ? href : raw.last;
+  }
 }

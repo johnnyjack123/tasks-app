@@ -40,6 +40,13 @@ void main() {
       // Into the folder and out again.
       expect(allows('$files/Tasks%20(2)/../Documents/a.pdf'), isFalse);
       expect(allows('$files/Tasks%20(2)/%2E%2E/Documents/a.pdf'), isFalse);
+      // Slashes inside one segment, for a server that decodes them first.
+      expect(allows('$files/Tasks%20(2)/..%2F..%2FDocuments%2Fa.pdf'), isFalse);
+      expect(allows('$files/Tasks%20(2)/..%5CDocuments%5Ca.pdf'), isFalse);
+    });
+
+    test('a name that is not UTF-8 is refused, not a crash', () {
+      expect(allows('$files/Tasks%20(2)/caf%E9.pdf'), isFalse);
     });
 
     test('lets the top of the files be listed, not changed', () {
@@ -161,6 +168,15 @@ void main() {
         'Tasks/',
         'Tasks/shopping.txt',
       ]);
+    });
+
+    test('a % in a name at the top of the files is no trouble', () async {
+      server.putFile('100% Rabatt.pdf', 'pdf');
+      expect(await setUpAppFolder(fresh), 'Tasks');
+      final top = await DavClient(
+        server.account,
+      ).folderContents(FakeCalDav.filesHome);
+      expect(top!.files, contains('100% Rabatt.pdf'));
     });
 
     test('takes no file of the name for a folder', () async {

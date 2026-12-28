@@ -111,8 +111,17 @@ class FileGuard {
     } on ArgumentError {
       // Not decodable: nothing the app makes.
       return false;
+    } on FormatException {
+      // An escape that is not UTF-8: nothing the app makes either.
+      return false;
     }
-    if (segments.any((s) => s == '.' || s == '..')) return false;
+    // `..%2F` decodes to one segment `../`, which a server or proxy that
+    // decodes before resolving would follow upward.
+    if (segments.any(
+      (s) => s.split(RegExp(r'[/\\]')).any((p) => p == '.' || p == '..'),
+    )) {
+      return false;
+    }
     if (segments.contains('public.php')) return false;
     // Wherever the server is installed: at its address, or wherever on the
     // host a redirect led.

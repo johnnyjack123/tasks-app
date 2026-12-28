@@ -160,8 +160,8 @@ None.
 ## Verification state
 
 - 0.23.0: analyze clean; `flutter test -j 3` 596 passed, 2 skipped, goldens unchanged; kotlinc type checks of `GeofenceReminders.kt` and
-  `DocumentSaver.kt`; MSVC `/Zs` of `windows/runner/main.cpp`; Linux C++ only in CI. Not run on a
-  device.
+  `DocumentSaver.kt`; MSVC `/Zs` of `windows/runner/main.cpp`. Release run 52301320545 all green
+  (Linux C++ built, keyring test against gnome-keyring passed), 7 assets. Not run on a device.
 
 - 0.22.0: 536 passed, run 50868698047; 0.21.0: 532, run 50682622388; 0.17–0.20: 510–532 passed, all
   released by CI, Kotlin type-checked with kotlinc (android-37, Play services jars from the Gradle

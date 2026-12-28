@@ -21,7 +21,12 @@ Future<Task?> showQuickAdd(
   required QuickAddTarget target,
 }) async {
   final draft = await showQuickAddDraft(context, store: store, target: target);
-  return draft?.addTo(store);
+  if (draft == null) return null;
+  // A sync may have deleted the list while the sheet was open; a task in
+  // no list would show nowhere. The first list takes it instead.
+  if (store.listById(draft.listId) != null) return draft.addTo(store);
+  final first = store.lists.firstOrNull;
+  return first == null ? null : draft.withList(first.id).addTo(store);
 }
 
 /// Asks for a new task like [showQuickAdd], but leaves adding it to the
@@ -89,6 +94,17 @@ class QuickAddDraft {
   /// The task's id, when it has to be known before it is added; else the
   /// store picks one.
   final String? id;
+
+  /// This draft for the list [listId].
+  QuickAddDraft withList(String listId) => QuickAddDraft(
+    id: id,
+    listId: listId,
+    title: title,
+    notes: notes,
+    due: due,
+    time: time,
+    flagged: flagged,
+  );
 
   /// This draft as the task with [id].
   QuickAddDraft withId(String id) => QuickAddDraft(

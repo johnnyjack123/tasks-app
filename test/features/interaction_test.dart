@@ -585,6 +585,25 @@ void main() {
       expect(find.text('Speichern'), findsNothing);
     }, variant: touch);
 
+    testWidgets('a list deleted while the + sheet is open leaves the task '
+        'to the first list', (tester) async {
+      final store = await pumpTestApp(tester);
+      final empty = store.addList(name: 'Leer', color: ListColor.green);
+      await tester.pumpAndSettle();
+      await tapSidebar(tester, 'Leer');
+      await tester.tap(find.bySemanticsLabel('Neue Aufgabe'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(EditableText).last, 'Zwiebeln');
+      // As a sync from another device would.
+      store.deleteList(empty.id);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Speichern'));
+      await tester.pumpAndSettle();
+
+      final added = store.allTasks.singleWhere((t) => t.title == 'Zwiebeln');
+      expect(added.listId, store.lists.first.id);
+    }, variant: touch);
+
     group('on a phone', () {
       const phone = Size(390, 760);
 

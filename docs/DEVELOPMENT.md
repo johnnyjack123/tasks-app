@@ -4,8 +4,8 @@ How the app is built, run, released and put together; the [README](../README.md)
 Flutter, Windows first, Android second; macOS, Linux and iOS from the same code base.
 
 Status: lists, subtasks, due dates with optional times, details panel, drag & drop (mouse and touch)
-and keyboard control work and are stored in SQLite. Backups go to a JSON file, and Google Tasks can be
-imported (Settings → Data). Completed tasks move into a collapsible "Completed" section at the end of each list,
+and keyboard control work and are stored in SQLite. Backups go to a JSON file, by hand or on a schedule,
+and Google Tasks and Microsoft To Do can be imported (Settings → Data, Import). Completed tasks move into a collapsible "Completed" section at the end of each list,
 flagged tasks lead their list, and a ticked task shows a toast with **Undo**. Links in titles and notes
 open in the browser. New tasks go to the top, right under the "New task" field above the list. A row
 shows at most two lines of title and of notes, the end of the second fading out (`AppTextEndFade`);
@@ -49,7 +49,8 @@ cache keyed by the Flutter version, the Gradle files and `pubspec.lock`, so each
 downloaded once: fetched on every build, they ran into Maven Central's rate limit (HTTP 429, a failed
 APK job; "Re-run failed jobs" helps). Started by hand from the Actions tab, it
 builds a branch and keeps the files as run artifacts instead. `.github/workflows/ci.yml` runs analysis
-and tests on every push to `main`.
+and tests on every push to `main`. Both workflows read only; the release job alone may write, so build
+code of a dependency in any other job cannot push or change a release.
 
 The Windows build is packed (`tool/package_windows.ps1`) twice: a zip with `install.ps1` and a
 double-clickable `Install.cmd`, and `Tasks-<version>-windows-<arch>-setup.exe`, the same as a
@@ -135,8 +136,8 @@ wheel. Desktops have no haptics.
 
 The settings are a page of their own (`pushAppPage`, `ShellPage`) with grouped rows as on iOS
 (`AppFormSection`): the Nextcloud account, language and display options chosen from menus, reminders,
-backups, the Google import and the app's version. Connecting Nextcloud and the Google import are pages
-too. Escape, the back button and, on touch, a swipe toward the end go back.
+backups, the imports and the app's version. Connecting Nextcloud, the automatic backups and the Google
+import are pages too. Escape, the back button and, on touch, a swipe toward the end go back.
 
 Pages run past their ends and spring back, as on iOS. On desktops the band is stiffer
 (`DesktopBouncingScrollPhysics`) and built for a touchpad, which Windows reports in steps of 30 to 60
@@ -386,6 +387,13 @@ details into Explorer (`windows/runner/file_drag.cpp`, OLE drag and drop). Links
 folder, on other servers or elsewhere in the files, open in the browser and are never fetched with the
 Nextcloud password.
 
+A shared task list lets anyone who can edit it attach files, so names and links from elsewhere are
+handled as untrusted: names are cut to their last segment and cleared of characters Windows refuses
+(`safeFileName`), the cache path must stay in the cache folder, and a backup brings back only http(s)
+links. On Windows a downloaded file of a kind that runs code (`.exe`, `.bat`, `.lnk`, Office files with
+macros and so on) gets the mark browsers give downloads (`Zone.Identifier`, zone 3), so Windows asks
+before running it and Office opens macros switched off.
+
 A file no task links to any more, as its task was deleted (here or on another device) or the
 attachment removed, is deleted from Nextcloud 14 days later, with its task's folder once that is empty
 (`AttachmentCleanup`, after each sync, in the app and in background runs). Until then a task that comes
@@ -444,7 +452,9 @@ do), when location permission was missing, and once a week, as Play services los
 its data is cleared. When location is turned off Play services drops them all
 (`GEOFENCE_NOT_AVAILABLE`); the app then tries again after 30 minutes, as it does after any failed
 registration, doubling the wait up to 12 hours while it keeps failing (it does for good with Google's
-location accuracy off). Each time Android lost the places, the confirmed stays at leaving places go
+location accuracy off). Opening the app with location on and permission given adds what Android lacks
+at once (`MainActivity.onResume`), so switching location back on, or giving the permission in the
+system's settings, does not wait for that retry. Each time Android lost the places, the confirmed stays at leaving places go
 too, since the phone may have left unseen. Android's reports can still come minutes late, more so while
 the phone sleeps; polling the position instead would not help, as Android gives apps in the background a
 new position only a few times an hour.
@@ -538,9 +548,49 @@ package identity (MSIX).
 Settings → Data:
 
 - **Export backup** writes every list and task to a JSON file (`lib/features/backup/backup.dart`), with
-  attachment links and places; files not uploaded yet exist on this device only and are left out.
-- **Import backup** adds what the file has and the app does not, by id. Nothing is changed or deleted, so
-  importing an old backup never undoes later edits, and importing twice adds nothing twice.
+  attachment links and places, and the saved places (from 0.23.0; without their time of change, so the
+  same state is the same text). Files not uploaded yet exist on this device only and are left out.
+- **Import backup** adds what the file has and the app does not, by id, saved places too (not over one
+  of the same name). Nothing is changed or deleted, so importing an old backup never undoes later
+  edits, and importing twice adds nothing twice.
+- **Automatic backups** (a page of their own, `backups_page.dart`), set up per device (`backups.auto`,
+  not synced): hourly, daily or weekly, kept for a week, a month, three months or a year.
+  - `AutoBackup` checks 20 s after the start, every 15 minutes and when the app is hidden; the
+    background sync checks too (`_backUpIfDue`), so a closed app still backs up, though only with a
+    Nextcloud account, as the platforms schedule that run only then. A backup is due when
+    the newest is older than the interval (five minutes early, so the quarter-hour checks do not push
+    an hourly one back), and written only if it differs from the newest (`backupWithoutTime`): a quiet
+    week leaves one file. Older ones than the time to keep are deleted, never the newest.
+  - Names carry the second (`Tasks-Backup-2026-12-28-143005.json`, `…-before-restore.json`); only
+    such names are listed, read or deleted, so a backup exported by hand into the folder stays.
+  - **PC:** a folder of the user's choice, by default `Tasks-Backups/<computer name>` in the documents
+    (OneDrive syncs Windows' documents, and two PCs would take each other's backups for their own;
+    without `xdg-user-dir` on Linux, `~/Documents`). Every access goes
+    through [fsguard](https://github.com/johnnyjack123/fsguard) (`GuardedBackupFolder`): the folder is
+    its only root, with read, create and delete, never modify; each call runs in a short-lived isolate,
+    as fsguard works synchronously. `backup_folder_test.dart` checks the confinement. The rest of the
+    app's file access does not go through fsguard yet.
+  - **Android 10+:** `Download/Tasks-Backups` through the media store (`BackupFiles.kt`), which needs
+    no permission and shows the app only its own files, so the backups stay when the app goes. After a
+    reinstall the app no longer sees the older ones: **Restore from file** reads one through the
+    document picker. Android 9 and older offer no automatic backups. Other apps with access to all
+    files, and a computer on USB, can read the folder; the page says so.
+- **Restore** replaces lists, tasks and saved places with a backup's (`TaskStore.replaceAll`,
+  `SavedPlacesController.replaceAll`), unlike the import, which only adds. List ids are made per
+  device (each names the calendars it finds), task ids are the server's UIDs: a backup list whose id
+  is unknown here takes the list of the same name (`matchListsByName`, the import too), else a
+  backup from another device would delete and remake every calendar. A preview first lists what
+  comes back, goes and changes (`RestorePlan`): tasks of a list that comes back or goes count with it,
+  a task that only moved shows in a count, and the preview is worked out again on every change while
+  open. The restore backs up the current state first (`…-before-restore`), so it can be undone; if
+  that fails, nothing changes. With Nextcloud the change reaches the other devices as any edit would,
+  deletions included. A backup from before 0.23.0 holds no places and leaves them alone.
+- **Import from Microsoft To Do** (`lib/features/microsoft/microsoft_todo.dart`) reads the text To Do
+  gives a list as: its name on a line, then one line per task, `❏` open, `✔` done; more indented tasks
+  are steps (subtasks), more indented plain lines notes; markdown boxes and other box characters are
+  read too. A list of the same name (any case) takes the tasks, others become new lists; done tasks come
+  in done as of the import, since the text has no date. Ids derive from list, title and how often the
+  title came before, and a title the list already has is skipped, so importing twice adds nothing twice.
 - **Import from Google Tasks** works the same way, only adding. Google lists whose name exists here (any
   case) fill that list; others become new lists. Two sources:
   - **Takeout** (no setup): at [takeout.google.com](https://takeout.google.com) select only "Tasks",
@@ -599,7 +649,12 @@ The Nextcloud address and user name are stored in the settings table. The app pa
 
 - **Linux:** the desktop's keyring (GNOME Keyring, KWallet) through libsecret and the Secret Service
   (`lib/platform/secret_service_cipher.dart`); the password lives there, encrypted with the login
-  password, and the database only names the keyring item.
+  password, and the database only names the keyring item. A new password is stored as a new item
+  first; the old one is deleted (`SecretCipher.forget`) once the settings name the new one, and on
+  signing out.
+
+Editing the account with the password field left empty keeps the stored password only while the
+address is the one it belongs to, so a typo or a look-alike host never receives it.
 
 macOS and iOS need their own `SecretCipher` (Keychain) before the account settings show there.
 

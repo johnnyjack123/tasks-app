@@ -13,6 +13,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
+import 'http_limits.dart';
 import 'nextcloud_account.dart';
 
 enum LoginFailure {
@@ -207,18 +208,24 @@ class NextcloudLogin {
         )
         ..write(Uri(queryParameters: form.isEmpty ? null : form).query);
       final response = await request.close().timeout(requestTimeout);
-      final body = await response
-          .transform(const Utf8Decoder(allowMalformed: true))
-          .join()
-          .timeout(requestTimeout);
+      final String body;
+      try {
+        body = utf8.decode(
+          await readLimited(response, maxLoginResponse).timeout(requestTimeout),
+          allowMalformed: true,
+        );
+      } on TooLarge {
+        // Not what Nextcloud answers; read as no answer at all.
+        return (0, '');
+      }
       // Mostly from http to https. Dart follows no redirect of a POST.
       final location = response.headers.value(HttpHeaders.locationHeader);
       if (hop < 3 &&
           location != null &&
           const {301, 302, 307, 308}.contains(response.statusCode)) {
         final next = uri.resolve(location);
-        if (next.host == uri.host &&
-            (next.isScheme('https') || !uri.isScheme('https'))) {
+        // The poll's form holds the token that fetches the app password.
+        if (keepsCredentials(uri, next)) {
           uri = next;
           continue;
         }

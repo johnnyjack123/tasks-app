@@ -1,11 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:xml/xml.dart';
 
 import '../sync/app_folder.dart';
 import '../sync/dav_client.dart';
+import '../sync/http_limits.dart';
 import '../sync/nextcloud_account.dart';
 
 /// Files in the user's Nextcloud, through its WebDAV endpoint
@@ -87,10 +89,26 @@ class NextcloudFiles {
   }
 
   /// Downloads [url] to [target], replacing it only once complete.
-  Future<void> download(Uri url, File target) async {
+  ///
+  /// Stops beyond [maxDownload], or the [size] the task names if that is
+  /// more: a server that sends without end must not fill the device. The
+  /// size named is no tighter limit, since the file may have been edited
+  /// in Nextcloud since.
+  Future<void> download(Uri url, File target, {int? size}) async {
     final partial = File('${target.path}.part');
     await partial.parent.create(recursive: true);
-    final status = await _request('GET', url, saveTo: partial);
+    final int status;
+    try {
+      status = await _request(
+        'GET',
+        url,
+        saveTo: partial,
+        limit: max(size ?? 0, maxDownload),
+      );
+    } on Object {
+      if (await partial.exists()) await partial.delete();
+      rethrow;
+    }
     _check('GET', url, status, const {200});
     await partial.rename(target.path);
   }
@@ -150,6 +168,7 @@ class NextcloudFiles {
     Stream<List<int>>? body,
     File? saveTo,
     List<int>? into,
+    int limit = maxDavResponse,
   }) async {
     _guard.check(method, url);
     try {
@@ -163,12 +182,12 @@ class NextcloudFiles {
       if (saveTo != null && response.statusCode == 200) {
         final sink = saveTo.openWrite();
         try {
-          await sink.addStream(response.timeout(timeout));
+          await sink.addStream(limited(response, limit).timeout(timeout));
         } finally {
           await sink.close();
         }
       } else if (into != null) {
-        await response.timeout(timeout).forEach(into.addAll);
+        into.addAll(await readLimited(response, limit).timeout(timeout));
       } else {
         await response.drain<void>().timeout(timeout);
       }
@@ -182,6 +201,8 @@ class NextcloudFiles {
       throw DavException(SyncFailure.offline, error.message);
     } on TimeoutException {
       throw const DavException(SyncFailure.offline, 'timeout');
+    } on TooLarge catch (error) {
+      throw DavException(SyncFailure.server, '$method $url: $error');
     } on HttpException catch (error) {
       throw DavException(SyncFailure.offline, error.message);
     }

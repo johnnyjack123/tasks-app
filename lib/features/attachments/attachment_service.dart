@@ -177,9 +177,10 @@ class AttachmentService extends ChangeNotifier {
     final key = url.toString();
     // A block body: `remove` returns this very future, and whenComplete
     // would wait for it, i.e. for itself.
-    return _downloads[key] ??= _download(url, cached).whenComplete(() {
-      _downloads.remove(key);
-    });
+    return _downloads[key] ??= _download(url, cached, size: attachment.size)
+        .whenComplete(() {
+          _downloads.remove(key);
+        });
   }
 
   /// The file if it is on this device already, without downloading.
@@ -198,13 +199,13 @@ class AttachmentService extends ChangeNotifier {
     return account != null && url != null && NextcloudFiles(account).owns(url);
   }
 
-  Future<File> _download(Uri url, File target) async {
+  Future<File> _download(Uri url, File target, {int? size}) async {
     final account = accounts?.account;
     if (account == null) throw StateError('no account');
     final files = NextcloudFiles(account, client: _client);
     try {
       if (!files.owns(url)) throw StateError('not in this account: $url');
-      await files.download(url, target);
+      await files.download(url, target, size: size);
       await markFromInternet(target);
       notifyListeners();
       return target;

@@ -5,12 +5,12 @@ library;
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:xml/xml.dart';
 
 import '../tasks/domain/models.dart' show newUid;
 import 'app_folder.dart';
+import 'http_limits.dart';
 import 'nextcloud_account.dart';
 
 /// Why talking to the server failed.
@@ -160,20 +160,16 @@ class DavClient {
           request.add(utf8.encode(body));
         }
         final response = await request.close().timeout(timeout);
-        final bytes = await response
-            .fold<BytesBuilder>(BytesBuilder(), (b, chunk) => b..add(chunk))
-            .timeout(timeout);
+        final bytes = await readLimited(
+          response,
+          maxDavResponse,
+        ).timeout(timeout);
 
         // HttpClientResponse.isRedirect only covers GET, HEAD and POST.
         final location = response.headers.value(HttpHeaders.locationHeader);
         if (_redirects.contains(response.statusCode) && location != null) {
           final next = uri.resolve(location);
-          // The credentials go to this server only, and never in plain text
-          // once it spoke TLS.
-          final leaves =
-              next.host != uri.host ||
-              (uri.isScheme('https') && !next.isScheme('https'));
-          if (leaves) {
+          if (!keepsCredentials(uri, next)) {
             throw DavException(SyncFailure.server, 'redirect to $next');
           }
           uri = next;
@@ -190,7 +186,7 @@ class DavClient {
         }
         return DavResponse(
           response.statusCode,
-          utf8.decode(bytes.takeBytes(), allowMalformed: true),
+          utf8.decode(bytes, allowMalformed: true),
           etag: response.headers.value(HttpHeaders.etagHeader),
           location: location,
         );
@@ -202,6 +198,8 @@ class DavClient {
       throw DavException(SyncFailure.offline, error.message);
     } on TimeoutException {
       throw const DavException(SyncFailure.offline, 'timeout');
+    } on TooLarge catch (error) {
+      throw DavException(SyncFailure.server, '$method $uri: $error');
     } on HttpException catch (error) {
       throw DavException(SyncFailure.offline, error.message);
     }

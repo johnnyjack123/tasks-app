@@ -3,12 +3,15 @@ library;
 
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
+
 import '../tasks/data/task_database.dart';
 import '../tasks/data/task_persistence.dart';
 import '../tasks/domain/models.dart';
 import 'calendar_colors.dart';
 import 'dav_client.dart';
 import 'ics/vtodo.dart';
+import 'nextcloud_account.dart';
 
 /// Some items could not be synced, though the rest was. They are tried
 /// again on the next run.
@@ -82,6 +85,34 @@ class SyncEngine {
   /// is read ([_settleMissing]).
   final _missing = <(String, String)>[];
 
+  /// Whether sync data bound to [bound] (`user@server`) belongs to
+  /// [account] all the same: the server's paths name a user whatever the
+  /// case, an account saved before the app learnt the server's id for its
+  /// user was bound under the name it signs in with, and http and https
+  /// reach the same Nextcloud.
+  @visibleForTesting
+  static bool isSameSyncAccount(String bound, NextcloudAccount account) {
+    // The address holds no "@"; a user name may (an email address).
+    final at = bound.lastIndexOf('@');
+    if (at < 0) return false;
+    final user = bound.substring(0, at).toLowerCase();
+    final server = Uri.tryParse(bound.substring(at + 1));
+    return server != null &&
+        _placeOf(server) == _placeOf(account.server) &&
+        {
+          account.user,
+          ?account.userId,
+        }.any((name) => name.toLowerCase() == user);
+  }
+
+  /// [server] without its scheme, and with its port only where one is
+  /// given that is not its scheme's own.
+  static String _placeOf(Uri server) {
+    final port = server.hasPort ? ':${server.port}' : '';
+    final path = server.path.replaceFirst(RegExp(r'/+$'), '');
+    return '${server.host.toLowerCase()}$port$path';
+  }
+
   /// Runs one sync.
   ///
   /// Throws [DavException] when the server cannot be reached or refuses
@@ -89,6 +120,7 @@ class SyncEngine {
   Future<SyncReport> sync() async {
     await local.bindSyncAccount(
       '${dav.account.pathUser}@${dav.account.server}',
+      sameAs: (bound) => isSameSyncAccount(bound, dav.account),
     );
     final snapshot = await local.syncSnapshot();
     for (final row in snapshot.tasks) {

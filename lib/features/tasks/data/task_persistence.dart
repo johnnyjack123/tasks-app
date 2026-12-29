@@ -710,17 +710,28 @@ class TaskPersistence implements TaskStoreSink {
 
   static const _zonesKey = 'sync.zonesReread';
 
-  /// Makes sure the sync data belongs to [account] (server and user): for
-  /// another account, everything counts as never uploaded, so it is copied
-  /// to the new server instead of mixed up with the old one's paths.
-  Future<void> bindSyncAccount(String account) async {
+  /// Makes sure the sync data belongs to [account] (server and user), or
+  /// one it was bound to that [sameAs] calls the same.
+  ///
+  /// For another account the old server's paths go, so that nothing is
+  /// mixed up with them, and what is here counts as never uploaded: what
+  /// the new server lacks goes up; what it has already (a server moved
+  /// with its data) is taken from there, but for changes made here and not
+  /// sent yet. Marking everything changed instead overwrote every task
+  /// there with this device's older copy.
+  Future<void> bindSyncAccount(
+    String account, {
+    bool Function(String bound)? sameAs,
+  }) async {
     await flush();
     const key = 'sync.account';
     final row = await (_db.select(
       _db.settingRecords,
     )..where((s) => s.key.equals(key))).getSingleOrNull();
     if (row?.value == account) return;
-    if (row != null) await _forgetServer();
+    if (row != null && !(sameAs?.call(row.value) ?? false)) {
+      await _forgetServer();
+    }
     await _db
         .into(_db.settingRecords)
         .insertOnConflictUpdate(
@@ -729,12 +740,6 @@ class TaskPersistence implements TaskStoreSink {
   }
 
   Future<void> _forgetServer() {
-    for (final id in _lists.keys) {
-      _listDirty[id] = _allListFields;
-    }
-    for (final id in _tasks.keys) {
-      _taskDirty[id] = _allTaskFields;
-    }
     _deletedListIds.clear();
     _deletedTaskIds.clear();
     return _enqueue(
@@ -747,20 +752,18 @@ class TaskPersistence implements TaskStoreSink {
         await _db
             .update(_db.taskRecords)
             .write(
-              TaskRecordsCompanion(
-                href: const Value(null),
-                etag: const Value(null),
-                baseIcs: const Value(null),
-                dirtyFields: Value(_allTaskFields),
+              const TaskRecordsCompanion(
+                href: Value(null),
+                etag: Value(null),
+                baseIcs: Value(null),
               ),
             );
         await _db
             .update(_db.listRecords)
             .write(
-              ListRecordsCompanion(
-                remoteHref: const Value(null),
-                syncToken: const Value(null),
-                dirtyFields: Value(_allListFields),
+              const ListRecordsCompanion(
+                remoteHref: Value(null),
+                syncToken: Value(null),
               ),
             );
       }),

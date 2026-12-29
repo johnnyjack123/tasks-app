@@ -597,6 +597,81 @@ void main() {
     expect(second.allResources, hasLength(1));
   });
 
+  test('another account takes what its server has already, and sends what '
+      'it lacks', () async {
+    final list = store.addList(name: 'Privat');
+    final tax = store.addTask(listId: list.id, title: 'Steuer');
+    store.addTask(listId: list.id, title: 'Bericht');
+    await sync();
+
+    // A server that has the data already, changed since this device read
+    // it, as after a move of the Nextcloud.
+    final second = await FakeCalDav.start();
+    addTearDown(second.close);
+    final calendar = second.addCalendar('privat', 'Privat');
+    second.putResource(calendar, '${tax.id}.ics', _todo(tax.id, 'Steuer 2026'));
+    await sync(account: second.account);
+
+    expect(store.taskById(tax.id)!.title, 'Steuer 2026');
+    final titles = [
+      for (final ics in second.allResources.values)
+        taskFromIcs(ics, listId: '')!.title,
+    ];
+    expect(titles, unorderedEquals(['Steuer 2026', 'Bericht']));
+  });
+
+  test('the same account under another name or address keeps its sync '
+      'data', () async {
+    final list = store.addList(name: 'Privat');
+    final task = store.addTask(listId: list.id, title: 'Steuer');
+    await sync();
+    editOnServer(task.id, (t) => t.copyWith(title: 'Steuer 2026'));
+
+    // The server's id for the user, in other case: an account saved
+    // before the app asked for that id was bound under its sign-in name.
+    final account = server.account;
+    await sync(
+      account: NextcloudAccount(
+        server: account.server,
+        user: account.user,
+        password: account.password,
+        userId: account.user.toUpperCase(),
+      ),
+    );
+
+    expect(store.taskById(task.id)!.title, 'Steuer 2026');
+    expect(serverTask(task.id)!.title, 'Steuer 2026');
+    expect(copiesOf(task.id), hasLength(1));
+  });
+
+  group('the same account', () {
+    final account = NextcloudAccount(
+      server: Uri.parse('https://cloud.example.com/nextcloud'),
+      user: 'anna@example.com',
+      password: 'x',
+      userId: 'anna',
+    );
+    bool same(String bound) => SyncEngine.isSameSyncAccount(bound, account);
+
+    test('is the same by either name, in any case, over http or https', () {
+      expect(same('anna@https://cloud.example.com/nextcloud'), isTrue);
+      expect(same('Anna@https://Cloud.example.com/nextcloud/'), isTrue);
+      expect(
+        same('anna@example.com@https://cloud.example.com/nextcloud'),
+        isTrue,
+      );
+      expect(same('anna@http://cloud.example.com/nextcloud'), isTrue);
+    });
+
+    test('is another with another user, host, port or path', () {
+      expect(same('bob@https://cloud.example.com/nextcloud'), isFalse);
+      expect(same('anna@https://other.example.com/nextcloud'), isFalse);
+      expect(same('anna@https://cloud.example.com:8443/nextcloud'), isFalse);
+      expect(same('anna@https://cloud.example.com'), isFalse);
+      expect(same('nonsense'), isFalse);
+    });
+  });
+
   test('wrong credentials stop the sync', () async {
     final account = server.account;
     await expectLater(

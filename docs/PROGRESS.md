@@ -177,7 +177,8 @@ None.
 
 - 0.25.1: strict analyze clean locally but for 3.50.4 deprecations; locally 597 passed, the same 42
   failed (SDK); fsguard's bypass scan of `lib` clean; Renovate's and the update check's patterns find
-  the pin. CI: pending. The v0.25.0 tag has no release: CI's analyze (3.44.2) found 17 more dropped
+  the pin. CI run 52542653878 (Flutter 3.44.2) and release run 52542661950 all green, 7 assets.
+  The v0.25.0 tag has no release: CI's analyze (3.44.2) found 17 more dropped
   futures, so `release` was skipped; its builds (all platforms, `fsguard-scan`) were green, run
   52541486794.
 - 0.24.1: analyze clean but for 3.50.4 deprecations; locally 579 passed, 42 failed, the same 42 as

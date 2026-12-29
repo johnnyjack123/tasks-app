@@ -87,10 +87,22 @@ class AppFiles {
 
   /// The database file, checked by the guard: sqlite opens it itself, past
   /// the guard, and keeps its journals beside it.
+  ///
+  /// A guard that refuses it stops the app from opening its tasks. One that
+  /// fails to load at all, on a device fsguard does not know, is reported
+  /// and passed: the path is the app's own, never taken from elsewhere, and
+  /// without the database the app would not start.
   static Future<String> databasePath() async {
     final files = await open();
     try {
       return files.checkedDatabase();
+    } on FsGuardError {
+      rethrow;
+    } on Object catch (error, stack) {
+      FlutterError.reportError(
+        FlutterErrorDetails(exception: error, stack: stack, library: 'files'),
+      );
+      return files.roots.database;
     } finally {
       files.close();
     }

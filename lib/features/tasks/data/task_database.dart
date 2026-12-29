@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart';
 import 'package:drift_flutter/drift_flutter.dart';
-import 'package:path_provider/path_provider.dart';
+
+import '../../../platform/app_files.dart';
 
 part 'task_database.g.dart';
 
@@ -150,13 +151,12 @@ class TaskDatabase extends _$TaskDatabase {
   TaskDatabase(super.executor);
 
   /// Opens the database file in the app's support directory
-  /// (`%APPDATA%` on Windows), not in the user's Documents.
+  /// (`%APPDATA%` on Windows), not in the user's Documents, once the app's
+  /// file guard allows it there.
   factory TaskDatabase.open() => TaskDatabase(
     driftDatabase(
       name: 'tasks',
-      native: const DriftNativeOptions(
-        databaseDirectory: getApplicationSupportDirectory,
-      ),
+      native: const DriftNativeOptions(databasePath: AppFiles.databasePath),
     ),
   );
 

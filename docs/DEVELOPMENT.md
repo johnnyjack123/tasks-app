@@ -385,7 +385,10 @@ before 0.19.0, when the folder was always `Tasks`, is taken over and marked. The
 after signing in, which then names it in a notice (don't rename, move or share it), or at the start of
 the next sync if the server could not then; it is stored with the account (`account.folder`, per
 device) and shown in the account page and the sync footer. Until it is known, nothing in the files is
-read or written; the tasks sync regardless. The first sync of each app start puts a `README.txt` into
+read or written; the tasks sync regardless, whatever the lookup throws (`withAppFolder`: up to 0.22.0 a
+misdecoded folder name stopped every sync of an account without its folder). A folder another user
+shares in (`oc:owner-id` someone else's, compared ignoring case, as an account saved before `userId`
+existed keeps the name as typed; or `S` in `oc:permissions`) is never the app's. The first sync of each app start puts a `README.txt` into
 the folder, in every language of the app (`appFolderReadme` in the ARB files), saying what it is and to
 leave it be; one that is there already, perhaps edited, is never overwritten
 (`ensureAppFolderReadme`).

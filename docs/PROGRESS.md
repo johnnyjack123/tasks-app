@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: 2026-12-28 · v0.24.0: every finding of the first audit fixed; a second audit before 1.0.0_
+_Last updated: 2026-12-29 · v0.24.1: sync outage since 0.22.0 fixed; next fsguard for all local files, then a second audit_
 
 ## Where we are
 
@@ -38,12 +38,16 @@ subtasks, details, drag & drop, Mica/Glass and CalDAV sync it has:
 
 ## Next step
 
-1. The user tests 0.24.0 on their devices: backups and restore, the To Do import, place reminders
+1. The user installs 0.24.1 on every device (the PC still ran 0.22.0 on 2026-12-29) and checks that
+   each syncs again (13 edits waited on the PC) and `Tasks` gets its `.tasks-app` marker.
+2. fsguard for the rest of the app's local files (attachments, settings, places, Linux agent, …), as
+   the user asked on 2026-12-29; only the PC backup folder goes through it so far.
+3. The user tests 0.24.x on their devices: backups and restore, the To Do import, place reminders
    (0.21.0 list), and what 0.24.0 changed: a background sync with the app open (Android), the widget
    at midnight, a move between lists while another device edits, Windows toasts leaving the Action
    Center and a click during a background run. A misbehaving place: the location log.
-2. A second, shorter audit of `v0.23.0..v0.24.0` (independent agents, as the first), then 1.0.0.
-3. Open with the user: a To Do import through Microsoft Graph (dates, repeats, reminders, notes, steps;
+4. A second, shorter audit of `v0.23.0..` (independent agents, as the first), then 1.0.0.
+5. Later, maybe (user, 2026-12-29): a To Do import through Microsoft Graph (dates, repeats, reminders, notes, steps;
    needs their Azure app registration). Their text comes from To Do's "Kopie senden" (Android list
    menu): only the list name and titles with ❏/✔, which the importer reads.
 Still unconfirmed from earlier versions: widget row tap/ticks, attachment cleanup after 14 days,
@@ -55,6 +59,14 @@ Nothing.
 
 ## Decisions made this session
 
+- **Sync outage (0.24.1)**: no device had uploaded since 2026-12-23. Found with read-only probes from a
+  copy of the PC's database against the real server (writes refused, password never printed; kept in
+  the scratchpad `probes/`, never committed): accounts saved before `userId`/`folder` existed look the
+  folder up every sync; up to 0.22.0 two folder names in the user's files threw an `ArgumentError`
+  there (decoded twice, fixed in 0.23.0), outside `withAppFolder`'s `DavException`, so every sync
+  failed. 0.24.0 would then have taken `Tasks` for shared (owner id differs in case from the typed
+  name) and made `Tasks (2)`. Now owners compare ignoring case and any lookup error only defers the
+  folder. `Tasks` holds `data/settings.json` but no marker: no device ever finished the set-up.
 - **Automatic backups (0.23.0)**, the user's request: per device (settings keys not synced), restore =
   replace with an exact preview (which tasks go, come back, change) and a backup of the current state
   first; the user chose a visible folder. Lists of a backup from another device are matched by name
@@ -72,8 +84,6 @@ Nothing.
   whole repository; triage fixed 32 findings in 0.23.0 (one commit each, tests that fail without the
   fix where it could be tested), the rest is under Known issues. Android's Kotlin is type-checked with
   kotlinc, the Windows runner syntax-checked with MSVC; the Linux C++ only by CI.
-- **Widget (0.17.0)**: rows from `RemoteCollectionItems`, ticks via `WidgetClickActivity`, the
-  `CheckBox` not focusable; "+" opens after `onEnterAnimationComplete`.
 - **0.12–0.16, in short**: `DavClient.get` asks for `identity` (the user's Apache gzips); deadlines
   need a keyword plus a date with a month; places one JSON file each (later `modified` wins), settings
   three-way against `sync.settings.base`; Windows place reminders over an own C++/WinRT channel
@@ -92,12 +102,11 @@ Nothing.
   An agent review (two rounds) added: presence dropped whenever Android lost the places; a place
   Android is wrong about is re-added (`startOver`, once per 30 min); retries back off to 12 h; exact
   check alarms; accuracy limit capped at 200 m.
-- **Location log (0.22.0)**, the user's idea: `PlaceLog.kt` writes distances only, never coordinates,
-  to `noBackupFilesDir` (2 × 256 KB); saved by the user through the document picker.
-- **Performance (0.22.0)**: two agent reviews (data/sync, rendering); what was done and what was left,
-  with reasons, is in docs/DEVELOPMENT.md "Performance". Goldens stayed pixel-identical.
-- **Departures (0.20.0)**: a false leaving reminder far away; a departure needs a confirmed stay
-  (`KEY_PRESENT`).
+- **0.17–0.22, in short**: location log (`PlaceLog.kt`, distances only, `noBackupFilesDir`, saved via
+  the document picker); performance per docs/DEVELOPMENT.md "Performance"; a departure needs a
+  confirmed stay (`KEY_PRESENT`); widget rows from `RemoteCollectionItems`, ticks via
+  `WidgetClickActivity`; attachments go 14 days after their last link (`attachments.cleanup`), only
+  inside the app folder; Gradle cache keyed by Flutter version + Gradle files + `pubspec.lock`.
 - **App folder and guard (0.19.0)**, the user's design: never reuse a `Tasks` of the user's, as it may
   be cluttered unnoticed or shared, leaking private attachments; take `Tasks`, else `Tasks (2)`, … (files
   of the name count as taken; MKCOL's 405 skips to the next name). A hidden marker lets a second device
@@ -108,9 +117,6 @@ Nothing.
   folder starts no extra sync). `FileGuard` is the one gate (`DavClient.send`, every redirect hop and a
   MOVE destination; `NextcloudFiles._request`); it tells the server by host only, as a redirect may
   switch to TLS or another path. Locally only `pendingPath` deletions needed a check (`isInside`).
-- **Attachment cleanup (0.18.0)**: links diffed per sync (`attachments.cleanup`); a file goes 14 days
-  after its link, only inside the app folder.
-- **Gradle cache**: keyed by Flutter version + Gradle files + `pubspec.lock` (Maven Central's 429).
 - **Builds run on GitHub, not locally** (the user's request: the machine ran out of memory). Each job
   on a runner of its own architecture (`windows-11-arm` for arm64 and for the tests, since goldens are
   made on ARM64). The tag's annotation is the release notes (`git tag --cleanup=verbatim`).
@@ -138,7 +144,11 @@ None.
   footer says. fsguard guards only the PC backup
   folder, not the rest of the app's files.
 
-- **Not tested against a real Nextcloud** (only `test/helpers/fake_caldav.dart`). The user runs the
+- **Local Flutter is 3.50.4, CI pins 3.44.2**: locally 42 widget tests fail ("animation still running"
+  from a system-fonts message) and `flutter test` rewrites `pubspec.lock`/`analysis_options.yaml`;
+  never commit those two, CI is the gate.
+- **Real Nextcloud**: reads (PROPFIND, REPORT, GET) ran against it on 2026-12-29; writes only against
+  `test/helpers/fake_caldav.dart`. The user runs the
   APK, but the Kotlin code is only type-checked here (kotlinc), never unit-tested.
 - **Place reports (0.21.0)**: whether `getCurrentLocation` with `maxUpdateAge` 0 gets a fix in a
   background receiver within 20 s is untested; without one, Android's precise position or the rechecks
@@ -161,15 +171,13 @@ None.
 
 ## Verification state
 
+- 0.24.1: analyze clean but for 3.50.4 deprecations; locally 579 passed, 42 failed, the same 42 as
+  without the fix (SDK); read-only probe against the real server: the folder lookup now finds `Tasks`.
 - 0.24.0: analyze clean; `flutter test -j 3` 619 passed, 2 skipped, goldens unchanged; kotlinc type check of all app Kotlin
   (`BackgroundSync.kt`, `WidgetActions.kt`, `TasksWidget.kt`, `GeofenceReminders.kt`,
   `DocumentSaver.kt` …); MSVC `/Zs` of `windows/runner/location.cpp` (C++20) and the plugin's
   `ffi_api.cpp`/`plugin.cpp`. Release run 52405133115 all green, 7 assets. Not run on a device.
-- 0.23.0: analyze clean; `flutter test -j 3` 596 passed, 2 skipped, goldens unchanged; kotlinc type checks of `GeofenceReminders.kt` and
-  `DocumentSaver.kt`; MSVC `/Zs` of `windows/runner/main.cpp`. Release run 52301320545 all green
-  (Linux C++ built, keyring test against gnome-keyring passed), 7 assets. Not run on a device.
-
-- 0.22.0: 536 passed, run 50868698047; 0.21.0: 532, run 50682622388; 0.17–0.20: 510–532 passed, all
+- 0.23.0: 596 passed, run 52301320545 (Linux C++ built, gnome-keyring test passed); 0.22.0: 536 passed, run 50868698047; 0.21.0: 532, run 50682622388; 0.17–0.20: 510–532 passed, all
   released by CI, Kotlin type-checked with kotlinc (android-37, Play services jars from the Gradle
   transforms cache). Real Nextcloud: never run.
 - Repo public since 2026-12-11 (history audited: noreply identity only, no keys or personal data).
@@ -180,6 +188,9 @@ None.
 ---
 
 ## Log
+
+### 2026-12-29
+- v0.24.1: sync outage diagnosed against the real server and fixed (folder lookup, owner case).
 
 ### 2026-12-28 (2)
 - v0.24.0: the rest of the audit (sync moves and zones, limits and redirects, shared folders, Android

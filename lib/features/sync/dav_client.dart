@@ -40,6 +40,13 @@ class DavException implements Exception {
 }
 
 /// HTTP 412: the server's version is not the one the request assumed.
+/// The server will not delete a resource, however often asked: the
+/// calendar is shared read-only (403), or takes no deletions (405). A
+/// server failure to whoever does not tell it apart.
+class DeleteRefused extends DavException {
+  const DeleteRefused(String detail) : super(SyncFailure.server, detail);
+}
+
 class PreconditionFailed implements Exception {
   const PreconditionFailed();
 }
@@ -402,6 +409,9 @@ class DavClient {
     );
     if (response.status == 412) throw const PreconditionFailed();
     if (response.status == 404 || response.status == 410) return;
+    if (response.status == 403 || response.status == 405) {
+      throw DeleteRefused('DELETE $href: HTTP ${response.status}');
+    }
     _expectOk(response, 'DELETE $href');
   }
 

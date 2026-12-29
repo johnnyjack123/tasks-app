@@ -60,6 +60,10 @@ class FakeCalDav {
   /// Answer the next DELETEs of tasks with 500, as a server in trouble.
   int failingDeletes = 0;
 
+  /// Answer DELETEs of tasks in these calendars with 403, as a calendar
+  /// shared read-only.
+  final refusingDeletes = <String>{};
+
   /// Hrefs a calendar-multiget leaves out of its answer, as some servers
   /// do now and then.
   final leftOutOfMultiget = <String>{};
@@ -492,6 +496,10 @@ class FakeCalDav {
     if (failingDeletes > 0) {
       failingDeletes--;
       response.statusCode = 500;
+      return;
+    }
+    if (refusingDeletes.contains(_collectionOf(path))) {
+      response.statusCode = 403;
       return;
     }
     final calendar = calendars[_collectionOf(path)];

@@ -343,6 +343,28 @@ void main() {
     expect(serverTask(task.id)!.notes, 'mit Zahlen');
   });
 
+  test('a move out of a calendar that refuses deletions stays, and syncs '
+      'without failing', () async {
+    final home = store.addList(name: 'Privat');
+    final work = store.addList(name: 'Arbeit');
+    final task = store.addTask(listId: home.id, title: 'Bericht');
+    await sync();
+    server.refusingDeletes.add(calendarNamed('Privat'));
+
+    store.moveTask(task.id, listId: work.id);
+    await sync();
+    await restart();
+    await sync();
+
+    expect(store.taskById(task.id)!.listId, work.id);
+    expect(copiesOf(task.id), hasLength(2));
+
+    // Allowed again later: the old copy goes then.
+    server.refusingDeletes.clear();
+    await sync();
+    expect(copiesOf(task.id), [startsWith(calendarNamed('Arbeit'))]);
+  });
+
   test('a move whose old copy could not be deleted is finished by a later '
       'run, not undone', () async {
     final home = store.addList(name: 'Privat');

@@ -497,6 +497,12 @@ class SyncEngine {
   /// Deletes the copies moves left behind ([TaskPersistence.staleCopies]).
   /// One changed elsewhere since it was read gives its changes to the task
   /// first; one whose calendar is gone needs nothing.
+  ///
+  /// One the server refuses to delete (a task moved out of a calendar
+  /// shared read-only) stays known as left behind, so that reading its
+  /// calendar does not move the task back there, and is asked for again
+  /// each run, quietly: the move here is done, and calling every run
+  /// failed would hold back nothing but the places and settings.
   Future<void> _deleteStaleCopies(Set<String> goneCalendars) async {
     final current = _current;
     for (final MapEntry(key: href, value: etag) in Map.of(_stale).entries) {
@@ -505,18 +511,23 @@ class SyncEngine {
         _stale.remove(href);
         continue;
       }
+      var refused = false;
       final done = await _attempt('delete the old copy $href', () async {
         try {
-          await dav.delete(href, etag: etag);
-        } on PreconditionFailed {
-          if (await dav.get(href) case final theirs?) {
-            final task = taskFromIcs(theirs.ics, listId: '');
-            if (task != null) local.adoptEditsOf(task);
+          try {
+            await dav.delete(href, etag: etag);
+          } on PreconditionFailed {
+            if (await dav.get(href) case final theirs?) {
+              final task = taskFromIcs(theirs.ics, listId: '');
+              if (task != null) local.adoptEditsOf(task);
+            }
+            await dav.delete(href);
           }
-          await dav.delete(href);
+        } on DeleteRefused {
+          refused = true;
         }
       });
-      if (done) _stale.remove(href);
+      if (done && !refused) _stale.remove(href);
     }
   }
 

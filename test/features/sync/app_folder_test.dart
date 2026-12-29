@@ -240,6 +240,21 @@ void main() {
       expect(await withAppFolder(account, setUpAppFolder), account);
     });
 
+    test(
+      'a lookup that cannot read the answer leaves the tasks to sync',
+      () async {
+        // Up to 0.22.0 a folder name decoded twice threw here, and every
+        // sync of an account without its folder stopped.
+        expect(
+          await withAppFolder(
+            fresh,
+            (_) async => throw ArgumentError('Illegal percent encoding in URI'),
+          ),
+          fresh,
+        );
+      },
+    );
+
     test('an account with its folder is not set up again', () async {
       var calls = 0;
       final account = await withAppFolder(server.account, (_) async {

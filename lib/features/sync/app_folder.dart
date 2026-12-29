@@ -6,6 +6,8 @@ library;
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show debugPrint;
+
 import '../../l10n/app_localizations.dart';
 import 'dav_client.dart';
 import 'nextcloud_account.dart';
@@ -159,8 +161,9 @@ class FileGuard {
 }
 
 /// [account] with its app folder, set up now if it has none yet; [account]
-/// as it is if the server keeps no files for it, so the tasks still sync
-/// and the files wait. Losing the connection or the sign-in throws.
+/// as it is if the server keeps no files for it or the lookup fails, so
+/// the tasks still sync and the files wait. Losing the connection or the
+/// sign-in throws.
 Future<NextcloudAccount> withAppFolder(
   NextcloudAccount account,
   Future<String> Function(NextcloudAccount account) setUp,
@@ -170,6 +173,12 @@ Future<NextcloudAccount> withAppFolder(
     return account.withFolder(await setUp(account));
   } on DavException catch (error) {
     if (error.failure != SyncFailure.server) rethrow;
+    return account;
+  } on Object catch (error) {
+    // Such as an answer the lookup misread: up to 0.22.0 a folder name it
+    // decoded twice threw here and stopped every sync of an account
+    // without its folder. The tasks need no folder.
+    debugPrint('App folder not set up: $error');
     return account;
   }
 }

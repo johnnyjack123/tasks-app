@@ -71,6 +71,30 @@ void main() {
       );
     });
 
+    test('a zone with rules out of range still lets the task be read and '
+        'written', () {
+      for (final rule in [
+        'BYMONTH=4000000;BYDAY=2SU',
+        'BYMONTH=3;BYMONTHDAY=99999999',
+        'BYMONTH=0;BYMONTHDAY=-40',
+      ]) {
+        final ics = _newYork(
+          '20261215T170000',
+        ).replaceFirst('BYMONTH=3;BYDAY=2SU', rule);
+        final task = taskFromIcs(ics, listId: 'l');
+        expect(task?.title, 'Call', reason: rule);
+        expect(
+          writeTaskIcs(
+            task!.copyWith(title: 'Call back'),
+            base: ics,
+            now: DateTime.utc(2026, 12, 9),
+          ),
+          contains('SUMMARY:Call back'),
+          reason: rule,
+        );
+      }
+    });
+
     test('daylight saving begins and ends on the days the rules name', () {
       Duration? at(int month, int day, int hour) =>
           offsetIn(_outlookBerlin, DateTime.utc(2026, month, day, hour, 30));

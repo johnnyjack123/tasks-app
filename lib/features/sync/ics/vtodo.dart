@@ -33,9 +33,14 @@ Task? taskFromIcs(String ics, {required String listId}) {
     return null;
   }
   final todo = mainTodo(calendar);
-  return todo == null
-      ? null
-      : taskFromVtodo(todo, listId: listId, zones: zonesOf(calendar));
+  if (todo == null) return null;
+  try {
+    return taskFromVtodo(todo, listId: listId, zones: zonesOf(calendar));
+  } on Object {
+    // Any other client may have written it. One task that cannot be read
+    // is left out; failing here would stop every sync until it is gone.
+    return null;
+  }
 }
 
 /// The time zones [calendar] defines (VTIMEZONE), by TZID.
@@ -381,6 +386,9 @@ Iterable<DateTime> _onsets(
   if (parts['FREQ'] != 'YEARLY') return;
   final until = _wallTime(parts['UNTIL']);
   final month = int.tryParse(parts['BYMONTH'] ?? '') ?? start.month;
+  // DateTime rolls a month or day out of range over into the next, and
+  // throws far out of it.
+  if (month < 1 || month > 12) return;
   for (final y in [year - 1, year]) {
     if (y < start.year) continue;
     final day = _ruleDay(parts, y, month) ?? start.day;
@@ -399,7 +407,12 @@ Iterable<DateTime> _onsets(
 /// The day of [month] in [year] a time zone rule's BYDAY (`-1SU`, `2SU`)
 /// or BYMONTHDAY names; null if it names neither.
 int? _ruleDay(Map<String, String> parts, int year, int month) {
-  if (int.tryParse(parts['BYMONTHDAY'] ?? '') case final day?) return day;
+  final days = DateTime.utc(year, month + 1, 0).day;
+  if (int.tryParse(parts['BYMONTHDAY'] ?? '') case final day?) {
+    // RFC 5545 3.3.10: negative days count back from the month's end.
+    final counted = day < 0 ? days + 1 + day : day;
+    return counted >= 1 && counted <= days ? counted : null;
+  }
   final match = RegExp(
     r'^([+-]?\d{1,2})(MO|TU|WE|TH|FR|SA|SU)$',
   ).firstMatch(parts['BYDAY']?.trim() ?? '');
@@ -407,7 +420,6 @@ int? _ruleDay(Map<String, String> parts, int year, int month) {
   final nth = int.parse(match.group(1)!);
   const names = ['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU'];
   final weekday = names.indexOf(match.group(2)!) + 1;
-  final days = DateTime.utc(year, month + 1, 0).day;
   if (nth > 0) {
     final first = DateTime.utc(year, month).weekday;
     final day = 1 + (weekday - first + 7) % 7 + (nth - 1) * 7;

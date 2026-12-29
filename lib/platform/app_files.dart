@@ -79,7 +79,7 @@ class AppFileRoots {
 
 /// The app's files on this device, through [guard].
 class AppFiles {
-  AppFiles(this.roots) : guard = roots.guard();
+  AppFiles(this.roots);
 
   /// The app's files in its support folder.
   static Future<AppFiles> open() async =>
@@ -97,9 +97,16 @@ class AppFiles {
   }
 
   final AppFileRoots roots;
-  final Guard guard;
 
-  void close() => guard.close();
+  /// Built on first use, so that one failing to load fails what uses it,
+  /// such as attachments, not the app's start.
+  Guard get guard => _guard ??= roots.guard();
+  Guard? _guard;
+
+  void close() {
+    _guard?.close();
+    _guard = null;
+  }
 
   /// The database file, once the guard allows writing it.
   @visibleForTesting

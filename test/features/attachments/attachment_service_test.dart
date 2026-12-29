@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show FlutterError;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:fsguard/fsguard.dart' show FsGuardError;
 import 'package:todo_app/features/attachments/attachment_service.dart';
@@ -224,6 +225,32 @@ void main() {
       expect(task().attachments, isEmpty);
       expect(elsewhere.readAsStringSync(), 'not for upload');
       expect(server.files.keys, isNot(contains(endsWith('private.txt'))));
+    },
+  );
+
+  test(
+    'a file the guard cannot check waits, and the tasks still sync',
+    () async {
+      // The app's folder below a file: no guard can be built for it.
+      final blocked = await fileNamed('blocked', '');
+      final broken = AppFiles(AppFileRoots('${blocked.path}/data'));
+      final pending = '${broken.roots.attachments}/pending/x/a.txt';
+      store.updateTask(
+        task().id,
+        attachments: [Attachment(name: 'a.txt', pendingPath: pending)],
+      );
+      final reported = <Object>[];
+      final onError = FlutterError.onError;
+      FlutterError.onError = (details) => reported.add(details.exception);
+      addTearDown(() => FlutterError.onError = onError);
+      server.files['Tasks/'] = const [];
+
+      await AttachmentService(
+        store: store,
+        files: broken,
+      ).uploadPendingFor(server.account.withFolder('Tasks'));
+      expect(task().attachments.single.pendingPath, pending);
+      expect(reported.single, isA<FsGuardError>());
     },
   );
 

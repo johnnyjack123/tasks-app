@@ -53,6 +53,8 @@ void main() {
   });
 
   test('a link from a root to outside leads nowhere', () {
+    // The guard makes its folders when first used.
+    expect(files.guard.exists(files.roots.attachments), isTrue);
     // A junction on Windows, which needs no privilege; a symlink elsewhere.
     final link = Link(p.join(files.roots.attachments, 'away'))
       ..createSync(outside);
@@ -129,6 +131,13 @@ void main() {
       files.writeChunks(path, Stream.value(utf8.encode('x'))),
       throwsA(isA<FsGuardError>()),
     );
+  });
+
+  test('a guard that cannot be built fails its use, not the start', () {
+    // A folder that cannot exist: its parent is a file.
+    final broken = AppFiles(AppFileRoots(p.join(outside, 'mine.txt', 'data')));
+    expect(() => broken.guard, throwsA(isA<FsGuardError>()));
+    broken.close();
   });
 
   test('an isolate works through a guard of the same roots', () async {

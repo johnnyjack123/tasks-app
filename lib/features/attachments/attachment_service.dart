@@ -126,6 +126,12 @@ class AttachmentService extends ChangeNotifier {
     final remote = NextcloudFiles(account, client: _client);
     try {
       await uploadPending(remote);
+    } on DavException {
+      rethrow;
+    } on Object catch (error, stack) {
+      // A local failure, such as fsguard not loading on a device: the
+      // files wait, and the tasks still sync.
+      _report(error, stack);
     } finally {
       if (_client == null) remote.close();
     }
@@ -147,9 +153,17 @@ class AttachmentService extends ChangeNotifier {
       for (final attachment in task.attachments) {
         final pending = attachment.pendingPath;
         if (pending == null) continue;
+        final int? size;
+        try {
+          size = _ownFolderOf(pending) == null ? null : _sizeOf(pending);
+        } on FsGuardError catch (error, stack) {
+          // The guard could not tell, as with a file held open: the file
+          // stays pending for the next sync.
+          _report(error, stack);
+          continue;
+        }
         // Not a copy this device made, or the copy is gone (cleaned up by
         // the system): drop the entry, with nothing to upload or delete.
-        final size = _ownFolderOf(pending) == null ? null : _sizeOf(pending);
         if (size == null) {
           await remove(task.id, attachment);
           continue;
@@ -164,13 +178,11 @@ class AttachmentService extends ChangeNotifier {
           );
         } on DavException catch (error, stack) {
           if (error.failure != SyncFailure.server) rethrow;
-          FlutterError.reportError(
-            FlutterErrorDetails(
-              exception: error,
-              stack: stack,
-              library: 'attachments',
-            ),
-          );
+          _report(error, stack);
+          continue;
+        } on FsGuardError catch (error, stack) {
+          // Reading the copy failed midway; tried again next time.
+          _report(error, stack);
           continue;
         }
         // The task may have changed during the upload; swap just this one.
@@ -192,15 +204,29 @@ class AttachmentService extends ChangeNotifier {
     }
   }
 
-  /// The size of the own file [path]; null if it is gone.
+  /// The size of the own file [path]; null if it is gone or not the app's
+  /// (a link out of its folder, say). Throws [FsGuardError] when the guard
+  /// cannot tell, so a file is never given up for a passing failure.
   int? _sizeOf(String path) {
     try {
       final metadata = _guard.metadata(path);
       return metadata.kind == EntryKind.file ? metadata.size : null;
-    } on FsGuardError {
-      return null;
+    } on FsGuardError catch (error) {
+      if (_notOurs.contains(error.code)) return null;
+      rethrow;
     }
   }
+
+  static const _notOurs = {'not-found', 'outside-roots', 'denied-by-pattern'};
+
+  static void _report(Object error, StackTrace stack) =>
+      FlutterError.reportError(
+        FlutterErrorDetails(
+          exception: error,
+          stack: stack,
+          library: 'attachments',
+        ),
+      );
 
   void _keepAsCached(String pending, String cached) {
     try {

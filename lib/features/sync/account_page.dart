@@ -199,6 +199,7 @@ class _AccountPageState extends State<_AccountPage> {
           stored != null &&
           stored.server == connected.server &&
           stored.pathUser == connected.pathUser;
+      AppFolderProblem? problem;
       if (sameFiles && stored.folder != null) {
         connected = connected.withFolder(stored.folder);
       } else {
@@ -206,6 +207,7 @@ class _AccountPageState extends State<_AccountPage> {
           connected = await withAppFolder(
             connected,
             widget.controller.setUpFolder,
+            onProblem: (found) => problem = found,
           );
         } on Object {
           // Lost the connection right after the check: the sync tries again.
@@ -213,6 +215,8 @@ class _AccountPageState extends State<_AccountPage> {
       }
       if (!mounted) return false;
       widget.controller.account = connected;
+      // After the account, whose change clears it.
+      widget.controller.folderProblem = problem;
       if (connected.folder case final folder? when stored?.folder != folder) {
         await _showAppFolder(folder);
         if (!mounted) return true;
@@ -367,23 +371,45 @@ class _AccountPageState extends State<_AccountPage> {
           ],
         ),
       ),
-      if (_stored case final stored?)
-        AppFormSection(
-          footer: switch (stored.folder) {
-            final folder? => l10n.appFolderNotice(folder),
-            null => null,
-          },
-          children: [
-            if (stored.folder case final folder?)
-              AppFormRow(title: l10n.appFolderTitle, value: folder),
-            AppFormRow(
-              title: l10n.accountSignOut,
-              destructive: true,
-              onPressed: _signOut,
-            ),
-          ],
+      if (_stored != null)
+        ListenableBuilder(
+          listenable: widget.controller,
+          builder: (context, _) => _signedInSection(l10n),
         ),
     ];
+  }
+
+  /// Where the account's files are kept, whether that worked, and the way
+  /// out; kept current while a sync sets the folder up, as nothing else
+  /// shows a folder that could not be.
+  Widget _signedInSection(AppLocalizations l10n) {
+    final folder = widget.controller.account?.folder;
+    final problem = folder == null ? widget.controller.folderProblem : null;
+    return AppFormSection(
+      footer: switch ((folder, problem)) {
+        (final folder?, _) => l10n.appFolderNotice(folder),
+        (null, AppFolderProblem.failed) => l10n.appFolderFailedFooter,
+        (null, AppFolderProblem.noFiles) => l10n.appFolderNoFilesFooter,
+        (null, null) => l10n.appFolderPendingFooter,
+      },
+      children: [
+        AppFormRow(
+          title: l10n.appFolderTitle,
+          value: folder ?? (problem == null ? l10n.appFolderPending : null),
+          subtitle: switch (problem) {
+            AppFolderProblem.failed => l10n.appFolderFailed,
+            AppFolderProblem.noFiles => l10n.appFolderNoFiles,
+            null => null,
+          },
+          alert: problem == AppFolderProblem.failed,
+        ),
+        AppFormRow(
+          title: l10n.accountSignOut,
+          destructive: true,
+          onPressed: _signOut,
+        ),
+      ],
+    );
   }
 }
 

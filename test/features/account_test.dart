@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:todo_app/features/settings/app_settings_store.dart';
 import 'package:todo_app/features/shell/shell_page.dart';
+import 'package:todo_app/features/sync/app_folder.dart';
 import 'package:todo_app/features/sync/nextcloud_account.dart';
 import 'package:todo_app/features/sync/nextcloud_login.dart';
 import 'package:todo_app/features/tasks/data/task_database.dart';
@@ -396,6 +397,43 @@ void main() {
       await tester.pumpAndSettle();
       expect(asked, isEmpty);
       expect(controller.account, _account);
+    });
+
+    testWidgets('the page says whether the app folder is set up', (
+      tester,
+    ) async {
+      final controller = AccountController(account: _account);
+      await pumpTestApp(tester, accountController: controller);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.comma);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('anna auf cloud.example.com'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Ordner der App in Nextcloud'), findsOneWidget);
+      expect(find.text('Noch nicht eingerichtet'), findsOneWidget);
+      expect(find.textContaining('Der nächste Sync richtet ihn ein'), findsOne);
+
+      // A sync while the page is open.
+      controller.folderProblem = AppFolderProblem.failed;
+      await tester.pump();
+      expect(find.text('Noch nicht eingerichtet'), findsNothing);
+      expect(find.text('Konnte nicht eingerichtet werden'), findsOneWidget);
+      expect(find.textContaining('bei jedem Sync erneut'), findsOneWidget);
+
+      controller.account = _account.withFolder('Tasks');
+      await tester.pump();
+      expect(find.text('Konnte nicht eingerichtet werden'), findsNothing);
+      expect(find.text('Tasks'), findsOneWidget);
+      expect(find.textContaining('im Ordner „Tasks“'), findsOneWidget);
+
+      controller
+        ..account = _account
+        ..folderProblem = AppFolderProblem.noFiles;
+      await tester.pump();
+      expect(find.text('Keine Dateien in diesem Konto'), findsOneWidget);
+      expect(find.textContaining('App „Dateien“ aus'), findsOneWidget);
     });
 
     testWidgets('an http address is flagged as unencrypted', (tester) async {

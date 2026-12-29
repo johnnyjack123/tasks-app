@@ -1,11 +1,16 @@
 import 'dart:io';
 
+import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:todo_app/features/attachments/attachment_service.dart';
 import 'package:todo_app/features/attachments/nextcloud_files.dart';
 import 'package:todo_app/features/sync/app_folder.dart';
 import 'package:todo_app/features/sync/dav_client.dart';
 import 'package:todo_app/features/sync/nextcloud_account.dart';
+import 'package:todo_app/features/sync/sync_button.dart';
+import 'package:todo_app/features/sync/sync_controller.dart';
+import 'package:todo_app/features/tasks/data/task_database.dart';
+import 'package:todo_app/features/tasks/data/task_persistence.dart';
 
 import '../../helpers/fake_caldav.dart';
 
@@ -237,7 +242,12 @@ void main() {
 
     test('a server without files leaves the account without', () async {
       final account = fresh.withUserId('someone-else');
-      expect(await withAppFolder(account, setUpAppFolder), account);
+      final problems = <AppFolderProblem>[];
+      expect(
+        await withAppFolder(account, setUpAppFolder, onProblem: problems.add),
+        account,
+      );
+      expect(problems, [AppFolderProblem.noFiles]);
     });
 
     test(
@@ -245,15 +255,71 @@ void main() {
       () async {
         // Up to 0.22.0 a folder name decoded twice threw here, and every
         // sync of an account without its folder stopped.
+        final problems = <AppFolderProblem>[];
         expect(
           await withAppFolder(
             fresh,
             (_) async => throw ArgumentError('Illegal percent encoding in URI'),
+            onProblem: problems.add,
           ),
           fresh,
         );
+        expect(problems, [AppFolderProblem.failed]);
       },
     );
+
+    test('a server failure is a failed lookup; offline is no answer', () async {
+      final problems = <AppFolderProblem>[];
+      expect(
+        await withAppFolder(
+          fresh,
+          (_) async => throw const DavException(SyncFailure.server, '500'),
+          onProblem: problems.add,
+        ),
+        fresh,
+      );
+      expect(problems, [AppFolderProblem.failed]);
+
+      // Unknown yet rather than failed: the sync fails as a whole.
+      await expectLater(
+        withAppFolder(
+          fresh,
+          (_) async => throw const DavException(SyncFailure.offline),
+          onProblem: problems.add,
+        ),
+        throwsA(isA<DavException>()),
+      );
+      expect(problems, [AppFolderProblem.failed]);
+    });
+
+    // A test without widgets: their binding answers every HTTP request with
+    // 400.
+    test('a sync without the folder syncs the tasks and says why', () async {
+      Future<String> lookup(NextcloudAccount account) async =>
+          throw ArgumentError('Illegal percent encoding in URI');
+      var setUp = lookup;
+      final db = TaskDatabase(NativeDatabase.memory());
+      addTearDown(db.close);
+      final accounts = AccountController(setUpFolder: (a) => setUp(a))
+        ..account = fresh;
+      final sync = SyncController.forPersistence(
+        accounts: accounts,
+        persistence: await TaskPersistence.open(db),
+      );
+      addTearDown(sync.dispose);
+
+      await sync.syncNow();
+      expect(sync.status, SyncStatus.idle);
+      expect(accounts.account?.folder, isNull);
+      expect(accounts.folderProblem, AppFolderProblem.failed);
+      expect(missesAppFolder(sync), isTrue);
+
+      setUp = setUpAppFolder;
+      await sync.syncNow();
+      expect(accounts.account?.folder, 'Tasks');
+      expect(accounts.folderProblem, isNull);
+      expect(missesAppFolder(sync), isFalse);
+    });
 
     test('an account with its folder is not set up again', () async {
       var calls = 0;

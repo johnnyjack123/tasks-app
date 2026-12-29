@@ -545,6 +545,27 @@ class AppLocalizationsDe extends AppLocalizations {
       'Einen Ordner „Tasks“ gab es schon; den lässt die App in Ruhe.';
 
   @override
+  String get appFolderPending => 'Noch nicht eingerichtet';
+
+  @override
+  String get appFolderPendingFooter =>
+      'Der nächste Sync richtet ihn ein. Bis dahin warten Anhänge, gespeicherte Orte und Einstellungen; Listen und Aufgaben synchronisieren schon.';
+
+  @override
+  String get appFolderFailed => 'Konnte nicht eingerichtet werden';
+
+  @override
+  String get appFolderFailedFooter =>
+      'Bis er eingerichtet ist, warten Anhänge, gespeicherte Orte und Einstellungen; Listen und Aufgaben synchronisieren trotzdem. Die App versucht es bei jedem Sync erneut.';
+
+  @override
+  String get appFolderNoFiles => 'Keine Dateien in diesem Konto';
+
+  @override
+  String get appFolderNoFilesFooter =>
+      'Nextcloud hält für dieses Konto keine Dateien bereit, etwa weil die App „Dateien“ aus ist. Anhänge, gespeicherte Orte und Einstellungen bleiben deshalb auf jedem Gerät für sich.';
+
+  @override
   String get appFolderOk => 'Verstanden';
 
   @override
@@ -563,6 +584,14 @@ class AppLocalizationsDe extends AppLocalizations {
     final String timeString = timeDateFormat.format(time);
 
     return 'Synchronisiert um $timeString';
+  }
+
+  @override
+  String syncStatusSyncedNoFolder(DateTime time) {
+    final intl.DateFormat timeDateFormat = intl.DateFormat.Hm(localeName);
+    final String timeString = timeDateFormat.format(time);
+
+    return 'Synchronisiert um $timeString, ohne den Ordner der App';
   }
 
   @override

@@ -390,7 +390,13 @@ after signing in, which then names it in a notice (don't rename, move or share i
 the next sync if the server could not then; it is stored with the account (`account.folder`, per
 device) and shown in the account page and the sync footer. Until it is known, nothing in the files is
 read or written; the tasks sync regardless, whatever the lookup throws (`withAppFolder`: up to 0.22.0 a
-misdecoded folder name stopped every sync of an account without its folder). A folder another user
+misdecoded folder name stopped every sync of an account without its folder). Because the tasks syncing
+would hide a folder that could not be set up, `withAppFolder` reports why
+(`AccountController.folderProblem`): the account page's row *Ordner der App in Nextcloud* says "Noch
+nicht eingerichtet" before the first try, "Konnte nicht eingerichtet werden" in the danger colour after
+a failed one (tried again with every sync), or that the server keeps no files for the user. A failed
+one also shows where the sync's state is (`missesAppFolder`): "Synchronisiert um …, ohne den Ordner der
+App" in the danger colour in the settings, and a warning icon, not the red one, on the sync button. A folder another user
 shares in (`oc:owner-id` someone else's, compared ignoring case, as an account saved before `userId`
 existed keeps the name as typed; or `S` in `oc:permissions`) is never the app's. The first sync of each app start puts a `README.txt` into
 the folder, in every language of the app (`appFolderReadme` in the ARB files), saying what it is and to

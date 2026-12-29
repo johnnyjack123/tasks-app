@@ -983,6 +983,42 @@ abstract class AppLocalizations {
   /// **'There was a folder “Tasks” already; the app leaves it alone.'**
   String get appFolderNumbered;
 
+  /// No description provided for @appFolderPending.
+  ///
+  /// In en, this message translates to:
+  /// **'Not set up yet'**
+  String get appFolderPending;
+
+  /// No description provided for @appFolderPendingFooter.
+  ///
+  /// In en, this message translates to:
+  /// **'The next sync sets it up. Until then attachments, saved places and settings wait; lists and tasks sync already.'**
+  String get appFolderPendingFooter;
+
+  /// No description provided for @appFolderFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not be set up'**
+  String get appFolderFailed;
+
+  /// No description provided for @appFolderFailedFooter.
+  ///
+  /// In en, this message translates to:
+  /// **'Until it is, attachments, saved places and settings wait; lists and tasks sync all the same. The app tries again with every sync.'**
+  String get appFolderFailedFooter;
+
+  /// No description provided for @appFolderNoFiles.
+  ///
+  /// In en, this message translates to:
+  /// **'No files in this account'**
+  String get appFolderNoFiles;
+
+  /// No description provided for @appFolderNoFilesFooter.
+  ///
+  /// In en, this message translates to:
+  /// **'Nextcloud keeps no files for this account, for example because its Files app is off. So attachments, saved places and settings stay on each device.'**
+  String get appFolderNoFilesFooter;
+
   /// No description provided for @appFolderOk.
   ///
   /// In en, this message translates to:
@@ -1012,6 +1048,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Synced at {time}'**
   String syncStatusSynced(DateTime time);
+
+  /// No description provided for @syncStatusSyncedNoFolder.
+  ///
+  /// In en, this message translates to:
+  /// **'Synced at {time}, without the app’s folder'**
+  String syncStatusSyncedNoFolder(DateTime time);
 
   /// No description provided for @syncStatusNever.
   ///

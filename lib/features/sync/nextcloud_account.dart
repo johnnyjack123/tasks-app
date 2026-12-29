@@ -263,6 +263,8 @@ class AccountController extends ChangeNotifier {
     final old = _account;
     if (value == old) return;
     _account = value;
+    // Another account, or the folder found: the old problem is over.
+    _folderProblem = null;
     notifyListeners();
     if (old != null &&
         old.fromBrowser &&
@@ -270,5 +272,17 @@ class AccountController extends ChangeNotifier {
         old.password != value?.password) {
       unawaited(revoke(old));
     }
+  }
+
+  /// Why [account] has no app folder ([NextcloudAccount.folder]) after the
+  /// last try to set it up in this run of the app; null while it has one,
+  /// or no try has ended yet (e.g. offline).
+  AppFolderProblem? get folderProblem => _folderProblem;
+  AppFolderProblem? _folderProblem;
+
+  set folderProblem(AppFolderProblem? value) {
+    if (value == _folderProblem) return;
+    _folderProblem = value;
+    notifyListeners();
   }
 }

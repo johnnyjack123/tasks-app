@@ -59,7 +59,13 @@ class SyncController extends ChangeNotifier {
     accounts: accounts,
     localEdits: Listenable.merge([persistence.localEdits, ?otherEdits]),
     run: (given) async {
-      final account = await withAppFolder(given, accounts.setUpFolder);
+      final account = await withAppFolder(
+        given,
+        accounts.setUpFolder,
+        onProblem: (problem) {
+          if (accounts.account == given) accounts.folderProblem = problem;
+        },
+      );
       if (account != given && accounts.account == given) {
         accounts.account = account;
       }

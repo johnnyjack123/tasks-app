@@ -160,25 +160,48 @@ class FileGuard {
   }
 }
 
+/// Why an account has no app folder after a try to set it up.
+enum AppFolderProblem {
+  /// The server keeps no files for the user, e.g. with Nextcloud's Files
+  /// app turned off: attachments, places and settings stay on each device.
+  noFiles,
+
+  /// Looking for the folder or making it failed; the next sync tries
+  /// again. Nothing else shows it, as the tasks sync without the folder.
+  failed,
+}
+
+/// Thrown by [setUpAppFolder] when the server keeps no files for the user.
+class NoUserFiles extends DavException {
+  const NoUserFiles() : super(SyncFailure.server, 'no files for the user');
+}
+
 /// [account] with its app folder, set up now if it has none yet; [account]
 /// as it is if the server keeps no files for it or the lookup fails, so
-/// the tasks still sync and the files wait. Losing the connection or the
-/// sign-in throws.
+/// the tasks still sync and the files wait, with [onProblem] told why.
+/// Losing the connection or the sign-in throws.
 Future<NextcloudAccount> withAppFolder(
   NextcloudAccount account,
-  Future<String> Function(NextcloudAccount account) setUp,
-) async {
+  Future<String> Function(NextcloudAccount account) setUp, {
+  void Function(AppFolderProblem problem)? onProblem,
+}) async {
   if (account.folder != null) return account;
   try {
     return account.withFolder(await setUp(account));
+  } on NoUserFiles {
+    onProblem?.call(AppFolderProblem.noFiles);
+    return account;
   } on DavException catch (error) {
     if (error.failure != SyncFailure.server) rethrow;
+    debugPrint('App folder not set up: $error');
+    onProblem?.call(AppFolderProblem.failed);
     return account;
   } on Object catch (error) {
     // Such as an answer the lookup misread: up to 0.22.0 a folder name it
     // decoded twice threw here and stopped every sync of an account
     // without its folder. The tasks need no folder.
     debugPrint('App folder not set up: $error');
+    onProblem?.call(AppFolderProblem.failed);
     return account;
   }
 }
@@ -213,9 +236,7 @@ Future<String> setUpAppFolder(
       '$root${Uri.encodeComponent(folder)}/$path';
   try {
     final top = await davIn(null).folderContents(root);
-    if (top == null) {
-      throw const DavException(SyncFailure.server, 'no files for the user');
-    }
+    if (top == null) throw const NoUserFiles();
     final folders = top.folders.difference(top.shared);
     final taken = {...top.folders, ...top.files};
     final candidates = folders.where((name) => _numberOf(name) != null).toList()

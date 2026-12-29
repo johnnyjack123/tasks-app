@@ -28,8 +28,13 @@ backup · Wiederherstellen: one row per backup (newest first, at most 100), Aus 
 
 Page *Wiederherstellen*: what goes, comes back and changes (lists, tasks, places), then the button.
 
+Page *Nextcloud* (`account_page.dart`): Anmeldung (address, Im Browser anmelden) · Oder mit
+App-Passwort · with an account: Ordner der App in Nextcloud (its state), Abmelden.
+
 One home per thing: the backup settings exist only on their page; the settings row shows their state
-(off or the interval) and leads there. Restoring exists only on that page, also for a file.
+(off or the interval) and leads there. Restoring exists only on that page, also for a file. The app
+folder's state lives on the page *Nextcloud*; a folder that could not be set up also shows in the
+account row's sync state and on the sync button, which lead there or retry.
 
 ## Vocabulary
 
@@ -46,6 +51,7 @@ One home per thing: the backup settings exist only on their page; the settings r
 | Folder | reachable (path) · unreachable (path in the danger colour, "nicht erreichbar"; back up now fails with a toast; choose another folder on a PC) |
 | Backup list | not read yet (only "Aus Datei wiederherstellen …") · empty ("Noch keine Backups …") · entries |
 | Preview | changes (sections, button) · none (intro says so, button disabled) · restoring (button disabled) · saving the state before failed (toast, nothing changed) |
+| App folder | set up (name as value, footer: leave it be) · not yet ("Noch nicht eingerichtet", the next sync sets it up) · failed (danger subtitle; settings row "Synchronisiert um …, ohne den Ordner der App" in the danger colour; warning icon on the sync button; every sync retries) · no files on the server (subtitle and footer on the page only: it stays so) |
 
 ## Foresight
 

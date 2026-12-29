@@ -375,7 +375,9 @@ class _AccountSection extends StatelessWidget {
               subtitle: account == null
                   ? l10n.accountNotConnected
                   : (status == null || status.isEmpty ? null : status),
-              alert: sync?.status == SyncStatus.failed,
+              alert:
+                  sync != null &&
+                  (sync.status == SyncStatus.failed || missesAppFolder(sync)),
               chevron: true,
               onPressed: () => showAccountPage(context, controller: controller),
             ),

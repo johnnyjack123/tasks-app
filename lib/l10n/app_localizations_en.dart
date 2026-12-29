@@ -544,6 +544,27 @@ class AppLocalizationsEn extends AppLocalizations {
       'There was a folder “Tasks” already; the app leaves it alone.';
 
   @override
+  String get appFolderPending => 'Not set up yet';
+
+  @override
+  String get appFolderPendingFooter =>
+      'The next sync sets it up. Until then attachments, saved places and settings wait; lists and tasks sync already.';
+
+  @override
+  String get appFolderFailed => 'Could not be set up';
+
+  @override
+  String get appFolderFailedFooter =>
+      'Until it is, attachments, saved places and settings wait; lists and tasks sync all the same. The app tries again with every sync.';
+
+  @override
+  String get appFolderNoFiles => 'No files in this account';
+
+  @override
+  String get appFolderNoFilesFooter =>
+      'Nextcloud keeps no files for this account, for example because its Files app is off. So attachments, saved places and settings stay on each device.';
+
+  @override
   String get appFolderOk => 'Got it';
 
   @override
@@ -562,6 +583,14 @@ class AppLocalizationsEn extends AppLocalizations {
     final String timeString = timeDateFormat.format(time);
 
     return 'Synced at $timeString';
+  }
+
+  @override
+  String syncStatusSyncedNoFolder(DateTime time) {
+    final intl.DateFormat timeDateFormat = intl.DateFormat.Hm(localeName);
+    final String timeString = timeDateFormat.format(time);
+
+    return 'Synced at $timeString, without the app’s folder';
   }
 
   @override

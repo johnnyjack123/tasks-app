@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:todo_app/design/design.dart';
+import 'package:todo_app/features/sync/app_folder.dart';
 import 'package:todo_app/features/sync/dav_client.dart';
 import 'package:todo_app/features/sync/nextcloud_account.dart';
 import 'package:todo_app/features/sync/sync_button.dart';
@@ -170,5 +171,53 @@ void main() {
       findsOneWidget,
     );
     sync.dispose();
+  });
+
+  testWidgets('a sync that could not set up the app folder warns', (
+    tester,
+  ) async {
+    sync.start();
+    await pumpTestApp(
+      tester,
+      accountController: accounts,
+      syncController: sync,
+    );
+    accounts.account = _account;
+    await tester.pump();
+    accounts.folderProblem = AppFolderProblem.failed;
+    runs.last.complete();
+    await tester.pump();
+
+    expect(sync.status, SyncStatus.idle);
+    expect(
+      find.bySemanticsLabel(
+        RegExp('Synchronisiert um 14:02, ohne den Ordner der App'),
+      ),
+      findsOneWidget,
+    );
+    // A warning, not a failure: the tasks did sync.
+    final button = find.descendant(
+      of: find.byType(SyncButton),
+      matching: find.byType(AppIconButton),
+    );
+    expect(tester.widget<AppIconButton>(button).icon, AppIcons.warning);
+    expect(tester.widget<AppIconButton>(button).danger, isFalse);
+
+    // Found by the next sync.
+    accounts.account = _account.withFolder('Tasks');
+    await tester.pump();
+    expect(accounts.folderProblem, isNull);
+    expect(tester.widget<AppIconButton>(button).icon, AppIcons.sync);
+    expect(
+      find.bySemanticsLabel(RegExp(r'Synchronisiert um 14:02\.?$')),
+      findsOneWidget,
+    );
+    sync.dispose();
+  });
+
+  test('no files on the server is no warning; the account page says it', () {
+    accounts.account = _account;
+    accounts.folderProblem = AppFolderProblem.noFiles;
+    expect(missesAppFolder(sync), isFalse);
   });
 }

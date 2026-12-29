@@ -281,6 +281,12 @@
     }
   },
   "appFolderNumbered": "There was a folder “Tasks” already; the app leaves it alone.",
+  "appFolderPending": "Not set up yet",
+  "appFolderPendingFooter": "The next sync sets it up. Until then attachments, saved places and settings wait; lists and tasks sync already.",
+  "appFolderFailed": "Could not be set up",
+  "appFolderFailedFooter": "Until it is, attachments, saved places and settings wait; lists and tasks sync all the same. The app tries again with every sync.",
+  "appFolderNoFiles": "No files in this account",
+  "appFolderNoFilesFooter": "Nextcloud keeps no files for this account, for example because its Files app is off. So attachments, saved places and settings stay on each device.",
   "appFolderOk": "Got it",
   "appFolderReadme": "This folder belongs to the app “Tasks”.\n\nThe app keeps the attachments of your tasks here (one folder per task), and in “data” your saved places and settings, so that they are the same on all your devices. It writes here all the time.\n\nPlease don’t rename, move, delete or change anything in it, and better not share the folder: every attachment is in it. The hidden file “.tasks-app” tells each device that the folder is the app’s.\n\nFiles no task links to any more are deleted by the app 14 days later.",
   "@appFolderReadme": {
@@ -290,6 +296,15 @@
   "syncStatusSyncing": "Syncing…",
   "syncStatusSynced": "Synced at {time}",
   "@syncStatusSynced": {
+    "placeholders": {
+      "time": {
+        "type": "DateTime",
+        "format": "Hm"
+      }
+    }
+  },
+  "syncStatusSyncedNoFolder": "Synced at {time}, without the app’s folder",
+  "@syncStatusSyncedNoFolder": {
     "placeholders": {
       "time": {
         "type": "DateTime",

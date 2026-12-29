@@ -318,38 +318,36 @@ void main() {
     });
   });
 
-  testWidgets(
-    'the settings choose how long ahead and how often',
-    (tester) async {
-      final controller = ReminderSettingsController();
-      await pumpTestApp(
-        tester,
-        size: const Size(1100, 1400),
-        reminderSettings: controller,
-      );
-      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
-      await tester.sendKeyEvent(LogicalKeyboardKey.comma);
-      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
-      await tester.pumpAndSettle();
+  testWidgets('the settings choose how long ahead and how often', (
+    tester,
+  ) async {
+    final controller = ReminderSettingsController();
+    await pumpTestApp(
+      tester,
+      size: const Size(1100, 1400),
+      reminderSettings: controller,
+    );
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.comma);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pumpAndSettle();
 
-      expect(find.text('Fristen'), findsOneWidget);
-      await tester.ensureVisible(find.text('Erste Erinnerung'));
-      expect(find.text('3 Tage vorher'), findsOneWidget);
-      await tester.tap(find.text('Erste Erinnerung'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('1 Woche vorher'));
-      await tester.pumpAndSettle();
-      expect(controller.settings.deadlines.leadDays, 7);
+    expect(find.text('Fristen'), findsOneWidget);
+    await tester.ensureVisible(find.text('Erste Erinnerung'));
+    expect(find.text('3 Tage vorher'), findsOneWidget);
+    await tester.tap(find.text('Erste Erinnerung'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('1 Woche vorher'));
+    await tester.pumpAndSettle();
+    expect(controller.settings.deadlines.leadDays, 7);
 
-      await tester.tap(find.text('Danach'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Wöchentlich'));
-      await tester.pumpAndSettle();
-      expect(controller.settings.deadlines.everyDays, 7);
-      expect(controller.settings.allDayAt, const DayTime(9, 0));
-    },
-    variant: TargetPlatformVariant.only(TargetPlatform.windows),
-  );
+    await tester.tap(find.text('Danach'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Wöchentlich'));
+    await tester.pumpAndSettle();
+    expect(controller.settings.deadlines.everyDays, 7);
+    expect(controller.settings.allDayAt, const DayTime(9, 0));
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
   testWidgets('a task\'s details show the deadline found and when it '
       'reminds', (tester) async {

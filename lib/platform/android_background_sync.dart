@@ -30,8 +30,7 @@ abstract final class AndroidBackgroundSync {
   }) {
     bool? scheduled;
     void apply() {
-      final wanted =
-          accounts.account != null || (backupsOn?.call() ?? false);
+      final wanted = accounts.account != null || (backupsOn?.call() ?? false);
       if (wanted == scheduled) return;
       scheduled = wanted;
       unawaited(_channel.invokeMethod<void>('schedule', wanted));

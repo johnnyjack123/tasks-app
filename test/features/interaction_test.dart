@@ -191,48 +191,46 @@ void main() {
     }, variant: desktop);
   });
 
-  testWidgets(
-    'details panel edits date and flag and follows the selection',
-    (tester) async {
-      final store = await pumpTestApp(tester);
-      await tapSidebar(tester, 'Einkaufen');
-      await selectRow(tester, 'Hafermilch');
-      await press(tester, LogicalKeyboardKey.keyI, control: true);
+  testWidgets('details panel edits date and flag and follows the selection', (
+    tester,
+  ) async {
+    final store = await pumpTestApp(tester);
+    await tapSidebar(tester, 'Einkaufen');
+    await selectRow(tester, 'Hafermilch');
+    await press(tester, LogicalKeyboardKey.keyI, control: true);
 
-      final inspector = find.byType(TaskInspector);
-      expect(inspector, findsOneWidget);
-      await tester.tap(
-        find.descendant(of: inspector, matching: find.text('Morgen')),
-      );
-      await tester.pumpAndSettle();
-      expect(store.taskById('t10')!.dueDate, DateTime(2026, 12, 9));
+    final inspector = find.byType(TaskInspector);
+    expect(inspector, findsOneWidget);
+    await tester.tap(
+      find.descendant(of: inspector, matching: find.text('Morgen')),
+    );
+    await tester.pumpAndSettle();
+    expect(store.taskById('t10')!.dueDate, DateTime(2026, 12, 9));
 
-      // The flag's switch; the one above it gives the due date a time.
-      await tester.tap(
-        find
-            .descendant(of: inspector, matching: find.byType(CupertinoSwitch))
-            .last,
-      );
-      await tester.pumpAndSettle();
-      expect(store.taskById('t10')!.flagged, isTrue);
+    // The flag's switch; the one above it gives the due date a time.
+    await tester.tap(
+      find
+          .descendant(of: inspector, matching: find.byType(CupertinoSwitch))
+          .last,
+    );
+    await tester.pumpAndSettle();
+    expect(store.taskById('t10')!.flagged, isTrue);
 
-      await selectRow(tester, 'Tomaten');
-      expect(
-        find.descendant(
-          of: inspector,
-          matching: find.byWidgetPredicate(
-            (w) => w is EditableText && w.controller.text == 'Tomaten',
-          ),
+    await selectRow(tester, 'Tomaten');
+    expect(
+      find.descendant(
+        of: inspector,
+        matching: find.byWidgetPredicate(
+          (w) => w is EditableText && w.controller.text == 'Tomaten',
         ),
-        findsOneWidget,
-      );
+      ),
+      findsOneWidget,
+    );
 
-      await tester.tap(find.bySemanticsLabel('Details schließen'));
-      await tester.pumpAndSettle();
-      expect(find.byType(TaskInspector), findsNothing);
-    },
-    variant: desktop,
-  );
+    await tester.tap(find.bySemanticsLabel('Details schließen'));
+    await tester.pumpAndSettle();
+    expect(find.byType(TaskInspector), findsNothing);
+  }, variant: desktop);
 
   testWidgets('a click on a title edits it in place, the cursor in it', (
     tester,
@@ -1075,37 +1073,35 @@ void main() {
     }, variant: desktop);
   });
 
-  testWidgets(
-    'list info changes the colour; deleting the list can be undone',
-    (tester) async {
-      final store = await pumpTestApp(tester);
-      final urlaub = find.descendant(
-        of: find.byType(Sidebar),
-        matching: find.text('Urlaub Portugal'),
-      );
-      await tester.tap(
-        urlaub,
-        buttons: kSecondaryMouseButton,
-        kind: PointerDeviceKind.mouse,
-      );
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Listeninfo …'));
-      await tester.pumpAndSettle();
+  testWidgets('list info changes the colour; deleting the list can be undone', (
+    tester,
+  ) async {
+    final store = await pumpTestApp(tester);
+    final urlaub = find.descendant(
+      of: find.byType(Sidebar),
+      matching: find.text('Urlaub Portugal'),
+    );
+    await tester.tap(
+      urlaub,
+      buttons: kSecondaryMouseButton,
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Listeninfo …'));
+    await tester.pumpAndSettle();
 
-      await tester.tap(find.bySemanticsLabel('Rot'));
-      await tester.pumpAndSettle();
-      expect(store.listById('list-urlaub')!.color, ListColor.red);
+    await tester.tap(find.bySemanticsLabel('Rot'));
+    await tester.pumpAndSettle();
+    expect(store.listById('list-urlaub')!.color, ListColor.red);
 
-      await tester.tap(find.text('Liste löschen'));
-      await tester.pumpAndSettle();
-      expect(store.listById('list-urlaub'), isNull);
-      expect(find.text('Liste „Urlaub Portugal“ gelöscht'), findsOneWidget);
+    await tester.tap(find.text('Liste löschen'));
+    await tester.pumpAndSettle();
+    expect(store.listById('list-urlaub'), isNull);
+    expect(find.text('Liste „Urlaub Portugal“ gelöscht'), findsOneWidget);
 
-      await tester.tap(find.text('Rückgängig'));
-      await tester.pumpAndSettle();
-      expect(store.listById('list-urlaub'), isNotNull);
-      expect(store.taskById('t16')!.listId, 'list-urlaub');
-    },
-    variant: desktop,
-  );
+    await tester.tap(find.text('Rückgängig'));
+    await tester.pumpAndSettle();
+    expect(store.listById('list-urlaub'), isNotNull);
+    expect(store.taskById('t16')!.listId, 'list-urlaub');
+  }, variant: desktop);
 }

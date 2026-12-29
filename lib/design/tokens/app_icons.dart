@@ -52,6 +52,7 @@ abstract final class AppIcons {
   static const IconData window = CupertinoIcons.macwindow;
   static const IconData exportFile = CupertinoIcons.square_arrow_up;
   static const IconData importFile = CupertinoIcons.square_arrow_down;
+
   /// Going back to an earlier state, as Time Machine shows it.
   static const IconData backups = CupertinoIcons.arrow_counterclockwise;
   static const IconData folder = CupertinoIcons.folder_fill;

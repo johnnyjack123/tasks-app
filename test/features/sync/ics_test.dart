@@ -102,9 +102,8 @@ void main() {
         'SUMMARY:Plan\r\nDTSTART;VALUE=DATE:$start\r\n'
         'DUE;VALUE=DATE:$due\r\nEND:VTODO\r\nEND:VCALENDAR\r\n';
 
-    String startOf(String ics) => IcsComponent.parse(
-      ics,
-    ).components.single.property('DTSTART')!.value;
+    String startOf(String ics) =>
+        IcsComponent.parse(ics).components.single.property('DTSTART')!.value;
 
     test('becomes a time too when the due date gets one', () {
       final ics = todo('20261201', '20261215');

@@ -317,23 +317,21 @@ void main() {
     );
   });
 
-  testGolden(
-    'app folder notice on a phone, a numbered folder, dark',
-    (tester) async {
-      await pumpTestApp(
-        tester,
-        mode: AppThemeMode.dark,
-        size: const Size(390, 760),
-        accountController: connecting('Tasks (2)'),
-      );
-      await signIn(tester);
-      await expectLater(
-        find.byType(CupertinoApp),
-        matchesGoldenFile('app_folder_notice_phone_dark.png'),
-      );
-    },
-    variant: TargetPlatformVariant.only(TargetPlatform.android),
-  );
+  testGolden('app folder notice on a phone, a numbered folder, dark', (
+    tester,
+  ) async {
+    await pumpTestApp(
+      tester,
+      mode: AppThemeMode.dark,
+      size: const Size(390, 760),
+      accountController: connecting('Tasks (2)'),
+    );
+    await signIn(tester);
+    await expectLater(
+      find.byType(CupertinoApp),
+      matchesGoldenFile('app_folder_notice_phone_dark.png'),
+    );
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
   testGolden('app details attachments light', (tester) async {
     final dir = Directory.systemTemp.createTempSync('golden_attachments');
@@ -405,18 +403,16 @@ void main() {
 
   // Rows one finger tall with the title level with its circle, and the
   // buttons a swipe toward the start uncovers.
-  testGolden(
-    'app list on a phone, flags in view and the + button',
-    (tester) async {
-      await pumpTestApp(tester, size: const Size(390, 760));
-      await tapSidebar(tester, 'Privat');
-      await expectLater(
-        find.byType(CupertinoApp),
-        matchesGoldenFile('app_list_phone.png'),
-      );
-    },
-    variant: TargetPlatformVariant.only(TargetPlatform.android),
-  );
+  testGolden('app list on a phone, flags in view and the + button', (
+    tester,
+  ) async {
+    await pumpTestApp(tester, size: const Size(390, 760));
+    await tapSidebar(tester, 'Privat');
+    await expectLater(
+      find.byType(CupertinoApp),
+      matchesGoldenFile('app_list_phone.png'),
+    );
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
   // Long titles and notes stop after two lines, the end of the second
   // fading out; the title opened for editing shows all of it.
@@ -453,46 +449,40 @@ void main() {
     variant: TargetPlatformVariant.only(TargetPlatform.android),
   );
 
-  testGolden(
-    'details page coming in under the finger on a phone',
-    (tester) async {
-      await pumpTestApp(tester, size: const Size(390, 760));
-      await tapSidebar(tester, 'Privat');
-      final gesture = await tester.startGesture(
-        tester.getCenter(find.text('Fahrrad zur Inspektion bringen')),
-      );
-      for (var i = 0; i < 16; i++) {
-        await gesture.moveBy(const Offset(-10, 0));
-        await tester.pump(const Duration(milliseconds: 16));
-      }
-      await expectLater(
-        find.byType(CupertinoApp),
-        matchesGoldenFile('app_details_phone_turning.png'),
-      );
-      await gesture.up();
-      await tester.pumpAndSettle();
-    },
-    variant: TargetPlatformVariant.only(TargetPlatform.android),
-  );
+  testGolden('details page coming in under the finger on a phone', (
+    tester,
+  ) async {
+    await pumpTestApp(tester, size: const Size(390, 760));
+    await tapSidebar(tester, 'Privat');
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.text('Fahrrad zur Inspektion bringen')),
+    );
+    for (var i = 0; i < 16; i++) {
+      await gesture.moveBy(const Offset(-10, 0));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await expectLater(
+      find.byType(CupertinoApp),
+      matchesGoldenFile('app_details_phone_turning.png'),
+    );
+    await gesture.up();
+    await tester.pumpAndSettle();
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
-  testGolden(
-    'details page on a phone',
-    (tester) async {
-      await pumpTestApp(tester, size: const Size(390, 760));
-      await tapSidebar(tester, 'Privat');
-      await tester.timedDragFrom(
-        tester.getCenter(find.text('Fahrrad zur Inspektion bringen')),
-        const Offset(-250, 0),
-        const Duration(milliseconds: 300),
-      );
-      await tester.pumpAndSettle();
-      await expectLater(
-        find.byType(CupertinoApp),
-        matchesGoldenFile('app_details_phone.png'),
-      );
-    },
-    variant: TargetPlatformVariant.only(TargetPlatform.android),
-  );
+  testGolden('details page on a phone', (tester) async {
+    await pumpTestApp(tester, size: const Size(390, 760));
+    await tapSidebar(tester, 'Privat');
+    await tester.timedDragFrom(
+      tester.getCenter(find.text('Fahrrad zur Inspektion bringen')),
+      const Offset(-250, 0),
+      const Duration(milliseconds: 300),
+    );
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(CupertinoApp),
+      matchesGoldenFile('app_details_phone.png'),
+    );
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
   group('saved places on a phone', () {
     const geofences = MethodChannel('todo_app/geofences');
@@ -554,35 +544,33 @@ void main() {
       (AppThemeMode.dark, false),
     ]) {
       final name = placed ? 'place' : 'no_place';
-      testGolden(
-        'a row like the others in the details: $name, ${mode.name}',
-        (tester) async {
-          final store = await pumpWithPlaces(tester, mode: mode);
-          if (placed) {
-            final task = store.taskById('t12')!;
-            store.updateTask(
-              task.id,
-              location: saved().places.first.toLocation(),
-            );
-          }
-          await tapSidebar(tester, 'Einkaufen');
-          await tester.timedDragFrom(
-            tester.getCenter(find.text('Tomaten')),
-            const Offset(-250, 0),
-            const Duration(milliseconds: 300),
+      testGolden('a row like the others in the details: $name, ${mode.name}', (
+        tester,
+      ) async {
+        final store = await pumpWithPlaces(tester, mode: mode);
+        if (placed) {
+          final task = store.taskById('t12')!;
+          store.updateTask(
+            task.id,
+            location: saved().places.first.toLocation(),
           );
-          await tester.pumpAndSettle();
-          await tester.ensureVisible(
-            find.text(placed ? 'Bei Ankunft: Zuhause' : 'Ort'),
-          );
-          await tester.pumpAndSettle();
-          await expectLater(
-            find.byType(CupertinoApp),
-            matchesGoldenFile('details_${name}_phone_${mode.name}.png'),
-          );
-        },
-        variant: android,
-      );
+        }
+        await tapSidebar(tester, 'Einkaufen');
+        await tester.timedDragFrom(
+          tester.getCenter(find.text('Tomaten')),
+          const Offset(-250, 0),
+          const Duration(milliseconds: 300),
+        );
+        await tester.pumpAndSettle();
+        await tester.ensureVisible(
+          find.text(placed ? 'Bei Ankunft: Zuhause' : 'Ort'),
+        );
+        await tester.pumpAndSettle();
+        await expectLater(
+          find.byType(CupertinoApp),
+          matchesGoldenFile('details_${name}_phone_${mode.name}.png'),
+        );
+      }, variant: android);
     }
 
     testGolden('choosing a place, a found one about to be saved, light', (
@@ -659,28 +647,24 @@ void main() {
     }, variant: android);
   });
 
-  testGolden(
-    'quick add sheet on a phone, dark',
-    (tester) async {
-      await pumpTestApp(
-        tester,
-        size: const Size(390, 760),
-        mode: AppThemeMode.dark,
-      );
-      await tapSidebar(tester, 'Privat');
-      await tester.tap(find.bySemanticsLabel('Neue Aufgabe'));
-      await tester.pumpAndSettle();
-      await tester.enterText(find.byType(EditableText).last, 'Fenster putzen');
-      await tester.tap(find.bySemanticsLabel('Notizen hinzufügen'));
-      await tester.tap(find.bySemanticsLabel('Markieren').last);
-      await tester.pumpAndSettle();
-      await expectLater(
-        find.byType(CupertinoApp),
-        matchesGoldenFile('quick_add_phone_dark.png'),
-      );
-    },
-    variant: TargetPlatformVariant.only(TargetPlatform.android),
-  );
+  testGolden('quick add sheet on a phone, dark', (tester) async {
+    await pumpTestApp(
+      tester,
+      size: const Size(390, 760),
+      mode: AppThemeMode.dark,
+    );
+    await tapSidebar(tester, 'Privat');
+    await tester.tap(find.bySemanticsLabel('Neue Aufgabe'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(EditableText).last, 'Fenster putzen');
+    await tester.tap(find.bySemanticsLabel('Notizen hinzufügen'));
+    await tester.tap(find.bySemanticsLabel('Markieren').last);
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(CupertinoApp),
+      matchesGoldenFile('quick_add_phone_dark.png'),
+    );
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
   testGolden('the times below the time field in the details, light', (
     tester,
@@ -725,139 +709,111 @@ void main() {
     );
   });
 
-  testGolden(
-    "Android's date picker in the quick add, light",
-    (tester) async {
-      await pumpTestApp(tester, size: const Size(390, 760));
-      await tapSidebar(tester, 'Privat');
-      await tester.tap(find.bySemanticsLabel('Neue Aufgabe'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.bySemanticsLabel('Datum festlegen'));
-      await tester.pumpAndSettle();
-      await expectLater(
-        find.byType(CupertinoApp),
-        matchesGoldenFile('date_picker_phone.png'),
-      );
-    },
-    variant: TargetPlatformVariant.only(TargetPlatform.android),
-  );
+  testGolden("Android's date picker in the quick add, light", (tester) async {
+    await pumpTestApp(tester, size: const Size(390, 760));
+    await tapSidebar(tester, 'Privat');
+    await tester.tap(find.bySemanticsLabel('Neue Aufgabe'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('Datum festlegen'));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(CupertinoApp),
+      matchesGoldenFile('date_picker_phone.png'),
+    );
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
-  testGolden(
-    "Android's time wheels in the quick add, dark",
-    (tester) async {
-      await pumpTestApp(
-        tester,
-        size: const Size(390, 760),
-        mode: AppThemeMode.dark,
-      );
-      await tapSidebar(tester, 'Privat');
-      await tester.tap(find.bySemanticsLabel('Neue Aufgabe'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.bySemanticsLabel('Datum festlegen'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('OK'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Uhrzeit'));
-      await tester.pumpAndSettle();
-      await expectLater(
-        find.byType(CupertinoApp),
-        matchesGoldenFile('time_picker_phone_dark.png'),
-      );
-    },
-    variant: TargetPlatformVariant.only(TargetPlatform.android),
-  );
+  testGolden("Android's time wheels in the quick add, dark", (tester) async {
+    await pumpTestApp(
+      tester,
+      size: const Size(390, 760),
+      mode: AppThemeMode.dark,
+    );
+    await tapSidebar(tester, 'Privat');
+    await tester.tap(find.bySemanticsLabel('Neue Aufgabe'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('Datum festlegen'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('OK'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Uhrzeit'));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(CupertinoApp),
+      matchesGoldenFile('time_picker_phone_dark.png'),
+    );
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
-  testGolden(
-    'a menu as a sheet on a phone',
-    (tester) async {
-      await pumpTestApp(tester, size: const Size(390, 760));
-      final privat = find.text('Privat');
-      final finger = await tester.startGesture(tester.getCenter(privat));
-      await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
-      await finger.up();
-      await tester.pumpAndSettle();
-      await expectLater(
-        find.byType(CupertinoApp),
-        matchesGoldenFile('menu_sheet_phone.png'),
-      );
-    },
-    variant: TargetPlatformVariant.only(TargetPlatform.android),
-  );
+  testGolden('a menu as a sheet on a phone', (tester) async {
+    await pumpTestApp(tester, size: const Size(390, 760));
+    final privat = find.text('Privat');
+    final finger = await tester.startGesture(tester.getCenter(privat));
+    await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
+    await finger.up();
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(CupertinoApp),
+      matchesGoldenFile('menu_sheet_phone.png'),
+    );
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
-  testGolden(
-    'list info as a sheet on a phone, dark',
-    (tester) async {
-      await pumpTestApp(
-        tester,
-        size: const Size(390, 760),
-        mode: AppThemeMode.dark,
-      );
-      final privat = find.text('Privat');
-      final finger = await tester.startGesture(tester.getCenter(privat));
-      await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
-      await finger.up();
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Listeninfo …'));
-      await tester.pumpAndSettle();
-      await expectLater(
-        find.byType(CupertinoApp),
-        matchesGoldenFile('list_editor_phone_dark.png'),
-      );
-    },
-    variant: TargetPlatformVariant.only(TargetPlatform.android),
-  );
+  testGolden('list info as a sheet on a phone, dark', (tester) async {
+    await pumpTestApp(
+      tester,
+      size: const Size(390, 760),
+      mode: AppThemeMode.dark,
+    );
+    final privat = find.text('Privat');
+    final finger = await tester.startGesture(tester.getCenter(privat));
+    await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
+    await finger.up();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Listeninfo …'));
+    await tester.pumpAndSettle();
+    await expectLater(
+      find.byType(CupertinoApp),
+      matchesGoldenFile('list_editor_phone_dark.png'),
+    );
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
   // Phones get their own type scale and greys; the sidebar is the start page.
-  testGolden(
-    'app sidebar on a phone',
-    (tester) async {
-      await pumpTestApp(tester, size: const Size(390, 760));
-      await expectLater(
-        find.byType(CupertinoApp),
-        matchesGoldenFile('app_sidebar_phone.png'),
-      );
-    },
-    variant: TargetPlatformVariant.only(TargetPlatform.android),
-  );
+  testGolden('app sidebar on a phone', (tester) async {
+    await pumpTestApp(tester, size: const Size(390, 760));
+    await expectLater(
+      find.byType(CupertinoApp),
+      matchesGoldenFile('app_sidebar_phone.png'),
+    );
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
-  testGolden(
-    'app list on a phone, dark',
-    (tester) async {
-      await pumpTestApp(
-        tester,
-        size: const Size(390, 760),
-        mode: AppThemeMode.dark,
-      );
-      await tapSidebar(tester, 'Privat');
-      await expectLater(
-        find.byType(CupertinoApp),
-        matchesGoldenFile('app_list_phone_dark.png'),
-      );
-    },
-    variant: TargetPlatformVariant.only(TargetPlatform.android),
-  );
+  testGolden('app list on a phone, dark', (tester) async {
+    await pumpTestApp(
+      tester,
+      size: const Size(390, 760),
+      mode: AppThemeMode.dark,
+    );
+    await tapSidebar(tester, 'Privat');
+    await expectLater(
+      find.byType(CupertinoApp),
+      matchesGoldenFile('app_list_phone_dark.png'),
+    );
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
   // Halfway back to the sidebar, held by the finger: the list slides off
   // over the sidebar, which drifts in from the start and brightens.
-  testGolden(
-    'app page turning on a phone',
-    (tester) async {
-      await pumpTestApp(tester, size: const Size(390, 760));
-      await tapSidebar(tester, 'Privat');
-      final gesture = await tester.startGesture(const Offset(120, 600));
-      for (var i = 0; i < 16; i++) {
-        await gesture.moveBy(const Offset(10, 0));
-        await tester.pump(const Duration(milliseconds: 50));
-      }
-      await expectLater(
-        find.byType(CupertinoApp),
-        matchesGoldenFile('app_page_turn_phone.png'),
-      );
-      await gesture.up();
-      await tester.pumpAndSettle();
-    },
-    variant: TargetPlatformVariant.only(TargetPlatform.android),
-  );
+  testGolden('app page turning on a phone', (tester) async {
+    await pumpTestApp(tester, size: const Size(390, 760));
+    await tapSidebar(tester, 'Privat');
+    final gesture = await tester.startGesture(const Offset(120, 600));
+    for (var i = 0; i < 16; i++) {
+      await gesture.moveBy(const Offset(10, 0));
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    await expectLater(
+      find.byType(CupertinoApp),
+      matchesGoldenFile('app_page_turn_phone.png'),
+    );
+    await gesture.up();
+    await tester.pumpAndSettle();
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
   testGolden('app details narrow', (tester) async {
     await pumpTestApp(tester, size: const Size(390, 760));

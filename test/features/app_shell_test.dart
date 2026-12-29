@@ -172,15 +172,11 @@ void main() {
     expect(back.top, greaterThanOrEqualTo(40));
   }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
-  testWidgets(
-    'touch platforms get 44 pt hit targets',
-    (tester) async {
-      await pumpTestApp(tester, size: const Size(390, 800));
-      await tapSidebar(tester, 'Privat');
-      final size = tester.getSize(find.bySemanticsLabel('Zurück'));
-      expect(size.width, greaterThanOrEqualTo(44));
-      expect(size.height, greaterThanOrEqualTo(44));
-    },
-    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
-  );
+  testWidgets('touch platforms get 44 pt hit targets', (tester) async {
+    await pumpTestApp(tester, size: const Size(390, 800));
+    await tapSidebar(tester, 'Privat');
+    final size = tester.getSize(find.bySemanticsLabel('Zurück'));
+    expect(size.width, greaterThanOrEqualTo(44));
+    expect(size.height, greaterThanOrEqualTo(44));
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 }

@@ -288,7 +288,11 @@ void main() {
     // Another device moves it, while this one edits it.
     final old = hrefOf(task.id);
     final name = old.substring(old.lastIndexOf('/') + 1);
-    server.putResource(calendarNamed('Arbeit'), name, server.allResources[old]!);
+    server.putResource(
+      calendarNamed('Arbeit'),
+      name,
+      server.allResources[old]!,
+    );
     server.deleteResource(old);
     store.updateTask(task.id, notes: 'mit Zahlen');
 
@@ -321,9 +325,10 @@ void main() {
       calendarNamed('Privat'),
       old.substring(old.lastIndexOf('/') + 1),
       writeTaskIcs(
-        taskFromIcs(server.allResources[old]!, listId: '')!.copyWith(
-          title: 'Bericht 2026',
-        ),
+        taskFromIcs(
+          server.allResources[old]!,
+          listId: '',
+        )!.copyWith(title: 'Bericht 2026'),
         base: server.allResources[old]!,
         now: DateTime.utc(2026, 12, 9, 11),
       ),
@@ -374,23 +379,25 @@ void main() {
     expect(store.lists.where((l) => l.name == 'Kurz'), isEmpty);
   });
 
-  test('a task the server left out of its answer is asked for next time',
-      () async {
-    store.addList(name: 'Privat');
-    await sync();
-    final href = server.putResource(
-      calendarNamed('Privat'),
-      'from-elsewhere.ics',
-      _todo('from-elsewhere', 'Neu'),
-    );
-    server.leftOutOfMultiget.add(href);
-    await sync();
-    expect(store.taskById('from-elsewhere'), isNull);
+  test(
+    'a task the server left out of its answer is asked for next time',
+    () async {
+      store.addList(name: 'Privat');
+      await sync();
+      final href = server.putResource(
+        calendarNamed('Privat'),
+        'from-elsewhere.ics',
+        _todo('from-elsewhere', 'Neu'),
+      );
+      server.leftOutOfMultiget.add(href);
+      await sync();
+      expect(store.taskById('from-elsewhere'), isNull);
 
-    server.leftOutOfMultiget.clear();
-    await sync();
-    expect(store.taskById('from-elsewhere')?.title, 'Neu');
-  });
+      server.leftOutOfMultiget.clear();
+      await sync();
+      expect(store.taskById('from-elsewhere')?.title, 'Neu');
+    },
+  );
 
   test('a time in a zone of its own, taken as local before, is read again '
       'once, and nothing goes up for it', () async {
@@ -430,9 +437,10 @@ void main() {
     server.requests.clear();
     await sync();
     expect(
-      store.taskById('ny')!.dueAt!.isAtSameMomentAs(
-        DateTime.utc(2026, 12, 15, 22),
-      ),
+      store
+          .taskById('ny')!
+          .dueAt!
+          .isAtSameMomentAs(DateTime.utc(2026, 12, 15, 22)),
       isTrue,
     );
     expect(server.requests.where((r) => r.startsWith('PUT')), isEmpty);

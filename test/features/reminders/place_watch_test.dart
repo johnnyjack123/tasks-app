@@ -343,54 +343,49 @@ void main() {
           .setMockMethodCallHandler(channel, null),
     );
 
-    testWidgets(
-      'a place is picked from the saved ones, without a search',
-      (tester) async {
-        final links = TaskLinks();
-        final places = WindowsPlaces(watching: ValueNotifier(false));
-        final saved = SavedPlacesController([
-          const SavedPlace(name: 'Zuhause', latitude: 51.05, longitude: 13.74),
-        ]);
-        final store = await pumpTestApp(
-          tester,
-          size: const Size(1100, 1000),
-          taskLinks: links,
-          wrap: (app) =>
-              TaskServices(places: places, savedPlaces: saved, child: app),
-        );
-        final task = store.addTask(
-          listId: store.lists.first.id,
-          title: 'Blumen gießen',
-        );
-        links.open(task.id);
-        await tester.pumpAndSettle();
+    testWidgets('a place is picked from the saved ones, without a search', (
+      tester,
+    ) async {
+      final links = TaskLinks();
+      final places = WindowsPlaces(watching: ValueNotifier(false));
+      final saved = SavedPlacesController([
+        const SavedPlace(name: 'Zuhause', latitude: 51.05, longitude: 13.74),
+      ]);
+      final store = await pumpTestApp(
+        tester,
+        size: const Size(1100, 1000),
+        taskLinks: links,
+        wrap: (app) =>
+            TaskServices(places: places, savedPlaces: saved, child: app),
+      );
+      final task = store.addTask(
+        listId: store.lists.first.id,
+        title: 'Blumen gießen',
+      );
+      links.open(task.id);
+      await tester.pumpAndSettle();
 
-        await tester.tap(find.text('Ort'));
-        await tester.pumpAndSettle();
-        expect(find.text('Adresse oder Ort'), findsNothing);
-        expect(
-          find.textContaining('Damit auch dieser PC erinnert'),
-          findsOneWidget,
-        );
-        await tester.tap(find.text('Zuhause'));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text('Diesen Ort verwenden'));
-        await tester.pumpAndSettle();
-        expect(store.taskById(task.id)!.location?.title, 'Zuhause');
-        // This PC does not check places: the phone reminds.
-        expect(
-          find.textContaining('Erinnert auf deinem Android-Handy'),
-          findsOneWidget,
-        );
+      await tester.tap(find.text('Ort'));
+      await tester.pumpAndSettle();
+      expect(find.text('Adresse oder Ort'), findsNothing);
+      expect(
+        find.textContaining('Damit auch dieser PC erinnert'),
+        findsOneWidget,
+      );
+      await tester.tap(find.text('Zuhause'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Diesen Ort verwenden'));
+      await tester.pumpAndSettle();
+      expect(store.taskById(task.id)!.location?.title, 'Zuhause');
+      // This PC does not check places: the phone reminds.
+      expect(
+        find.textContaining('Erinnert auf deinem Android-Handy'),
+        findsOneWidget,
+      );
 
-        // The current position, without an address to name it by.
-        expect(await places.currentPosition(), (
-          latitude: 51.0,
-          longitude: 13.7,
-        ));
-      },
-      variant: TargetPlatformVariant.only(TargetPlatform.windows),
-    );
+      // The current position, without an address to name it by.
+      expect(await places.currentPosition(), (latitude: 51.0, longitude: 13.7));
+    }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
     testWidgets('the settings turn the checks on and lead to Windows\' '
         'setting when it withholds the location', (tester) async {

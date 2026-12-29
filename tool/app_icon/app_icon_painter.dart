@@ -23,27 +23,42 @@ enum IconLayer {
 ///
 /// The glyph is a completed check circle, the app's own symbol for a done
 /// task. Strokes keep at least 1.5 px so the 16 px icon stays readable.
-void paintAppIcon(Canvas canvas, double size, {IconLayer layer = IconLayer.full, double glyphScale = 1}) {
+void paintAppIcon(
+  Canvas canvas,
+  double size, {
+  IconLayer layer = IconLayer.full,
+  double glyphScale = 1,
+}) {
   final full = Offset.zero & Size.square(size);
 
   if (layer != IconLayer.glyph) {
     final plate = layer == IconLayer.full ? full.deflate(size * 0.0625) : full;
     final gradient = Paint()
-      ..shader = Gradient.linear(plate.topCenter, plate.bottomCenter, const [_blueTop, _blueBottom]);
+      ..shader = Gradient.linear(plate.topCenter, plate.bottomCenter, const [
+        _blueTop,
+        _blueBottom,
+      ]);
     if (layer == IconLayer.full) {
-      final shape = RRect.fromRectAndRadius(plate, Radius.circular(plate.width * 0.225));
+      final shape = RRect.fromRectAndRadius(
+        plate,
+        Radius.circular(plate.width * 0.225),
+      );
       canvas.drawRRect(shape, gradient);
       // A faint light edge on top, as on Windows 11's own app icons.
       canvas.save();
       canvas.clipRRect(shape);
       canvas.drawRect(
-        Rect.fromLTRB(plate.left, plate.top, plate.right, plate.top + plate.height * 0.5),
+        Rect.fromLTRB(
+          plate.left,
+          plate.top,
+          plate.right,
+          plate.top + plate.height * 0.5,
+        ),
         Paint()
-          ..shader = Gradient.linear(
-            plate.topCenter,
-            plate.center,
-            [const Color(0x24FFFFFF), const Color(0x00FFFFFF)],
-          ),
+          ..shader = Gradient.linear(plate.topCenter, plate.center, [
+            const Color(0x24FFFFFF),
+            const Color(0x00FFFFFF),
+          ]),
       );
       canvas.restore();
     } else {

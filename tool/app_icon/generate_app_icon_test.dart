@@ -12,9 +12,18 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'app_icon_painter.dart';
 
-Future<Uint8List> _png(int size, {IconLayer layer = IconLayer.full, double glyphScale = 1}) async {
+Future<Uint8List> _png(
+  int size, {
+  IconLayer layer = IconLayer.full,
+  double glyphScale = 1,
+}) async {
   final recorder = PictureRecorder();
-  paintAppIcon(Canvas(recorder), size.toDouble(), layer: layer, glyphScale: glyphScale);
+  paintAppIcon(
+    Canvas(recorder),
+    size.toDouble(),
+    layer: layer,
+    glyphScale: glyphScale,
+  );
   final image = await recorder.endRecording().toImage(size, size);
   final data = await image.toByteData(format: ImageByteFormat.png);
   return data!.buffer.asUint8List();
@@ -25,8 +34,12 @@ Uint8List _ico(Map<int, Uint8List> pngs) {
   final header = BytesBuilder();
   final images = BytesBuilder();
   void u8(int v) => header.addByte(v);
-  void u16(int v) => header.add((ByteData(2)..setUint16(0, v, Endian.little)).buffer.asUint8List());
-  void u32(int v) => header.add((ByteData(4)..setUint32(0, v, Endian.little)).buffer.asUint8List());
+  void u16(int v) => header.add(
+    (ByteData(2)..setUint16(0, v, Endian.little)).buffer.asUint8List(),
+  );
+  void u32(int v) => header.add(
+    (ByteData(4)..setUint32(0, v, Endian.little)).buffer.asUint8List(),
+  );
 
   u16(0);
   u16(1);
@@ -51,7 +64,13 @@ Uint8List _ico(Map<int, Uint8List> pngs) {
 // the same size relative to the visible plate as on the full icon.
 const _adaptiveGlyphScale = 0.76;
 
-const _densities = {'mdpi': 1.0, 'hdpi': 1.5, 'xhdpi': 2.0, 'xxhdpi': 3.0, 'xxxhdpi': 4.0};
+const _densities = {
+  'mdpi': 1.0,
+  'hdpi': 1.5,
+  'xhdpi': 2.0,
+  'xxhdpi': 3.0,
+  'xxxhdpi': 4.0,
+};
 
 void main() {
   test('generate app icons', () async {
@@ -67,9 +86,15 @@ void main() {
 
     const res = 'android/app/src/main/res';
     for (final MapEntry(key: name, value: scale) in _densities.entries) {
-      File('$res/mipmap-$name/ic_launcher.png').writeAsBytesSync(await _png((48 * scale).round()));
+      File(
+        '$res/mipmap-$name/ic_launcher.png',
+      ).writeAsBytesSync(await _png((48 * scale).round()));
       File('$res/mipmap-$name/ic_launcher_foreground.png').writeAsBytesSync(
-        await _png((108 * scale).round(), layer: IconLayer.glyph, glyphScale: _adaptiveGlyphScale),
+        await _png(
+          (108 * scale).round(),
+          layer: IconLayer.glyph,
+          glyphScale: _adaptiveGlyphScale,
+        ),
       );
     }
 
@@ -78,9 +103,15 @@ void main() {
       for (final size in [256, 48, 32, 24, 16]) {
         File('$preview/icon_$size.png').writeAsBytesSync(await _png(size));
       }
-      File('$preview/icon_adaptive_bg.png').writeAsBytesSync(await _png(432, layer: IconLayer.background));
+      File(
+        '$preview/icon_adaptive_bg.png',
+      ).writeAsBytesSync(await _png(432, layer: IconLayer.background));
       File('$preview/icon_adaptive_fg.png').writeAsBytesSync(
-        await _png(432, layer: IconLayer.glyph, glyphScale: _adaptiveGlyphScale),
+        await _png(
+          432,
+          layer: IconLayer.glyph,
+          glyphScale: _adaptiveGlyphScale,
+        ),
       );
     }
   });

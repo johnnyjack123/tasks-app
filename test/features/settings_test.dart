@@ -233,23 +233,19 @@ void main() {
     expect(find.text('Einstellungen'), findsNothing);
   });
 
-  testWidgets(
-    'Escape leaves the settings',
-    (tester) async {
-      await pumpTestApp(tester, size: const Size(1100, 900));
-      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
-      await tester.sendKeyEvent(LogicalKeyboardKey.comma);
-      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
-      await tester.pumpAndSettle();
-      expect(find.text('Darstellung'), findsOneWidget);
+  testWidgets('Escape leaves the settings', (tester) async {
+    await pumpTestApp(tester, size: const Size(1100, 900));
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.comma);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pumpAndSettle();
+    expect(find.text('Darstellung'), findsOneWidget);
 
-      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-      await tester.pumpAndSettle();
-      expect(find.text('Darstellung'), findsNothing);
-      expect(find.text('Meine Listen'), findsOneWidget);
-    },
-    variant: TargetPlatformVariant.only(TargetPlatform.windows),
-  );
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.text('Darstellung'), findsNothing);
+    expect(find.text('Meine Listen'), findsOneWidget);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
   testWidgets('on a phone a swipe toward the end follows the finger back '
       'out of the settings', (tester) async {

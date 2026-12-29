@@ -113,15 +113,11 @@ void main() {
     expect(controller.settings.enabled, isFalse);
   }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
-  testWidgets(
-    'without reminder support the section is hidden',
-    (tester) async {
-      await pumpTestApp(tester, size: const Size(1100, 900));
-      await _openSettings(tester);
-      expect(find.text('Erinnerungen'), findsNothing);
-    },
-    variant: TargetPlatformVariant.only(TargetPlatform.windows),
-  );
+  testWidgets('without reminder support the section is hidden', (tester) async {
+    await pumpTestApp(tester, size: const Size(1100, 900));
+    await _openSettings(tester);
+    expect(find.text('Erinnerungen'), findsNothing);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
   testWidgets('a clicked reminder shows its task with details', (tester) async {
     final links = TaskLinks();

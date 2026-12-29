@@ -39,13 +39,17 @@ void main() {
     await server.close();
   });
 
-  Future<SyncReport> sync({NextcloudAccount? account}) async {
+  Future<SyncReport> sync({
+    NextcloudAccount? account,
+    bool Function()? stopped,
+  }) async {
     final dav = DavClient(account ?? server.account);
     try {
       return await SyncEngine(
         local: persistence,
         dav: dav,
         clock: () => DateTime.utc(2026, 12, 9, 12),
+        stopped: stopped,
       ).sync();
     } finally {
       dav.close();
@@ -297,6 +301,40 @@ void main() {
     store.updateTask(task.id, notes: 'mit Zahlen');
 
     // "Privat" is read first, where the task is missing now.
+    await sync();
+    await sync();
+
+    expect(store.taskById(task.id)!.listId, work.id);
+    expect(copiesOf(task.id), [startsWith(calendarNamed('Arbeit'))]);
+    expect(serverTask(task.id)!.notes, 'mit Zahlen');
+  });
+
+  test('a run stopped before the new list is read leaves a move made '
+      'elsewhere alone', () async {
+    final home = store.addList(name: 'Privat');
+    final work = store.addList(name: 'Arbeit');
+    final task = store.addTask(listId: home.id, title: 'Bericht');
+    await sync();
+    final old = hrefOf(task.id);
+    final name = old.substring(old.lastIndexOf('/') + 1);
+    server.putResource(
+      calendarNamed('Arbeit'),
+      name,
+      server.allResources[old]!,
+    );
+    server.deleteResource(old);
+    store.updateTask(task.id, notes: 'mit Zahlen');
+
+    // Stopped after "Privat", where the task is missing, before "Arbeit",
+    // where it is now: no sign yet that it was deleted.
+    var lists = 0;
+    await expectLater(
+      sync(stopped: () => ++lists > 1),
+      throwsA(isA<SyncIncomplete>()),
+    );
+    expect(store.taskById(task.id)!.notes, 'mit Zahlen');
+    expect(copiesOf(task.id), [startsWith(calendarNamed('Arbeit'))]);
+
     await sync();
     await sync();
 

@@ -127,7 +127,11 @@ class SyncEngine {
       if (_stop()) break;
       if (await _pullList(listId, link)) complete.add(listId);
     }
-    _settleMissing();
+    if (complete.length == links.length) {
+      _settleMissing();
+    } else {
+      _deferMissing(links, complete);
+    }
     for (final MapEntry(key: listId, value: link) in links.entries) {
       if (_stop()) break;
       await _pushList(listId, link, complete: complete.contains(listId));
@@ -475,6 +479,18 @@ class SyncEngine {
         _meta.remove(id);
       }
     }
+    _missing.clear();
+  }
+
+  /// Leaves the tasks gone from their list for a run that reads every
+  /// list: one stopped, or with a list the server would not give, may not
+  /// have read the list a task was moved to, and counting it as deleted
+  /// would send it, edited here, up into its old list again. The lists
+  /// they are gone from keep their old token, so that run finds them gone
+  /// again.
+  void _deferMissing(Map<String, _Link> links, Set<String> complete) {
+    final from = {for (final (href, _) in _missing) _collectionOf(href)};
+    complete.removeWhere((listId) => from.contains(links[listId]!.href));
     _missing.clear();
   }
 

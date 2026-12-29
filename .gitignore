@@ -63,3 +63,9 @@ test/goldens/failures/
 
 # Python, for the tests in test/linux
 __pycache__/
+
+# Signing keys: never in the repository, wherever they were made.
+*.p12
+*.jks
+*.keystore
+key.properties

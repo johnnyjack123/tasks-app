@@ -33,7 +33,7 @@ flutter build windows --release           # build/windows/arm64/runner/Release/t
 flutter build apk --release --target-platform android-arm64  # build/app/outputs/flutter-apk/app-release.apk
 ```
 
-The release APK is signed with the debug key: fine for installing on your own phone, not for a store.
+A local release APK keeps the machine's debug key; released ones carry the app's release key (below).
 
 ### Releases
 
@@ -61,15 +61,21 @@ double-clickable `Install.cmd`, and `Tasks-<version>-windows-<arch>-setup.exe`, 
 self-extracting IExpress package that installs and starts the app. A Flutter app is an exe plus its
 engine DLL and data folder, so the exe alone cannot run; the setup is the one file to download.
 
-The APK is signed with the debug key the earlier releases were built with, so it installs over them.
-The workflow takes that key from the repository secret `ANDROID_DEBUG_KEYSTORE` (the base64 of
-`~/.android/debug.keystore`), hands its path to Gradle in `TASKS_SIGNING_KEYSTORE` (the plugin's own
-default location differs on the runner, where it quietly made a new key), and checks the APK's
-certificate against `EXPECTED_SIGNER` before the release. Without the secret it refuses to release:
+Every APK from 0.26.0 on is signed with the app's **release key** (alias `tasks`, PKCS12, RSA 4096);
+up to 0.25.1 it was a debug key, so 0.26.0 needed one uninstall on each phone. Android refuses an
+update from another signer, so the key never changes: it is kept outside the repository, file and
+password in the owner's password manager. The workflow takes it from the repository secrets
+`ANDROID_RELEASE_KEYSTORE` (the file in base64) and `ANDROID_RELEASE_PASSWORD`, signs the built APK
+with `apksigner` in a step of its own, so no dependency's build code sees the key, and checks the
+certificate against `EXPECTED_SIGNER` before the release. Without the secrets it refuses to release.
+Setting them (the password is asked for, not typed into the command):
 
 ```powershell
-[Convert]::ToBase64String([IO.File]::ReadAllBytes("$HOME\.android\debug.keystore")) |
-    gh secret set ANDROID_DEBUG_KEYSTORE --repo johnnyjack123/tasks-app
+keytool -genkeypair -v -keystore tasks-release.p12 -storetype PKCS12 -alias tasks `
+    -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=Tasks"
+[Convert]::ToBase64String([IO.File]::ReadAllBytes((Resolve-Path .\tasks-release.p12))) |
+    gh secret set ANDROID_RELEASE_KEYSTORE --repo johnnyjack123/tasks-app
+gh secret set ANDROID_RELEASE_PASSWORD --repo johnnyjack123/tasks-app
 ```
 
 ### Install on Windows

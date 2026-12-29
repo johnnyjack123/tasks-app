@@ -173,6 +173,7 @@ None.
 
 - 0.24.1: analyze clean but for 3.50.4 deprecations; locally 579 passed, 42 failed, the same 42 as
   without the fix (SDK); read-only probe against the real server: the folder lookup now finds `Tasks`.
+  CI run 52533836488 (Flutter 3.44.2) and release run 52533844517 all green, 7 assets.
 - 0.24.0: analyze clean; `flutter test -j 3` 619 passed, 2 skipped, goldens unchanged; kotlinc type check of all app Kotlin
   (`BackgroundSync.kt`, `WidgetActions.kt`, `TasksWidget.kt`, `GeofenceReminders.kt`,
   `DocumentSaver.kt` …); MSVC `/Zs` of `windows/runner/location.cpp` (C++20) and the plugin's

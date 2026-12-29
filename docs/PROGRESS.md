@@ -105,14 +105,9 @@ Nothing.
   first; the user chose a visible folder. Lists of a backup from another device are matched by name
   (`matchListsByName`), as their ids differ per device. Each computer gets its own subfolder, as
   OneDrive syncs Documents between PCs.
-- **Audit follow-up (0.24.0)**, the user's request ("alles, auch das kleine"): every deferred finding
-  fixed, one commit each, with a test that fails without it where Dart can test it (TZID times via the
-  calendar's own `VTIMEZONE`, `sync.staleCopies`, lease pings, 1 GB download limit unless the task
-  names more; DEVELOPMENT.md has the rest).
-- **Audit 2026-12-28**: five independent agents (logic, sync, desktop, security, Android) read the
-  whole repository; triage fixed 32 findings in 0.23.0 (one commit each, tests that fail without the
-  fix where it could be tested), the rest is under Known issues. Android's Kotlin is type-checked with
-  kotlinc, the Windows runner syntax-checked with MSVC; the Linux C++ only by CI.
+- **Audits**: the first (2026-12-28, five independent agents: logic, sync, desktop, security,
+  Android) found 32 issues fixed in 0.23.0, the rest in 0.24.0 at the user's request ("alles, auch das
+  kleine"), one commit each with a test that fails without it where Dart can test it.
 - **Earlier sessions, in short** (docs/DEVELOPMENT.md has the details): `DavClient.get` asks for
   `identity`; places one JSON file each, settings three-way; Linux `tasks_agent` from XDG autostart;
   `packages/engine_channels` for every Android engine; no real Liquid Glass on Windows (user, do not
@@ -198,22 +193,12 @@ None.
   dark and phone size. Android's Kotlin 2.4.20/AGP 9.3.1/Gradle 9.5.0 not built yet (CI at release).
   Read-only probe against the real server: the PC's account has `Tasks` saved, the folder holds
   `.tasks-app`, `README.txt`, `data/settings.json` and places, and there is no `Tasks (2)`.
-- 0.25.1: strict analyze clean locally but for 3.50.4 deprecations; locally 597 passed, the same 42
-  failed (SDK); fsguard's bypass scan of `lib` clean; Renovate's and the update check's patterns find
-  the pin. CI run 52542653878 (Flutter 3.44.2) and release run 52542661950 all green, 7 assets.
-  The v0.25.0 tag has no release: CI's analyze (3.44.2) found 17 more dropped
-  futures, so `release` was skipped; its builds (all platforms, `fsguard-scan`) were green, run
-  52541486794.
-- 0.24.1: analyze clean but for 3.50.4 deprecations; locally 579 passed, 42 failed, the same 42 as
-  without the fix (SDK); read-only probe against the real server: the folder lookup now finds `Tasks`.
-  CI run 52533836488 (Flutter 3.44.2) and release run 52533844517 all green, 7 assets.
-- 0.24.0: analyze clean; `flutter test -j 3` 619 passed, 2 skipped, goldens unchanged; kotlinc type check of all app Kotlin
-  (`BackgroundSync.kt`, `WidgetActions.kt`, `TasksWidget.kt`, `GeofenceReminders.kt`,
-  `DocumentSaver.kt` …); MSVC `/Zs` of `windows/runner/location.cpp` (C++20) and the plugin's
-  `ffi_api.cpp`/`plugin.cpp`. Release run 52405133115 all green, 7 assets. Not run on a device.
-- 0.23.0: 596 passed, run 52301320545 (Linux C++ built, gnome-keyring test passed); 0.22.0: 536 passed, run 50868698047; 0.21.0: 532, run 50682622388; 0.17–0.20: 510–532 passed, all
-  released by CI, Kotlin type-checked with kotlinc (android-37, Play services jars from the Gradle
-  transforms cache). Real Nextcloud: never run.
+- 0.25.1: CI run 52542653878 and release run 52542661950 (Flutter 3.44.2) green, 7 assets; the
+  v0.25.0 tag has no release (CI's analyze stopped it; its builds, run 52541486794, were green).
+  0.24.1: runs 52533836488/52533844517; 0.24.0: 619 passed, kotlinc type check of all app Kotlin,
+  MSVC `/Zs` of the Windows C++, run 52405133115; 0.23.0: 596, run 52301320545; 0.17–0.22: 510–536,
+  all released by CI. Kotlin type-checked with kotlinc (android-37, Play services jars from the
+  Gradle transforms cache), never unit-tested.
 - Repo public since 2026-12-11 (history audited: noreply identity only, no keys or personal data).
 - **Not verified on devices**: haptic strength, the flag glide, the touchpad band, a follow-up
   notification replacing a shown one, the notification icon, the Android background run, setup exe end

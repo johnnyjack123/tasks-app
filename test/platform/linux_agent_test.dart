@@ -22,8 +22,8 @@ void main() {
     String executable = '/opt/tasks/tasks_agent',
     DateTime Function()? clock,
   }) => LinuxAgent(
-    directory: Directory('${folder.path}/agent'),
-    autostart: Directory('${folder.path}/autostart'),
+    directory: '${folder.path}${Platform.pathSeparator}agent',
+    autostart: '${folder.path}${Platform.pathSeparator}autostart',
     executable: executable,
     completeLabel: () => 'Erledigt',
     start: (executable, arguments) async =>
@@ -81,7 +81,10 @@ follows=true
     await agent_.settle([reminder('a')]);
     await agent_.settle([reminder('a'), reminder('b')]);
     expect(started, [
-      ['/opt/tasks/tasks_agent', '${folder.path}/agent'],
+      [
+        '/opt/tasks/tasks_agent',
+        '${folder.path}${Platform.pathSeparator}agent',
+      ],
     ]);
     expect(
       file(entry).readAsStringSync(),

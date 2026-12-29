@@ -1,16 +1,23 @@
-import 'dart:io';
+import 'dart:convert' show LineSplitter;
+import 'dart:io' show Platform, Process, ProcessStartMode;
 
 import 'package:flutter/foundation.dart';
+import 'package:fsguard/fsguard.dart';
+import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import '../features/reminders/reminder_plan.dart';
 import '../features/reminders/reminder_scheduler.dart';
 import '../features/sync/nextcloud_account.dart';
+import 'app_files.dart' show secretPatterns;
 
 /// Reminders and the background sync on Linux, where nothing in the system
 /// does either on every desktop: `tasks_agent` (linux/runner/agent.cc), a
 /// small program next to the app that runs from sign-in on. This tells it
 /// what to show, whether to sync, and starts it.
+///
+/// Its files go through a guard of its own ([_guard]) that knows only
+/// [directory], and its entry in [autostart] for as long as it writes it.
 class LinuxAgent implements NotificationBackend {
   LinuxAgent({
     required this.directory,
@@ -19,14 +26,24 @@ class LinuxAgent implements NotificationBackend {
     required this.completeLabel,
     this._start = _startDetached,
     this._clock = DateTime.now,
-  });
+  }) : _guard = Guard()
+         ..addRoot(
+           directory,
+           name: 'agent',
+           // Delete: the file that tells the agent to sync, once signed
+           // out.
+           perms: Perms.read | Perms.create | Perms.modify | Perms.delete,
+           deny: secretPatterns,
+           create: true,
+         );
 
   /// Where the app leaves its notes for the agent.
-  final Directory directory;
+  final String directory;
 
   /// The user's folder of programs to start at sign-in.
-  final Directory autostart;
+  final String autostart;
   final String executable;
+  final Guard _guard;
 
   /// The label of a reminder's button.
   final String Function() completeLabel;
@@ -53,15 +70,14 @@ class LinuxAgent implements NotificationBackend {
     final environment = Platform.environment;
     final config = environment['XDG_CONFIG_HOME'];
     return LinuxAgent(
-      directory: Directory(
-        '${(await getApplicationSupportDirectory()).path}/agent',
+      directory: p.join((await getApplicationSupportDirectory()).path, 'agent'),
+      autostart: p.join(
+        config == null || config.isEmpty
+            ? p.join(environment['HOME'] ?? '', '.config')
+            : config,
+        'autostart',
       ),
-      autostart: Directory(
-        '${config == null || config.isEmpty ? '${environment['HOME']}/.config' : config}'
-        '/autostart',
-      ),
-      executable:
-          '${File(Platform.resolvedExecutable).parent.path}/tasks_agent',
+      executable: p.join(p.dirname(Platform.resolvedExecutable), 'tasks_agent'),
       completeLabel: completeLabel,
     );
   }
@@ -92,8 +108,8 @@ class LinuxAgent implements NotificationBackend {
         ..writeln('body=${_escape(reminder.body)}');
       if (reminder.follows) text.writeln('follows=true');
     }
-    await directory.create(recursive: true);
-    await _replace(File('${directory.path}/reminders.ini'), '$text');
+    // Atomic, so the agent never reads half a plan.
+    _guard.write(p.join(directory, 'reminders.ini'), '$text');
     final now = _clock();
     final waiting = _waitsUntil?.isAfter(now) ?? false;
     _waitsUntil = null;
@@ -112,7 +128,7 @@ class LinuxAgent implements NotificationBackend {
     Future<void> update() async {
       try {
         await setSyncs(accounts.account != null);
-      } on IOException catch (error, stack) {
+      } on FsGuardError catch (error, stack) {
         FlutterError.reportError(
           FlutterErrorDetails(
             exception: error,
@@ -129,11 +145,11 @@ class LinuxAgent implements NotificationBackend {
 
   @visibleForTesting
   Future<void> setSyncs(bool syncs) async {
-    final marker = File('${directory.path}/sync');
+    final marker = p.join(directory, 'sync');
     if (syncs) {
-      await marker.create(recursive: true);
-    } else if (await marker.exists()) {
-      await marker.delete();
+      _guard.write(marker, '');
+    } else if (_guard.exists(marker)) {
+      _guard.deleteFile(marker);
     }
     final had = _syncs;
     _syncs = syncs;
@@ -143,34 +159,61 @@ class LinuxAgent implements NotificationBackend {
   /// Starts the agent, now and with every sign-in. One that runs already
   /// makes the second end at once.
   Future<void> _ensureRunning() async {
-    final entry = File('${autostart.path}/dev.todoapp.todo_app.agent.desktop');
-    final command = 'Exec=${_quote(executable)} ${_quote(directory.path)}';
-    // Left alone while it is right: desktops note in it that the user
-    // switched it off.
-    if (!await entry.exists() ||
-        !(await entry.readAsLines()).contains(command)) {
-      await autostart.create(recursive: true);
-      await _replace(
-        entry,
-        '[Desktop Entry]\n'
-        'Type=Application\n'
-        'Name=Tasks\n'
-        'Comment=Reminders and background sync\n'
-        '$command\n'
-        'Icon=dev.todoapp.todo_app\n'
-        'NoDisplay=true\n'
-        'X-GNOME-Autostart-enabled=true\n',
-      );
-    }
-    await _start(executable, [directory.path]);
+    final command = 'Exec=${_quote(executable)} ${_quote(directory)}';
+    _writeEntry(
+      command,
+      '[Desktop Entry]\n'
+      'Type=Application\n'
+      'Name=Tasks\n'
+      'Comment=Reminders and background sync\n'
+      '$command\n'
+      'Icon=dev.todoapp.todo_app\n'
+      'NoDisplay=true\n'
+      'X-GNOME-Autostart-enabled=true\n',
+    );
+    await _start(executable, [directory]);
   }
 
-  /// In one go, so nobody reads half a file.
-  static Future<void> _replace(File file, String text) async {
-    final part = File('${file.path}.part');
-    await part.writeAsString(text, flush: true);
-    await part.rename(file.path);
+  /// Writes [text] as the agent's autostart entry unless it holds
+  /// [command] already: left alone while it is right, as desktops note in
+  /// it that the user switched it off.
+  ///
+  /// The guard reaches the entry alone while it is read and written, or,
+  /// for a new one, the folder only to create a file in; nothing else of
+  /// the user's autostart programs.
+  void _writeEntry(String command, String text) {
+    final entry = p.join(autostart, _entryName);
+    final Grant grant;
+    try {
+      grant = _guard.grant(entry, Perms.read | Perms.modify);
+    } on FsGuardError catch (error) {
+      // No entry yet: a grant needs something that exists.
+      if (error.code != 'invalid-policy') rethrow;
+      _guard.addRoot(
+        autostart,
+        name: 'autostart',
+        perms: Perms.create,
+        deny: secretPatterns,
+        // Missing on a desktop that never started anything at sign-in.
+        create: true,
+      );
+      try {
+        _guard.write(entry, text);
+      } finally {
+        _guard.removeRoot('autostart');
+      }
+      return;
+    }
+    try {
+      final lines = const LineSplitter().convert(_guard.readText(entry));
+      // In place: a grant of one file creates nothing beside it.
+      if (!lines.contains(command)) _guard.write(entry, text);
+    } finally {
+      grant.revoke();
+    }
   }
+
+  static const _entryName = 'dev.todoapp.todo_app.agent.desktop';
 
   /// [text] as a value in a GLib key file.
   static String _escape(String text) => text

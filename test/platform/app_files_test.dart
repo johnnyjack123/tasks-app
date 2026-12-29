@@ -133,6 +133,26 @@ void main() {
     );
   });
 
+  test('only a refusal stops the database, not a guard that fails', () {
+    FsGuardError errorOf(void Function() call) {
+      try {
+        call();
+      } on FsGuardError catch (error) {
+        return error;
+      }
+      throw StateError('no error');
+    }
+
+    final outsideRoots = errorOf(
+      () => files.guard.read(p.join(outside, 'mine.txt')),
+    );
+    final missing = errorOf(
+      () => files.guard.read(p.join(files.roots.data, 'gone')),
+    );
+    expect(AppFiles.refuses(outsideRoots), isTrue);
+    expect(AppFiles.refuses(missing), isFalse);
+  });
+
   test('a guard that cannot be built fails its use, not the start', () {
     // A folder that cannot exist: its parent is a file.
     final broken = AppFiles(AppFileRoots(p.join(outside, 'mine.txt', 'data')));

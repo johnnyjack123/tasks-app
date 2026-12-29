@@ -217,7 +217,14 @@ class AttachmentService extends ChangeNotifier {
     }
   }
 
-  static const _notOurs = {'not-found', 'outside-roots', 'denied-by-pattern'};
+  static const _notOurs = {
+    'not-found',
+    'outside-roots',
+    'denied-by-pattern',
+    // The app's copies are plain files.
+    'link-in-path',
+    'special-file',
+  };
 
   static void _report(Object error, StackTrace stack) =>
       FlutterError.reportError(

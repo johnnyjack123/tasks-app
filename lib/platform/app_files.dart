@@ -89,24 +89,35 @@ class AppFiles {
   /// the guard, and keeps its journals beside it.
   ///
   /// A guard that refuses it stops the app from opening its tasks. One that
-  /// fails to load at all, on a device fsguard does not know, is reported
-  /// and passed: the path is the app's own, never taken from elsewhere, and
-  /// without the database the app would not start.
+  /// does not work at all, on a device fsguard does not know (it fails to
+  /// load, finds a call unsupported, an I/O error), is reported and passed:
+  /// the path is the app's own, never taken from elsewhere, and without the
+  /// database the app would not start.
   static Future<String> databasePath() async {
     final files = await open();
     try {
       return files.checkedDatabase();
-    } on FsGuardError {
-      rethrow;
+    } on FsGuardError catch (error, stack) {
+      if (refuses(error)) rethrow;
+      _report(error, stack);
     } on Object catch (error, stack) {
-      FlutterError.reportError(
-        FlutterErrorDetails(exception: error, stack: stack, library: 'files'),
-      );
-      return files.roots.database;
+      _report(error, stack);
     } finally {
       files.close();
     }
+    return files.roots.database;
   }
+
+  /// Whether [error] is the guard refusing a path, not the guard failing.
+  @visibleForTesting
+  static bool refuses(FsGuardError error) =>
+      error.category == ErrorCategory.deniedByPolicy ||
+      error.category == ErrorCategory.invalidPath;
+
+  static void _report(Object error, StackTrace stack) =>
+      FlutterError.reportError(
+        FlutterErrorDetails(exception: error, stack: stack, library: 'files'),
+      );
 
   final AppFileRoots roots;
 

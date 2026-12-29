@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 
 import '../attachments/attachment_cleanup.dart';
 import '../backup/auto_backup.dart';
@@ -15,6 +14,7 @@ import '../settings/app_settings_store.dart';
 import '../tasks/data/task_database.dart';
 import '../tasks/data/task_persistence.dart';
 import '../tasks/data/task_store.dart';
+import '../../platform/app_files.dart';
 import '../../platform/secret_cipher.dart';
 import 'app_folder.dart';
 import 'dav_client.dart';
@@ -49,7 +49,7 @@ Future<BackgroundSyncResult> runBackgroundSync({
   required TaskDatabase db,
   required SecretCipher cipher,
   required Future<NotificationBackend?> Function() notifications,
-  Directory? attachmentDirectory,
+  AppFiles? files,
   BackgroundStep? beforeSync,
   Future<void> Function(TaskStore store)? afterSync,
   Future<BackupFolder Function(AutoBackupSettings settings)?> Function()?
@@ -83,9 +83,9 @@ Future<BackgroundSyncResult> runBackgroundSync({
     return BackgroundSyncResult.noAccount;
   }
   var result = BackgroundSyncResult.synced;
-  final attachments = attachmentDirectory == null
+  final attachments = files == null
       ? null
-      : AttachmentService(store: store, directory: attachmentDirectory);
+      : AttachmentService(store: store, files: files);
   DavClient? dav;
   try {
     if (stop()) throw const _Stopped();

@@ -25,6 +25,7 @@ import 'package:todo_app/features/sync/nextcloud_account.dart';
 import 'package:todo_app/features/tasks/data/task_store.dart';
 import 'package:todo_app/features/tasks/domain/models.dart';
 import 'package:todo_app/features/tasks/ui/task_row.dart';
+import 'package:todo_app/platform/app_files.dart';
 import 'package:todo_app/platform/wallpaper_backdrop.dart';
 
 import '../helpers/memory_backup_folder.dart';
@@ -367,7 +368,10 @@ void main() {
       size: const Size(1100, 1200),
       store: store,
       wrap: (app) => TaskServices(
-        attachments: AttachmentService(store: store, directory: dir),
+        attachments: AttachmentService(
+          store: store,
+          files: AppFiles(AppFileRoots(dir.path)),
+        ),
         child: app,
       ),
     );

@@ -7,7 +7,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart'
     show NotificationResponse;
-import 'package:path_provider/path_provider.dart';
 
 import 'app.dart';
 import 'design/design.dart';
@@ -47,6 +46,7 @@ import 'features/widget/home_widget.dart';
 import 'features/widget/widget_quick_add.dart';
 import 'l10n/app_localizations.dart';
 import 'platform/android_background_sync.dart';
+import 'platform/app_files.dart';
 import 'platform/database_lease.dart';
 import 'platform/desktop_window.dart';
 import 'platform/linux_agent.dart';
@@ -190,7 +190,7 @@ Future<void> _startApp(List<String> args) async {
 
   final attachments = AttachmentService(
     store: store,
-    directory: await attachmentDirectory(),
+    files: await AppFiles.open(),
     accounts: accountController,
   );
   final cleanup = AttachmentCleanup(
@@ -419,13 +419,6 @@ PlaceWatch _pcPlaceWatch(
   saveSides: (sides) => settings.save({placeSidesKey: sides}),
 );
 
-/// Where task files are kept on this device: copies waiting for their
-/// upload, and downloaded files for previews.
-Future<Directory> attachmentDirectory() async => Directory(
-  '${(await getApplicationSupportDirectory()).path}'
-  '${Platform.pathSeparator}attachments',
-);
-
 /// Entry of the background sync: Task Scheduler on Windows
 /// (windows/runner/main.cpp, `--background-sync`), the agent on Linux
 /// (linux/runner/agent.cc) and the job scheduler on Android
@@ -458,7 +451,7 @@ Future<void> backgroundSync() async {
         db: db,
         cipher: cipher,
         notifications: () => _reminderBackend(label),
-        attachmentDirectory: await attachmentDirectory(),
+        files: await AppFiles.open(),
         beforeSync: AndroidBackgroundSync.supported
             ? (store, _) => GeofenceScheduler(
                 store: store,

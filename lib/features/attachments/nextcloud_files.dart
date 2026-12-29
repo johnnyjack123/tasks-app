@@ -58,11 +58,17 @@ class NextcloudFiles {
             root.pathSegments.length + 1;
   }
 
-  /// Uploads [file] to [path], creating missing folders; returns its URL.
+  /// Uploads the [length] bytes [open] streams to [path], creating
+  /// missing folders; returns its URL. [open] gives a new stream for each
+  /// attempt.
   ///
   /// An existing file at [path] is kept: the upload goes to a free name
   /// next to it ("report (2).pdf").
-  Future<Uri> upload(File file, String path) async {
+  Future<Uri> upload(
+    Stream<List<int>> Function() open,
+    int length,
+    String path,
+  ) async {
     final segments = path.split('/').where((s) => s.isNotEmpty).toList();
     await _ensureFolders(segments.sublist(0, segments.length - 1));
     final folder = segments.sublist(0, segments.length - 1).join('/');
@@ -77,9 +83,9 @@ class NextcloudFiles {
           // Fails with 412 instead of overwriting another file.
           'If-None-Match': '*',
           HttpHeaders.contentTypeHeader: 'application/octet-stream',
-          HttpHeaders.contentLengthHeader: '${await file.length()}',
+          HttpHeaders.contentLengthHeader: '$length',
         },
-        body: file.openRead(),
+        body: open(),
       );
       if (status == 412) continue;
       _check('PUT', url, status, const {200, 201, 204});
@@ -88,29 +94,25 @@ class NextcloudFiles {
     throw DavException(SyncFailure.server, 'no free name for $path');
   }
 
-  /// Downloads [url] to [target], replacing it only once complete.
+  /// Downloads [url], handing its body to [save], which writes it on this
+  /// device; throws DavException unless it all came.
   ///
   /// Stops beyond [maxDownload], or the [size] the task names if that is
   /// more: a server that sends without end must not fill the device. The
   /// size named is no tighter limit, since the file may have been edited
   /// in Nextcloud since.
-  Future<void> download(Uri url, File target, {int? size}) async {
-    final partial = File('${target.path}.part');
-    await partial.parent.create(recursive: true);
-    final int status;
-    try {
-      status = await _request(
-        'GET',
-        url,
-        saveTo: partial,
-        limit: max(size ?? 0, maxDownload),
-      );
-    } on Object {
-      if (await partial.exists()) await partial.delete();
-      rethrow;
-    }
+  Future<void> download(
+    Uri url,
+    Future<void> Function(Stream<List<int>> body) save, {
+    int? size,
+  }) async {
+    final status = await _request(
+      'GET',
+      url,
+      save: save,
+      limit: max(size ?? 0, maxDownload),
+    );
     _check('GET', url, status, const {200});
-    await partial.rename(target.path);
   }
 
   /// Deletes the file or folder [url]; Nextcloud keeps it in its trash
@@ -166,7 +168,7 @@ class NextcloudFiles {
     Uri url, {
     Map<String, String> headers = const {},
     Stream<List<int>>? body,
-    File? saveTo,
+    Future<void> Function(Stream<List<int>> body)? save,
     List<int>? into,
     int limit = maxDavResponse,
   }) async {
@@ -179,13 +181,8 @@ class NextcloudFiles {
       headers.forEach(request.headers.set);
       if (body != null) await request.addStream(body);
       final response = await request.close().timeout(timeout);
-      if (saveTo != null && response.statusCode == 200) {
-        final sink = saveTo.openWrite();
-        try {
-          await sink.addStream(limited(response, limit).timeout(timeout));
-        } finally {
-          await sink.close();
-        }
+      if (save != null && response.statusCode == 200) {
+        await save(limited(response, limit).timeout(timeout));
       } else if (into != null) {
         into.addAll(await readLimited(response, limit).timeout(timeout));
       } else {

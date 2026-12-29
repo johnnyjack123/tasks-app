@@ -1,4 +1,4 @@
-import 'dart:io';
+import 'dart:io' show File;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
@@ -89,7 +89,8 @@ class AttachmentTile extends StatefulWidget {
 }
 
 class _AttachmentTileState extends State<AttachmentTile> {
-  File? _local;
+  /// The file on this device, checked readable by the service.
+  String? _local;
   bool _loading = false;
   bool _failed = false;
 
@@ -102,23 +103,23 @@ class _AttachmentTileState extends State<AttachmentTile> {
   @override
   void initState() {
     super.initState();
-    _local = widget.service.localFileNow(_attachment);
+    _local = widget.service.localPathNow(_attachment);
     final small = (_attachment.size ?? 0) <= _prefetchLimit;
     if (_local == null && small && widget.service.canDownload(_attachment)) {
       _fetch();
     }
   }
 
-  Future<File?> _fetch() async {
+  Future<String?> _fetch() async {
     if (_local case final local?) return local;
     setState(() {
       _loading = true;
       _failed = false;
     });
     try {
-      final file = await widget.service.localFile(_attachment);
-      if (mounted) setState(() => _local = file);
-      return file;
+      final path = await widget.service.localPath(_attachment);
+      if (mounted) setState(() => _local = path);
+      return path;
     } on Object {
       if (mounted) setState(() => _failed = true);
       return null;
@@ -134,16 +135,16 @@ class _AttachmentTileState extends State<AttachmentTile> {
       if (url != null) await openUrl(url);
       return;
     }
-    final file = await _fetch();
-    if (file != null) await openLocalFile(file, mimeType: _attachment.mimeType);
+    final path = await _fetch();
+    if (path != null) await openLocalFile(path, mimeType: _attachment.mimeType);
   }
 
   Future<void> _save() async {
-    final file = await _fetch();
-    if (file == null) return;
+    final path = await _fetch();
+    if (path == null) return;
     try {
       await FileDialogs.saveFile(
-        file.path,
+        path,
         suggestedName: _attachment.name,
         mimeType: _attachment.mimeType ?? 'application/octet-stream',
       );
@@ -160,7 +161,7 @@ class _AttachmentTileState extends State<AttachmentTile> {
     final local = _local;
     // The drag must start while the button is down; a file still being
     // downloaded cannot come along yet.
-    if (local != null) FileDrag.start([local.path]);
+    if (local != null) FileDrag.start([local]);
   }
 
   @override
@@ -199,7 +200,7 @@ class _AttachmentTileState extends State<AttachmentTile> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (_attachment.isImage && local != null) ...[
-                _Preview(file: local),
+                _Preview(path: local),
                 SizedBox(height: spacing.sm),
               ],
               Row(
@@ -276,9 +277,9 @@ class _AttachmentTileState extends State<AttachmentTile> {
 }
 
 class _Preview extends StatelessWidget {
-  const _Preview({required this.file});
+  const _Preview({required this.path});
 
-  final File file;
+  final String path;
 
   @override
   Widget build(BuildContext context) {
@@ -293,7 +294,8 @@ class _Preview extends StatelessWidget {
               maxHeight: tokens.metrics.attachmentPreviewHeight,
             ),
             child: Image.file(
-              file,
+              // fsguard: allow(Image.file reads the file itself; the service checked the path)
+              File(path),
               // Decoded at display size: a phone photo would otherwise take
               // around 50 MB of memory for a thumbnail.
               cacheWidth: (constraints.maxWidth * ratio).round(),

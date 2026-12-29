@@ -2,11 +2,13 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:fsguard/fsguard.dart' show FsGuardError;
 import 'package:todo_app/features/attachments/attachment_service.dart';
 import 'package:todo_app/features/attachments/nextcloud_files.dart';
 import 'package:todo_app/features/sync/nextcloud_account.dart';
 import 'package:todo_app/features/tasks/data/task_store.dart';
 import 'package:todo_app/features/tasks/domain/models.dart';
+import 'package:todo_app/platform/app_files.dart';
 
 import '../../helpers/fake_caldav.dart';
 
@@ -22,6 +24,7 @@ void main() {
   late FakeCalDav server;
   late TaskStore store;
   late AttachmentService service;
+  late AppFiles files;
 
   setUp(() async {
     temp = await Directory.systemTemp.createTemp('attachments_test');
@@ -38,14 +41,16 @@ void main() {
       ],
       clock: () => DateTime(2026, 12, 10),
     );
+    files = AppFiles(AppFileRoots('${temp.path}/data'));
     service = AttachmentService(
       store: store,
-      directory: Directory('${temp.path}/attachments'),
+      files: files,
       accounts: AccountController(account: server.account),
     );
   });
 
   tearDown(() async {
+    files.close();
     await server.close();
     await temp.delete(recursive: true);
   });
@@ -78,9 +83,9 @@ void main() {
       (await fileNamed('photo.jpg', 'new photo')).path,
     ]);
 
-    final files = NextcloudFiles(server.account);
-    await service.uploadPending(files);
-    files.close();
+    final remote = NextcloudFiles(server.account);
+    await service.uploadPending(remote);
+    remote.close();
 
     final [attachment] = task().attachments;
     expect(attachment.isUploaded, isTrue);
@@ -98,7 +103,10 @@ void main() {
       'older',
     );
     // The uploaded bytes stay as this device's copy: no download needed.
-    expect(service.localFileNow(attachment)?.readAsStringSync(), 'new photo');
+    expect(
+      File(service.localPathNow(attachment)!).readAsStringSync(),
+      'new photo',
+    );
   });
 
   test(
@@ -112,13 +120,13 @@ void main() {
         attachments: [Attachment(name: 'notes.txt', url: url)],
       );
       final [attachment] = task().attachments;
-      expect(service.localFileNow(attachment), isNull);
+      expect(service.localPathNow(attachment), isNull);
       expect(service.canDownload(attachment), isTrue);
 
-      final file = await service.localFile(attachment);
-      expect(file.readAsStringSync(), 'from the phone');
+      final path = await service.localPath(attachment);
+      expect(File(path).readAsStringSync(), 'from the phone');
       server.requests.clear();
-      await service.localFile(attachment);
+      await service.localPath(attachment);
       expect(server.requests, isEmpty);
     },
   );
@@ -127,17 +135,13 @@ void main() {
     server.files['Tasks/'] = const [];
     server.files['Tasks/x.txt'] = utf8.encode('text');
     final url = NextcloudFiles(server.account).urlOf('Tasks/x.txt');
-    final cache = Directory('${temp.path}/attachments').absolute.path;
-    for (final name in [
-      r'..\..\..\Startup\x.bat',
-      '../../x.sh',
-      '..',
-    ]) {
+    final cache = Directory(files.roots.attachments).absolute.path;
+    for (final name in [r'..\..\..\Startup\x.bat', '../../x.sh', '..']) {
       store.updateTask(
         task().id,
         attachments: [Attachment(name: name, url: url)],
       );
-      final file = await service.localFile(task().attachments.single);
+      final file = File(await service.localPath(task().attachments.single));
       expect(file.absolute.path, startsWith(cache), reason: name);
       expect(file.readAsStringSync(), 'text');
       await service.forgetCached(url);
@@ -151,20 +155,20 @@ void main() {
       server.files['Tasks/'] = const [];
       server.files['Tasks/run.bat'] = utf8.encode('echo hi');
       server.files['Tasks/notes.txt'] = utf8.encode('text');
-      final files = NextcloudFiles(server.account);
+      final remote = NextcloudFiles(server.account);
       final script = Attachment(
         name: 'run.bat',
-        url: files.urlOf('Tasks/run.bat'),
+        url: remote.urlOf('Tasks/run.bat'),
       );
       final text = Attachment(
         name: 'notes.txt',
-        url: files.urlOf('Tasks/notes.txt'),
+        url: remote.urlOf('Tasks/notes.txt'),
       );
-      files.close();
+      remote.close();
       store.updateTask(task().id, attachments: [script, text]);
 
-      final bat = await service.localFile(script);
-      final txt = await service.localFile(text);
+      final bat = File(await service.localPath(script));
+      final txt = File(await service.localPath(text));
       String? zone(File file) {
         final stream = File('${file.path}:Zone.Identifier');
         return stream.existsSync() ? stream.readAsStringSync() : null;
@@ -182,8 +186,46 @@ void main() {
       url: Uri.parse('https://elsewhere.example/x.pdf'),
     );
     expect(service.canDownload(foreign), isFalse);
-    await expectLater(service.localFile(foreign), throwsStateError);
+    await expectLater(service.localPath(foreign), throwsStateError);
   });
+
+  test('removing a file not uploaded yet deletes its copy', () async {
+    await service.addFiles(task().id, [
+      (await fileNamed('draft.txt', 'draft')).path,
+    ]);
+    final copy = File(task().attachments.single.pendingPath!);
+    await service.remove(task().id, task().attachments.single);
+    expect(copy.existsSync(), isFalse);
+    expect(copy.parent.existsSync(), isFalse);
+    expect(File('${temp.path}/draft.txt').existsSync(), isTrue);
+  });
+
+  test(
+    'a copy outside the app\'s folder is neither read nor deleted',
+    () async {
+      // A path in a task names any file, from a backup of another device,
+      // say; only the app's own copies are uploaded or cleaned up.
+      final elsewhere = await fileNamed('private.txt', 'not for upload');
+      store.updateTask(
+        task().id,
+        attachments: [
+          Attachment(name: 'private.txt', pendingPath: elsewhere.path),
+        ],
+      );
+      expect(service.localPathNow(task().attachments.single), isNull);
+      await expectLater(
+        service.localPath(task().attachments.single),
+        throwsA(isA<FsGuardError>()),
+      );
+      server.files['Tasks/'] = const [];
+      final remote = NextcloudFiles(server.account);
+      await service.uploadPending(remote);
+      remote.close();
+      expect(task().attachments, isEmpty);
+      expect(elsewhere.readAsStringSync(), 'not for upload');
+      expect(server.files.keys, isNot(contains(endsWith('private.txt'))));
+    },
+  );
 
   test('removing an attachment leaves the file in Nextcloud', () async {
     server.files['Tasks/'] = const [];

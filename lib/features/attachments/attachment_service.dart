@@ -1,10 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
+import 'dart:io' show File, FileSystemException, HttpClient, Platform;
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
+import 'package:fsguard/fsguard.dart';
+import 'package:path/path.dart' as p;
 
+import '../../platform/app_files.dart';
 import '../sync/dav_client.dart';
 import '../sync/nextcloud_account.dart';
 import '../tasks/data/task_store.dart';
@@ -21,55 +24,83 @@ import 'nextcloud_files.dart';
 /// the task keeps only the link (iCalendar ATTACH), which other devices
 /// download on demand into [_cacheDir].
 ///
-/// On this device it only ever moves or deletes files in its own two
-/// folders ([_isOwn]): a path in a task, from a backup of another device
-/// say, never decides what goes.
+/// Every file goes through the app's guard ([AppFiles]), which lets this
+/// service into its own folder only; a path in a task, from a backup of
+/// another device say, never decides what is read or goes.
 class AttachmentService extends ChangeNotifier {
   AttachmentService({
     required this.store,
-    required Directory directory,
+    required this.files,
     this.accounts,
     this._client,
-  }) : _pendingDir = Directory('${directory.path}${_sep}pending'),
-       _cacheDir = Directory('${directory.path}${_sep}cache');
+  });
 
   final TaskStore store;
+  final AppFiles files;
 
   /// Null where no account can be stored; then files stay on this device.
   final AccountController? accounts;
-  final Directory _pendingDir;
-  final Directory _cacheDir;
   final HttpClient? _client;
 
+  String get _pendingDir => p.join(files.roots.attachments, 'pending');
+  String get _cacheDir => p.join(files.roots.attachments, 'cache');
+  Guard get _guard => files.guard;
+
   /// Downloads under way, by URL, so a preview and a drag share one.
-  final _downloads = <String, Future<File>>{};
+  final _downloads = <String, Future<String>>{};
 
   /// Adds the files at [paths] to the task [taskId], after its existing
   /// attachments.
   Future<void> addFiles(String taskId, Iterable<String> paths) async {
     final added = <Attachment>[];
     for (final path in paths) {
-      final source = File(path);
-      // Folders and vanished files are skipped; there is nothing to link.
-      if (!await source.exists()) continue;
-      final name = source.uri.pathSegments.last;
-      final folder = Directory(
-        '${_pendingDir.path}$_sep${_stamp()}${added.length}',
+      final name = p.basename(path);
+      final copy = await _copyIn(
+        files,
+        path,
+        p.join(_pendingDir, '${_stamp()}${added.length}'),
+        name,
       );
-      await folder.create(recursive: true);
-      final copy = await source.copy('${folder.path}$_sep$name');
+      // Folders and vanished files are skipped; there is nothing to link.
+      if (copy == null) continue;
       added.add(
         Attachment(
           name: name,
           pendingPath: copy.path,
           mimeType: mimeTypeOf(name),
-          size: await copy.length(),
+          size: copy.size,
         ),
       );
     }
     final task = store.taskById(taskId);
     if (task == null || added.isEmpty) return;
     store.updateTask(taskId, attachments: [...task.attachments, ...added]);
+  }
+
+  /// Copies the file [source] into [folder] as [name], in an isolate, as a
+  /// large file would hold up frames; null for a folder or a file that is
+  /// gone. Static, so the isolate gets nothing but these values.
+  static Future<({String path, int size})?> _copyIn(
+    AppFiles files,
+    String source,
+    String folder,
+    String name,
+  ) async {
+    try {
+      return await files.run((guard) {
+        if (guard.metadata(source).kind != EntryKind.file) return null;
+        guard.createDir(folder, parents: true);
+        final target = safeJoin(folder, [name]);
+        guard.copy(source, target);
+        return (path: target, size: guard.metadata(target).size);
+      }, grants: {source: Perms.read});
+    } on FsGuardError catch (error) {
+      // The grant of a path that does not exist (any more).
+      if (error.code == 'invalid-policy' || error.code == 'not-found') {
+        return null;
+      }
+      rethrow;
+    }
   }
 
   /// Removes [attachment] from [taskId]. The file in Nextcloud stays until
@@ -85,18 +116,18 @@ class AttachmentService extends ChangeNotifier {
       ],
     );
     final pending = attachment.pendingPath;
-    if (pending != null) await _deleteOwn(File(pending).parent);
+    if (pending != null) _deleteOwnFolder(pending);
   }
 
   /// [uploadPending] to [account]'s files; nothing before the account has
   /// its app folder.
   Future<void> uploadPendingFor(NextcloudAccount account) async {
     if (account.folder == null) return;
-    final files = NextcloudFiles(account, client: _client);
+    final remote = NextcloudFiles(account, client: _client);
     try {
-      await uploadPending(files);
+      await uploadPending(remote);
     } finally {
-      if (_client == null) files.close();
+      if (_client == null) remote.close();
     }
   }
 
@@ -106,7 +137,7 @@ class AttachmentService extends ChangeNotifier {
   /// A file the server refuses (too large, quota full) stays pending and
   /// the others go on, so one file cannot hold up every sync; losing the
   /// connection or the account ends the run, as it would the sync.
-  Future<void> uploadPending(NextcloudFiles files) async {
+  Future<void> uploadPending(NextcloudFiles remote) async {
     final tasks = [
       for (final list in store.lists)
         for (final task in store.tasksOf(list.id))
@@ -116,18 +147,19 @@ class AttachmentService extends ChangeNotifier {
       for (final attachment in task.attachments) {
         final pending = attachment.pendingPath;
         if (pending == null) continue;
-        final file = File(pending);
         // Not a copy this device made, or the copy is gone (cleaned up by
         // the system): drop the entry, with nothing to upload or delete.
-        if (!_isOwn(file) || !await file.exists()) {
+        final size = _ownFolderOf(pending) == null ? null : _sizeOf(pending);
+        if (size == null) {
           await remove(task.id, attachment);
           continue;
         }
         final Uri url;
         try {
-          url = await files.upload(
-            file,
-            '${files.account.folder}/${remoteFolderOf(task)}/'
+          url = await remote.upload(
+            () => files.readChunks(pending),
+            size,
+            '${remote.account.folder}/${remoteFolderOf(task)}/'
             '${attachment.name}',
           );
         } on DavException catch (error, stack) {
@@ -154,26 +186,50 @@ class AttachmentService extends ChangeNotifier {
         );
         // Keep the bytes as the cached copy, so this device never
         // downloads its own file.
-        final cached = _cacheFileOf(uploaded);
-        await cached.parent.create(recursive: true);
-        await file
-            .rename(cached.path)
-            .catchError((_) => file.copy(cached.path));
-        await _deleteOwn(file.parent);
+        _keepAsCached(pending, _cachePathOf(uploaded));
+        _deleteOwnFolder(pending);
       }
     }
   }
 
-  /// The file on this device, downloading it first if needed.
+  /// The size of the own file [path]; null if it is gone.
+  int? _sizeOf(String path) {
+    try {
+      final metadata = _guard.metadata(path);
+      return metadata.kind == EntryKind.file ? metadata.size : null;
+    } on FsGuardError {
+      return null;
+    }
+  }
+
+  void _keepAsCached(String pending, String cached) {
+    try {
+      _guard.createDir(p.dirname(cached), parents: true, existOk: true);
+      _guard.rename(pending, cached, overwrite: true);
+    } on FsGuardError {
+      // Held open by a viewer, say: a copy does as well; else the next
+      // preview downloads it.
+      try {
+        _guard.copy(pending, cached, overwrite: true);
+      } on FsGuardError {
+        // Left to the download.
+      }
+    }
+  }
+
+  /// The path of the file on this device, downloading it first if needed.
   ///
   /// Throws [StateError] for a link this app cannot fetch (another server,
-  /// or no account), and DavException when the download fails.
-  Future<File> localFile(Attachment attachment) {
+  /// or no account), DavException when the download fails, and
+  /// [FsGuardError] for a copy outside the app's folder. The path goes to
+  /// code that opens the file itself (a preview, the system's app for it,
+  /// a drag), so it is checked as readable first.
+  Future<String> localPath(Attachment attachment) => Future.sync(() {
     final pending = attachment.pendingPath;
-    if (pending != null) return Future.value(File(pending));
+    if (pending != null) return _readable(pending);
     final url = attachment.url!;
-    final cached = _cacheFileOf(attachment);
-    if (cached.existsSync()) return Future.value(cached);
+    final cached = _cachePathOf(attachment);
+    if (_exists(cached)) return _readable(cached);
     final key = url.toString();
     // A block body: `remove` returns this very future, and whenComplete
     // would wait for it, i.e. for itself.
@@ -181,14 +237,31 @@ class AttachmentService extends ChangeNotifier {
         .whenComplete(() {
           _downloads.remove(key);
         });
+  });
+
+  /// The path if the file is on this device already, without downloading.
+  String? localPathNow(Attachment attachment) {
+    try {
+      final pending = attachment.pendingPath;
+      if (pending != null) return _readable(pending);
+      final cached = _cachePathOf(attachment);
+      return _exists(cached) ? _readable(cached) : null;
+    } on FsGuardError {
+      return null;
+    }
   }
 
-  /// The file if it is on this device already, without downloading.
-  File? localFileNow(Attachment attachment) {
-    final pending = attachment.pendingPath;
-    if (pending != null) return File(pending);
-    final cached = _cacheFileOf(attachment);
-    return cached.existsSync() ? cached : null;
+  String _readable(String path) {
+    _guard.check('read', path);
+    return path;
+  }
+
+  bool _exists(String path) {
+    try {
+      return _guard.exists(path);
+    } on FsGuardError {
+      return false;
+    }
   }
 
   /// Whether [attachment] can be fetched with the account's credentials.
@@ -199,40 +272,65 @@ class AttachmentService extends ChangeNotifier {
     return account != null && url != null && NextcloudFiles(account).owns(url);
   }
 
-  Future<File> _download(Uri url, File target, {int? size}) async {
+  Future<String> _download(Uri url, String target, {int? size}) async {
     final account = accounts?.account;
     if (account == null) throw StateError('no account');
-    final files = NextcloudFiles(account, client: _client);
+    final remote = NextcloudFiles(account, client: _client);
     try {
-      if (!files.owns(url)) throw StateError('not in this account: $url');
-      await files.download(url, target, size: size);
-      await markFromInternet(target);
+      if (!remote.owns(url)) throw StateError('not in this account: $url');
+      _guard.createDir(p.dirname(target), parents: true, existOk: true);
+      // Replaced only once complete, so a broken download is never taken
+      // for the file.
+      final partial = '$target.part';
+      if (_guard.exists(partial)) _guard.deleteFile(partial);
+      try {
+        await remote.download(
+          url,
+          (body) => files.writeChunks(partial, body),
+          size: size,
+        );
+        markFromInternet(partial);
+      } on Object {
+        try {
+          if (_exists(partial)) _guard.deleteFile(partial);
+        } on FsGuardError {
+          // Replaced by the next download.
+        }
+        rethrow;
+      }
+      _guard.rename(partial, target, overwrite: true);
       notifyListeners();
       return target;
     } finally {
-      if (_client == null) files.close();
+      if (_client == null) remote.close();
     }
   }
 
-  /// Marks a downloaded [file] that runs code as coming from the internet
+  /// Marks a downloaded [path] that runs code as coming from the internet
   /// on Windows, as browsers do (its Zone.Identifier stream). A click opens
   /// it with its default app, which for a script or a program runs it;
   /// marked, Windows asks first, and Office opens macros switched off. A
   /// file in a shared task list may come from anyone who can edit it.
   @visibleForTesting
-  static Future<void> markFromInternet(File file) async {
+  void markFromInternet(String path) {
     if (!Platform.isWindows) return;
-    final name = file.path.toLowerCase();
+    var name = path.toLowerCase();
+    if (name.endsWith('.part')) name = name.substring(0, name.length - 5);
     final dot = name.lastIndexOf('.');
     if (dot < 0 || !_runsCode.contains(name.substring(dot + 1))) return;
+    // fsguard has no alternate data streams: the file itself is checked,
+    // then its stream written directly.
+    _guard.check('write', path);
+    final stream = '$path:Zone.Identifier';
     try {
-      await File(
-        '${file.path}:Zone.Identifier',
-      ).writeAsString('[ZoneTransfer]\r\nZoneId=3\r\n');
+      // fsguard: allow(the Zone.Identifier stream of a file just checked)
+      File(stream).writeAsStringSync(_internetZone, flush: true);
     } on FileSystemException {
       // FAT and exFAT drives have no streams; nothing to mark there.
     }
   }
+
+  static const _internetZone = '[ZoneTransfer]\r\nZoneId=3\r\n';
 
   static const _runsCode = {
     'exe',
@@ -275,38 +373,54 @@ class AttachmentService extends ChangeNotifier {
   };
 
   /// Drops this device's copy of the file at [url], deleted in Nextcloud.
-  Future<void> forgetCached(Uri url) => _deleteOwn(_cacheFolderOf(url));
+  Future<void> forgetCached(Uri url) async =>
+      _deleteFolder(_cacheFolderOf(url));
 
-  File _cacheFileOf(Attachment attachment) {
-    final folder = _cacheFolderOf(attachment.url!);
-    final file = File('${folder.path}$_sep${safeFileName(attachment.name)}');
-    // Names are made safe where they come in; this holds even if one was
-    // missed, since the copy may be opened and run.
-    if (!isInside(file.path, folder.path)) {
+  String _cachePathOf(Attachment attachment) {
+    try {
+      // Names are made safe where they come in; safeJoin refuses one that
+      // was missed, since the copy may be opened and run.
+      return safeJoin(_cacheFolderOf(attachment.url!), [
+        safeFileName(attachment.name),
+      ]);
+    } on FsGuardError {
       throw StateError('attachment name leaves its folder: ${attachment.name}');
     }
-    return file;
   }
 
-  Directory _cacheFolderOf(Uri url) {
+  String _cacheFolderOf(Uri url) {
     final hash = sha1.convert(utf8.encode(url.toString()));
-    return Directory(
-      '${_cacheDir.path}$_sep${hash.toString().substring(0, 16)}',
-    );
+    return p.join(_cacheDir, hash.toString().substring(0, 16));
   }
 
-  /// Whether [entity] is inside one of this service's own folders.
-  bool _isOwn(FileSystemEntity entity) =>
-      isInside(entity.path, _pendingDir.path) ||
-      isInside(entity.path, _cacheDir.path);
+  /// The folder of [path] if it is a file this service made: directly in
+  /// a folder of its own in [_pendingDir] or [_cacheDir]; else null.
+  String? _ownFolderOf(String path) {
+    final folder = p.dirname(path);
+    final parent = p.dirname(folder);
+    final own =
+        isInside(path, folder) &&
+        (p.equals(parent, _pendingDir) || p.equals(parent, _cacheDir));
+    return own ? folder : null;
+  }
 
-  /// Deletes [entity], only if it is inside this service's own folders.
-  Future<void> _deleteOwn(FileSystemEntity entity) async {
-    if (!_isOwn(entity)) return;
+  /// Deletes the folder of the own file [path], with what is in it.
+  void _deleteOwnFolder(String path) {
+    final folder = _ownFolderOf(path);
+    if (folder != null) _deleteFolder(folder);
+  }
+
+  /// Deletes the files in [folder], then [folder]; one level only, as the
+  /// service puts nothing deeper. Fails quietly: a file held by a viewer,
+  /// or gone already, waits for the next cleanup.
+  void _deleteFolder(String folder) {
     try {
-      await entity.delete(recursive: true);
-    } on FileSystemException {
-      // Locked by a viewer or gone already; the next cleanup gets it.
+      for (final entry in _guard.listDir(folder)) {
+        if (entry.kind == EntryKind.file) _guard.deleteFile(entry.path);
+      }
+      _guard.deleteDir(folder);
+    } on FsGuardError {
+      // Left for later.
     }
   }
 }
@@ -328,21 +442,9 @@ String remoteFolderOf(Task task) {
 /// with no `.` or `..` in [path] that could lead out of it.
 @visibleForTesting
 bool isInside(String path, String folder) {
-  final parts = File(path).absolute.path.split(RegExp(r'[\\/]'));
-  if (parts.any((p) => p == '.' || p == '..')) return false;
-  final base = Directory(
-    folder,
-  ).absolute.path.split(RegExp(r'[\\/]')).where((p) => p.isNotEmpty).toList();
-  final inner = parts.where((p) => p.isNotEmpty).toList();
-  if (inner.length <= base.length) return false;
-  bool same(String a, String b) =>
-      Platform.isWindows ? a.toLowerCase() == b.toLowerCase() : a == b;
-  for (var i = 0; i < base.length; i++) {
-    if (!same(inner[i], base[i])) return false;
-  }
-  return true;
+  if (p.split(path).any((s) => s == '.' || s == '..')) return false;
+  // Case-insensitive on Windows, as its file systems are.
+  return p.isWithin(p.absolute(folder), p.absolute(path));
 }
-
-final _sep = Platform.pathSeparator;
 
 String _stamp() => DateTime.now().microsecondsSinceEpoch.toRadixString(36);

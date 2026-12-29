@@ -39,14 +39,18 @@ subtasks, details, drag & drop, Mica/Glass and CalDAV sync it has:
 
 ## Next step
 
-1. The user installs 0.25.1 everywhere (the PC still ran 0.22.0 on 2026-12-29; 0.24.1 fixed the sync)
-   and on the phone first checks what now goes through fsguard, untested upstream on Android: the app
+1. The user updated to 0.25.1 and the sync works again (user, 2026-12-29). Still open on the phone,
+   what now goes through fsguard, untested upstream on Android: the app
    starts and syncs, a file added to a task opens and saves, a backup or To Do import reads. If the
    guard fails there, attachments fail but tasks still sync (reported in the log).
-2. Release key, if the user wants it (asked 2026-12-29): they create it with `keytool -genkeypair`
+2. Release key, wanted (user, 2026-12-29: "erinnere mich vor dem release daran"): remind the user
+   before the next release. They create it with `keytool -genkeypair`
    (commands given in the chat; I may not read keystores) and set it and its passwords as secrets;
    then `android/app/build.gradle.kts` and `release.yml` sign with it and check its certificate
-   instead of `553f7e5c…`. The phone needs one uninstall (backup first, the backup restores).
+   instead of `553f7e5c…`. The phone needs one uninstall: sync first, then a backup copied to the PC;
+   tasks, lists, places and attachments come back from Nextcloud, the login, Android permissions,
+   the widget and the backup plan are set again; old backups in `Download/Tasks-Backups` stay but the
+   new install no longer lists them (MediaStore ownership), "Aus Datei wiederherstellen" reads them.
 3. The user tests 0.24.x/0.25.0 on their devices: backups and restore, the To Do import, place
    reminders (0.21.0 list), a background sync with the app open (Android), the widget at midnight,
    Windows toasts leaving the Action Center.

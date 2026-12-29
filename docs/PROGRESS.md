@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: 2026-12-29 · after v0.25.1: Flutter 3.50.4 and the app folder's state, not released yet; next the release (ask about the release key first), then the second audit_
+_Last updated: 2026-12-29 · v0.26.0: Flutter 3.50.4, the app folder's state, the release key; next the phone's fresh install and tests, then the second audit_
 
 ## Where we are
 
@@ -41,24 +41,16 @@ subtasks, details, drag & drop, Mica/Glass and CalDAV sync it has:
 
 ## Next step
 
-0. Release 0.26.0 (Flutter 3.50.4, the app folder's state), which the user asked for before the audit.
-   First remind them of the release key (item 2) and let them decide whether it comes with it. Then
-   bump `pubspec.yaml` to `0.26.0+34`, `tool/release.ps1 -NotesFile …`, and watch the builds: Kotlin
-   2.4.20, AGP 9.3.1 and Gradle 9.5.0 are new and were not built here; a failed build publishes
-   nothing, fix it and release 0.26.1.
-1. The user updated to 0.25.1 and the sync works again (user, 2026-12-29). Still open on the phone,
-   what now goes through fsguard, untested upstream on Android: the app
-   starts and syncs, a file added to a task opens and saves, a backup or To Do import reads. If the
-   guard fails there, attachments fail but tasks still sync (reported in the log).
-2. Release key, wanted (user, 2026-12-29: "erinnere mich vor dem release daran"): remind the user
-   before the next release. They create it with `keytool -genkeypair`
-   (commands given in the chat; I may not read keystores) and set it and its passwords as secrets;
-   then `android/app/build.gradle.kts` and `release.yml` sign with it and check its certificate
-   instead of `553f7e5c…`. The phone needs one uninstall: sync first, then a backup copied to the PC;
-   tasks, lists, places and attachments come back from Nextcloud, the login, Android permissions,
-   the widget and the backup plan are set again; old backups in `Download/Tasks-Backups` stay but the
-   new install no longer lists them (MediaStore ownership), "Aus Datei wiederherstellen" reads them.
-3. The user tests 0.24.x/0.25.0 on their devices: backups and restore, the To Do import, place
+1. The phone moves to the release key: on 0.25.1 sync (no "Noch nicht hochgeladen" left), export a
+   backup to the PC, uninstall, install 0.26.0 or any later version directly, sign in, wait for the
+   sync, set up location "always", notifications, battery, widget and backup plan again. Old backups
+   in `Download/Tasks-Backups` stay but the new install no longer lists them (MediaStore ownership);
+   "Aus Datei wiederherstellen" reads them. The PC and Linux just update.
+2. Then on the phone, what goes through fsguard there, untested upstream on Android: the app starts
+   and syncs, a file added to a task opens and saves, a backup or To Do import reads. If the guard
+   fails there, attachments fail but tasks still sync (reported in the log). And the account page
+   shows "Ordner der App in Nextcloud: Tasks".
+3. The user tests 0.24.x–0.26.0 on their devices: backups and restore, the To Do import, place
    reminders (0.21.0 list), a background sync with the app open (Android), the widget at midnight,
    Windows toasts leaving the Action Center.
 4. A second, shorter audit of `v0.23.0..` (independent agents, as the first), then 1.0.0.
@@ -135,11 +127,14 @@ Nothing.
 - **Builds run on GitHub, not locally** (the user's request: the machine ran out of memory). Each job
   on a runner of its own architecture (`windows-11-arm` for arm64 and for the tests, since goldens are
   made on ARM64). The tag's annotation is the release notes (`git tag --cleanup=verbatim`).
-- **The APK stays signed with the user's debug key** (certificate SHA-256 `553f7e5c…`), from the secret
-  `ANDROID_DEBUG_KEYSTORE`, whose path `build.gradle.kts` takes from `TASKS_SIGNING_KEYSTORE`: on the
-  runner AGP looked elsewhere for its default key and made a new one, which shipped in the first v0.6.0
-  APK (replaced by a correctly signed one within the hour). The workflow now checks the certificate.
-  I may not read the keystore (deny rule); the user set the secret.
+- **Release key since 0.26.0** (user, 2026-12-29, after asking what a real release key changes): the
+  debug key's password is public, so its file alone could sign updates. PKCS12, alias `tasks`, RSA
+  4096, `CN=Tasks` (no name: the certificate is public), certificate SHA-256 `e3c127cf…` (was
+  `553f7e5c…`). The user made it with keytool and set `ANDROID_RELEASE_KEYSTORE`/`_PASSWORD`; file
+  and password are in their password manager; I may not read keystores (deny rule). Signed by
+  apksigner in a step of its own after the build, as the build runs dependencies' code; Gradle keeps
+  the debug key as a stand-in. Expiry (~2054) does not matter: Android does not check it. The old
+  secret `ANDROID_DEBUG_KEYSTORE` is unused from 0.26.0 on.
 - **Page turns** keep both pages in the tree (Offstage); **repeats follow Apple** (a completed copy,
   the task moves to the first date after due date and today; own RRULE engine, other rules verbatim).
 
@@ -188,7 +183,7 @@ None.
 
 ## Verification state
 
-- After 0.25.1 (not released): Flutter 3.50.4 analyze clean (no infos left); 644 passed, 2 skipped,
+- 0.26.0: Flutter 3.50.4 analyze clean (no infos left); 644 passed, 2 skipped,
   goldens included; fsguard scan of `lib` clean; the account page and settings row looked at in light,
   dark and phone size. Android's Kotlin 2.4.20/AGP 9.3.1/Gradle 9.5.0 not built yet (CI at release).
   Read-only probe against the real server: the PC's account has `Tasks` saved, the folder holds
@@ -209,8 +204,9 @@ None.
 ## Log
 
 ### 2026-12-29
-- After v0.25.1: Flutter 3.50.4 everywhere (`cupertino_ui`/`material_ui`, fonts in tests, goldens,
-  Kotlin/AGP/Gradle), one formatting commit, and the app folder's state on the account page.
+- v0.26.0: Flutter 3.50.4 everywhere (`cupertino_ui`/`material_ui`, fonts in tests, goldens,
+  Kotlin/AGP/Gradle), one formatting commit, the app folder's state on the account page, and the
+  release key (signed by apksigner apart from the build).
 - v0.24.1: sync outage diagnosed against the real server and fixed (folder lookup, owner case).
 - v0.25.1 (the v0.25.0 tag stopped at CI's analyze): every local file behind fsguard, fsguard's strict
   analysis, its scanner in CI.

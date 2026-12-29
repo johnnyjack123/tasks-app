@@ -27,7 +27,13 @@ dependencies:
   path: ^1.9.1
   # Every file access on this device goes through it (lib/platform/app_files.dart,
   # backup_folder.dart).
-  fsguard: {git: {url: https://github.com/johnnyjack123/fsguard, ref: e87a538a2387a3b1158b54f274f3964a7fe098e9, path: dart}} # v1.0.0
+  fsguard:
+    git:
+      url: https://github.com/johnnyjack123/fsguard
+      # The release's commit, not its tag, which could be moved; Renovate
+      # and fsguard's update check read the version from the comment.
+      ref: e87a538a2387a3b1158b54f274f3964a7fe098e9 # v1.0.0
+      path: dart
   # Android: the widget's and places' channels in every engine.
   engine_channels:
     path: packages/engine_channels

@@ -20,8 +20,20 @@ import 'package:todo_app/platform/window_chrome.dart';
 final DateTime testNow = DateTime(2026, 12, 8, 10);
 
 /// Loads the real fonts; the test default (Ahem) renders boxes, which makes
-/// goldens useless for judging the design.
-Future<void> loadAppFonts() async {
+/// goldens useless for judging the design. Once per test file, from
+/// `setUpAll`.
+///
+/// Since Flutter 3.50 every font loaded announces itself a moment later
+/// with a system fonts message; text on screen by then schedules a relayout
+/// frame, which a test that ends after its last pump leaves running ("An
+/// animation is still running"). So the fonts load before any widget
+/// exists, and the messages arrive while nothing listens.
+Future<void> loadAppFonts() => _appFonts ??= _loadAppFonts();
+
+Future<void>? _appFonts;
+
+Future<void> _loadAppFonts() async {
+  TestWidgetsFlutterBinding.ensureInitialized();
   Future<ByteData> asset(String path) => rootBundle.load(path);
 
   final inter = FontLoader('Inter')
@@ -39,6 +51,9 @@ Future<void> loadAppFonts() async {
   final material = FontLoader('MaterialIcons')
     ..addFont(asset('fonts/MaterialIcons-Regular.otf'));
   await material.load();
+
+  // A timer runs after the messages' handlers, which take microtasks only.
+  await Future<void>.delayed(Duration.zero);
 }
 
 TaskStore testStore({DateTime Function()? clock}) =>

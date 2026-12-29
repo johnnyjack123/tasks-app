@@ -11,6 +11,10 @@ dependencies:
     sdk: flutter
   flutter_localizations:
     sdk: flutter
+  # Flutter's Cupertino and Material widgets, which left the SDK's own
+  # libraries in 3.47.
+  cupertino_ui: ^1.1.8
+  material_ui: ^1.14.0
   cupertino_icons: ^1.0.9
   intl: any
   drift: ^2.35.4

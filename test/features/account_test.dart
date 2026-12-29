@@ -1,8 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:drift/native.dart';
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:todo_app/features/settings/app_settings_store.dart';
@@ -76,6 +76,8 @@ final _account = NextcloudAccount(
 );
 
 void main() {
+  setUpAll(loadAppFonts);
+
   group('stored account', () {
     late TaskDatabase db;
 
@@ -176,7 +178,6 @@ void main() {
       WidgetTester tester,
       ConnectionResult result,
     ) async {
-      await loadAppFonts();
       final controller = AccountController(
         check: (account) async {
           checked.add(account);
@@ -348,7 +349,6 @@ void main() {
     testWidgets('editing keeps the stored password when left empty', (
       tester,
     ) async {
-      await loadAppFonts();
       final controller = AccountController(
         account: _account,
         check: (_) async => (result: ConnectionResult.connected, userId: null),
@@ -372,7 +372,6 @@ void main() {
     testWidgets('the stored password never goes to another server', (
       tester,
     ) async {
-      await loadAppFonts();
       final asked = <NextcloudAccount>[];
       final controller = AccountController(
         account: _account,

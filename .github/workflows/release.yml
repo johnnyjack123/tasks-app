@@ -23,7 +23,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  FLUTTER_VERSION: 3.44.2
+  FLUTTER_VERSION: 3.50.4
   RELEASING: ${{ startsWith(github.ref, 'refs/tags/v') }}
 
 jobs:

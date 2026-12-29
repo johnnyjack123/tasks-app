@@ -34,10 +34,11 @@ class FakeWindowControls implements WindowControls {
 }
 
 void main() {
+  setUpAll(loadAppFonts);
+
   const size = Size(1100, 720);
 
   testWidgets('caption buttons control the window', (tester) async {
-    await loadAppFonts();
     final window = FakeWindowControls();
     await pumpTestApp(tester, windowControls: window);
 
@@ -58,7 +59,6 @@ void main() {
 
   testWidgets('toolbar and sidebar top move the window; double click '
       'maximizes', (tester) async {
-    await loadAppFonts();
     final window = FakeWindowControls();
     await pumpTestApp(tester, windowControls: window);
     final tokens = AppThemeData.resolve(
@@ -89,7 +89,6 @@ void main() {
 
   testWidgets('toolbar buttons and the details header keep clear of the '
       'caption buttons', (tester) async {
-    await loadAppFonts();
     await pumpTestApp(tester, windowControls: FakeWindowControls());
     final caption = tester.getRect(find.byType(AppWindowCaptionButtons));
     expect(caption.right, size.width);
@@ -122,7 +121,6 @@ void main() {
   }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
   testWidgets('without window controls nothing is reserved', (tester) async {
-    await loadAppFonts();
     await pumpTestApp(tester);
     expect(find.byType(AppWindowCaptionButtons), findsNothing);
     await tapSidebar(tester, 'Einkaufen');

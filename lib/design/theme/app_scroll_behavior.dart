@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:flutter/cupertino.dart' show CupertinoScrollBehavior;
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoScrollBehavior;
 import 'package:flutter/physics.dart';
 import 'package:flutter/widgets.dart';
 

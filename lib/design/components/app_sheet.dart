@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/cupertino.dart' show CupertinoLocalizations;
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoLocalizations;
 import 'package:flutter/gestures.dart' show kMinFlingVelocity;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';

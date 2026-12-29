@@ -15,6 +15,8 @@ import 'package:todo_app/features/tasks/ui/task_view_controller.dart';
 import '../helpers/test_app.dart';
 
 void main() {
+  setUpAll(loadAppFonts);
+
   group('settings store', () {
     late TaskDatabase db;
 
@@ -199,7 +201,6 @@ void main() {
   testWidgets('Ctrl+, opens the settings, which change the theme', (
     tester,
   ) async {
-    await loadAppFonts();
     final controller = ThemeController(mode: AppThemeMode.light);
     await pumpTestApp(tester, themeController: controller);
 
@@ -274,7 +275,6 @@ void main() {
   testWidgets('the gear in the sidebar opens the settings with Mica', (
     tester,
   ) async {
-    await loadAppFonts();
     final controller = ThemeController(mode: AppThemeMode.light);
     await pumpTestApp(
       tester,
@@ -291,7 +291,6 @@ void main() {
   testWidgets('switching to English translates the app at once', (
     tester,
   ) async {
-    await loadAppFonts();
     final language = LanguageController();
     await pumpTestApp(tester, languageController: language);
 

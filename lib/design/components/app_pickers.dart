@@ -1,12 +1,15 @@
 import 'dart:async';
 
-import 'package:flutter/cupertino.dart'
+import 'package:cupertino_ui/cupertino_ui.dart'
     show
         CupertinoDatePicker,
         CupertinoDatePickerMode,
         CupertinoTheme,
         CupertinoTextThemeData;
-import 'package:flutter/material.dart'
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:material_ui/material_ui.dart'
     show
         CalendarDatePicker,
         ColorScheme,
@@ -17,9 +20,6 @@ import 'package:flutter/material.dart'
         Theme,
         ThemeData,
         showDialog;
-import 'package:flutter/foundation.dart' show defaultTargetPlatform;
-import 'package:flutter/services.dart';
-import 'package:flutter/widgets.dart';
 
 import '../theme/app_haptics.dart';
 import '../theme/app_theme.dart';

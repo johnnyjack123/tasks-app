@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart' show kMinFlingVelocity;
@@ -68,7 +69,13 @@ class _AppSwipeDismissState extends State<AppSwipeDismiss>
       return;
     }
     final motion = context.tokens.motion;
-    _offset.animateTo(0, duration: motion.standard, curve: motion.springCurve);
+    unawaited(
+      _offset.animateTo(
+        0,
+        duration: motion.standard,
+        curve: motion.springCurve,
+      ),
+    );
   }
 
   @override

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -73,7 +75,7 @@ class _ShellPageState extends State<ShellPage> {
     if (onBack != null) {
       onBack();
     } else {
-      Navigator.of(context).maybePop();
+      unawaited(Navigator.of(context).maybePop());
     }
   }
 

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/gestures.dart' show kMinFlingVelocity;
 import 'package:flutter/widgets.dart';
 
@@ -92,10 +94,12 @@ class _AppPageTurnState extends State<AppPageTurn>
     if (widget.showFront == _target) return;
     _target = widget.showFront;
     final motion = context.tokens.motion;
-    _progress.animateTo(
-      _target ? 1 : 0,
-      duration: motion.emphasized,
-      curve: motion.emphasizedCurve,
+    unawaited(
+      _progress.animateTo(
+        _target ? 1 : 0,
+        duration: motion.emphasized,
+        curve: motion.emphasizedCurve,
+      ),
     );
   }
 
@@ -141,10 +145,12 @@ class _AppPageTurnState extends State<AppPageTurn>
         : _progress.value > 0.5;
     final motion = context.tokens.motion;
     // The finger already moved the page; the rest eases out from its speed.
-    _progress.animateTo(
-      front ? 1 : 0,
-      duration: motion.standard,
-      curve: motion.enterCurve,
+    unawaited(
+      _progress.animateTo(
+        front ? 1 : 0,
+        duration: motion.standard,
+        curve: motion.enterCurve,
+      ),
     );
     if (front != _target) {
       _target = front;

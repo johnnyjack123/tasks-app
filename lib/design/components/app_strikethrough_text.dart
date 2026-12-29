@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 
@@ -66,9 +68,9 @@ class _AppStrikethroughTextState extends State<AppStrikethroughText>
       ..duration = motion.standard
       ..reverseDuration = motion.exit;
     if (widget.struck) {
-      _controller.forward();
+      unawaited(_controller.forward());
     } else {
-      _controller.reverse();
+      unawaited(_controller.reverse());
     }
   }
 

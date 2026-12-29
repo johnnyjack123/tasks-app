@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/cupertino.dart' show CupertinoLocalizations;
 import 'package:flutter/gestures.dart' show kMinFlingVelocity;
 import 'package:flutter/rendering.dart';
@@ -40,7 +42,7 @@ Future<T?> showAppSheet<T>({
       );
     },
   );
-  Navigator.of(context, rootNavigator: true).push(route);
+  unawaited(Navigator.of(context, rootNavigator: true).push(route));
   return route.completed;
 }
 

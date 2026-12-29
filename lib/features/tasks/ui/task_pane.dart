@@ -2126,7 +2126,7 @@ class _AppearTransitionState extends State<_AppearTransition>
       parent: controller,
       curve: widget.curve ?? motion.enterCurve,
     );
-    controller.forward(from: 0);
+    unawaited(controller.forward(from: 0));
   }
 
   @override

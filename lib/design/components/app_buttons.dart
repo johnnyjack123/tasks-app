@@ -138,7 +138,7 @@ class _SpinState extends State<_Spin> with SingleTickerProviderStateMixin {
     final turn = context.tokens.motion.progressTurn;
     if (widget.turning && turn > Duration.zero) {
       _controller.duration = turn;
-      if (!_controller.isAnimating) _controller.repeat();
+      if (!_controller.isAnimating) unawaited(_controller.repeat());
     } else if (_controller.isAnimating || _controller.value != 0) {
       // Finish the current turn instead of snapping back.
       final rest = turn * (1 - _controller.value);
@@ -186,9 +186,9 @@ class _PopState extends State<_Pop> with SingleTickerProviderStateMixin {
     final motion = context.tokens.motion;
     // Long enough to read, short enough to be over before a flagged task
     // moves on (AppMotion.flagLinger).
-    (_controller ??= AnimationController(vsync: this))
-      ..duration = widget.on ? motion.emphasized * 1.5 : motion.standard
-      ..forward(from: 0);
+    final controller = _controller ??= AnimationController(vsync: this);
+    controller.duration = widget.on ? motion.emphasized * 1.5 : motion.standard;
+    unawaited(controller.forward(from: 0));
   }
 
   @override

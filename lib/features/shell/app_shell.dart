@@ -194,9 +194,11 @@ class _AppShellState extends State<AppShell> {
   }
 
   void _openDesignGallery() {
-    Navigator.of(
-      context,
-    ).push(CupertinoPageRoute<void>(builder: (_) => const DesignGallery()));
+    unawaited(
+      Navigator.of(
+        context,
+      ).push(CupertinoPageRoute<void>(builder: (_) => const DesignGallery())),
+    );
   }
 
   Map<ShortcutActivator, VoidCallback> get _shortcuts => {

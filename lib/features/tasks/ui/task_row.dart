@@ -187,11 +187,13 @@ class TaskRowState extends State<TaskRow> {
         : null;
     if (policy == null) return;
     final motion = context.tokens.motion;
-    Scrollable.ensureVisible(
-      context,
-      alignmentPolicy: policy,
-      duration: motion.quick,
-      curve: motion.standardCurve,
+    unawaited(
+      Scrollable.ensureVisible(
+        context,
+        alignmentPolicy: policy,
+        duration: motion.quick,
+        curve: motion.standardCurve,
+      ),
     );
   }
 

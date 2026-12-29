@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/gestures.dart' show kMinFlingVelocity;
 import 'package:flutter/widgets.dart';
 
@@ -93,16 +95,20 @@ class AppPageRoute<T> extends PageRoute<T> {
       // Popping starts the reverse animation; the rest of the way eases
       // out from where the finger let go.
       navigator!.pop();
-      controller.animateBack(
-        0,
-        duration: motion.standard * controller.value,
-        curve: motion.enterCurve,
+      unawaited(
+        controller.animateBack(
+          0,
+          duration: motion.standard * controller.value,
+          curve: motion.enterCurve,
+        ),
       );
     } else {
-      controller.animateTo(
-        1,
-        duration: motion.standard * (1 - controller.value),
-        curve: motion.enterCurve,
+      unawaited(
+        controller.animateTo(
+          1,
+          duration: motion.standard * (1 - controller.value),
+          curve: motion.enterCurve,
+        ),
       );
     }
     void settled(AnimationStatus status) {

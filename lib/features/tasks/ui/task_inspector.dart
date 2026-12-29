@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 
 import '../../../design/design.dart';
@@ -119,11 +121,13 @@ class _TaskInspectorState extends State<TaskInspector> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final field = _newSubtaskFocus.context;
       if (field == null || !field.mounted) return;
-      Scrollable.ensureVisible(
-        field,
-        alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
-        duration: context.tokens.motion.standard,
-        curve: context.tokens.motion.enterCurve,
+      unawaited(
+        Scrollable.ensureVisible(
+          field,
+          alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+          duration: context.tokens.motion.standard,
+          curve: context.tokens.motion.enterCurve,
+        ),
       );
     });
   }

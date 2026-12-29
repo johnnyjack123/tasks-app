@@ -186,9 +186,10 @@ class _AppDragFeedbackState extends State<AppDragFeedback>
     super.didChangeDependencies();
     if (_controller.isAnimating || _controller.isCompleted) return;
     final motion = context.tokens.motion;
-    _controller
-      ..duration = _origin == null ? motion.emphasized : motion.standard
-      ..forward();
+    _controller.duration = _origin == null
+        ? motion.emphasized
+        : motion.standard;
+    unawaited(_controller.forward());
   }
 
   @override
@@ -716,7 +717,7 @@ class _AppDragAutoScrollState extends State<AppDragAutoScroll>
     }
     if (_velocity == 0) return;
     final ticker = _ticker ??= createTicker(_tick);
-    if (!ticker.isActive) ticker.start();
+    if (!ticker.isActive) unawaited(ticker.start());
   }
 
   void _tick(Duration _) {

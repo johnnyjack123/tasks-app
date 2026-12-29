@@ -52,25 +52,43 @@ class Geofence {
 List<Geofence> wantedGeofences(
   TaskStore store, {
   required String Function(TaskList list, Task task) body,
-}) => [
-  for (final list in store.lists)
-    for (final task in store.tasksOf(list.id))
+}) => _placeFences(store, body, reminded: false).take(100).toList();
+
+/// The places of open tasks that reminded already. Android keeps a
+/// reminder held back for the unlock while its task still stands there,
+/// though [wantedGeofences] no longer has it once the app marked it
+/// reminded ([acknowledgePlace]).
+List<Geofence> remindedGeofences(
+  TaskStore store, {
+  required String Function(TaskList list, Task task) body,
+}) => _placeFences(store, body, reminded: true).toList();
+
+Iterable<Geofence> _placeFences(
+  TaskStore store,
+  String Function(TaskList list, Task task) body, {
+  required bool reminded,
+}) sync* {
+  for (final list in store.lists) {
+    for (final task in store.tasksOf(list.id)) {
       // A repeating task waiting for its next date counts there from that
       // date on, like any task with a date, so Android can start watching
       // without the app; one hidden only with its parent stays quiet.
       if (!task.isCompleted &&
           task.location != null &&
           task.location!.onEarth &&
-          !placeReminded(task) &&
-          (!store.isWaiting(task) || task.waitsOn(store.today)))
-        Geofence(
+          placeReminded(task) == reminded &&
+          (!store.isWaiting(task) || task.waitsOn(store.today))) {
+        yield Geofence(
           taskId: task.id,
           title: task.title,
           body: body(list, task),
           location: task.location!,
           notBefore: placeCountsFrom(task),
-        ),
-].take(100).toList();
+        );
+      }
+    }
+  }
+}
 
 /// Whether the place reminder of [task] went off since its place counts:
 /// a repeating task's next date reminds again.
@@ -208,10 +226,18 @@ class GeofenceScheduler implements PlaceFinder {
     } on PlatformException {
       // Nothing to mark this time; the next update asks again.
     }
-    final fences = [
-      for (final fence in wantedGeofences(store, body: body)) fence.toJson(),
-    ];
-    final encoded = jsonEncode(fences);
+    final encoded = jsonEncode({
+      'fences': [
+        for (final fence in wantedGeofences(store, body: body)) fence.toJson(),
+      ],
+      // What just went off is marked reminded above and so is no longer
+      // wanted; while the phone stays locked, Android still holds its
+      // reminder, which must not go with the fence.
+      'reminded': [
+        for (final fence in remindedGeofences(store, body: body))
+          fence.toJson(),
+      ],
+    });
     if (encoded == _sent) return;
     try {
       await _channel.invokeMethod<void>('set', encoded);

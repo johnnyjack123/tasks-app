@@ -191,19 +191,30 @@ object GeofenceReminders {
     private class Check(val fence: JSONObject, val kind: Kind, val attempt: Int)
 
     /**
-     * Stores [json] (a list of fences) and registers them with Android.
-     * What no longer stands for a wanted place goes: a reminder held back
-     * for a task done, deleted or moved to another place meanwhile, and the
-     * record of places that reminded, which would grow by one with each
-     * date of a repeating task.
+     * Stores the fences of [json] and registers them with Android: its
+     * "fences" are the places to watch, its "reminded" those of open tasks
+     * that reminded already (GeofenceScheduler.update).
+     *
+     * A reminder held back for the unlock stays while its task stands at
+     * that place: the app marks a place reminded as soon as it learns that
+     * it went off, so the fence is no longer wanted long before the phone
+     * may be unlocked. One for a task done, deleted or moved to another
+     * place meanwhile goes, and so does the record of places that reminded,
+     * which would grow by one with each date of a repeating task.
      */
     fun set(context: Context, json: String) {
-        prefs(context).edit().putString(KEY_FENCES, json).apply()
+        val given = JSONObject(json)
+        prefs(context).edit().putString(KEY_FENCES, given.getJSONArray("fences").toString()).apply()
         val wanted = fences(context).map { key(it) }.toSet()
+        val reminded = given.getJSONArray("reminded").let { list ->
+            (0 until list.length()).map { key(list.getJSONObject(it)) }.toSet()
+        }
         val held = held(context)
         val keptHeld = JSONArray()
         for (i in 0 until held.length()) {
-            held.getJSONObject(i).takeIf { key(it) in wanted }?.let { keptHeld.put(it) }
+            held.getJSONObject(i)
+                .takeIf { key(it) in wanted || key(it) in reminded }
+                ?.let { keptHeld.put(it) }
         }
         prefs(context).edit()
             .putString(KEY_HELD, keptHeld.toString())

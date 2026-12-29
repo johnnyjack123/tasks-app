@@ -170,6 +170,61 @@ void main() {
       expect(store.taskById(moved.id)!.location!.acknowledged, isNull);
       expect(wantedGeofences(store, body: body).map((f) => f.title), ['Käse']);
     });
+
+    test('on Android, keeps a reminder held for the unlock while its task '
+        'stands there', () async {
+      final eggs = add('Eier');
+      final bread = add('Brot');
+      final sent = <Map<String, Object?>>[];
+      var fired = [eggs];
+      final channel = const MethodChannel('test/geofences');
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+            if (call.method == 'set') {
+              sent.add(
+                jsonDecode(call.arguments as String) as Map<String, Object?>,
+              );
+              return null;
+            }
+            final report = jsonEncode([
+              for (final task in fired)
+                {
+                  'id': task.id,
+                  'latitude': shop.latitude,
+                  'longitude': shop.longitude,
+                  'leaving': false,
+                  'notBefore': 0,
+                  'at': DateTime(2026, 12, 19, 8).millisecondsSinceEpoch,
+                },
+            ]);
+            fired = [];
+            return report;
+          });
+      addTearDown(
+        () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(channel, null),
+      );
+      final scheduler = GeofenceScheduler(
+        store: store,
+        body: body,
+        channel: channel,
+      );
+      List<Object?> ids(String part) => [
+        for (final fence in sent.last[part]! as List<Object?>)
+          (fence! as Map<String, Object?>)['id'],
+      ];
+
+      // The phone is locked: Android holds the reminder of "Eier" while
+      // the app marks it reminded and stops watching its place.
+      await scheduler.update();
+      expect(ids('fences'), [bread.id]);
+      expect(ids('reminded'), [eggs.id]);
+
+      // Done meanwhile: the held reminder may go.
+      store.setCompleted(eggs.id, true);
+      await scheduler.update();
+      expect(ids('reminded'), isEmpty);
+    });
   });
 
   group('a PC', () {

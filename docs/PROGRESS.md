@@ -152,6 +152,8 @@ None.
 - **Backups**: Android keeps them in `Download/Tasks-Backups`; after a reinstall the app no longer owns
   them and lists none (Android's design, audit A14), "Aus Datei wiederherstellen" reads them, as the
   footer says.
+- **Actions on Node 20**: `actions/cache@v4` and `actions/upload-artifact@v4` warn that GitHub runs
+  them on Node 24 now; newer major versions of both would end the warning (not urgent).
 - **fsguard on Android** is untested upstream and ran there first in 0.25.0; native code (Kotlin,
   `linux/runner/agent.cc`) does not go through it.
 
@@ -185,7 +187,8 @@ None.
 
 - 0.26.0: Flutter 3.50.4 analyze clean (no infos left); 644 passed, 2 skipped,
   goldens included; fsguard scan of `lib` clean; the account page and settings row looked at in light,
-  dark and phone size. Android's Kotlin 2.4.20/AGP 9.3.1/Gradle 9.5.0 not built yet (CI at release).
+  dark and phone size. CI run 52619884169 and release run 52619890855 (Flutter 3.50.4, Kotlin 2.4.20,
+  AGP 9.3.1, Gradle 9.5.0) all green, 7 assets; the APK "Signed by e3c127cf…", the release key.
   Read-only probe against the real server: the PC's account has `Tasks` saved, the folder holds
   `.tasks-app`, `README.txt`, `data/settings.json` and places, and there is no `Tasks (2)`.
 - 0.25.1: CI run 52542653878 and release run 52542661950 (Flutter 3.44.2) green, 7 assets; the

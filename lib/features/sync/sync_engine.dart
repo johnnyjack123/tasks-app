@@ -1,6 +1,8 @@
 /// Two-way sync of lists and tasks with a CalDAV server.
 library;
 
+import 'dart:async';
+
 import '../tasks/data/task_database.dart';
 import '../tasks/data/task_persistence.dart';
 import '../tasks/domain/models.dart';
@@ -319,7 +321,7 @@ class SyncEngine {
       }
       local.acceptRemoteTask(read, href: href, etag: row.etag, ics: base);
     }
-    local.markZonesReread();
+    unawaited(local.markZonesReread());
   }
 
   /// Checked between lists: true leaves the rest for the next run.

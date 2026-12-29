@@ -242,7 +242,7 @@ class WindowsWallpaperBackdrop extends WallpaperBackdrop with WindowListener {
   void dispose() {
     windowManager.removeListener(this);
     _windowEvents.setMethodCallHandler(null);
-    _changes?.cancel();
+    unawaited(_changes?.cancel());
     _reload?.cancel();
     image?.dispose();
     super.dispose();

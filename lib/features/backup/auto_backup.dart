@@ -120,7 +120,8 @@ platformBackupFolders() async {
   if (Platform.isWindows || Platform.isLinux) {
     final fallback = await defaultPcBackupFolder();
     if (fallback == null) return null;
-    return (settings) => GuardedBackupFolder(settings.folder ?? fallback);
+    return (AutoBackupSettings settings) =>
+        GuardedBackupFolder(settings.folder ?? fallback);
   }
   return null;
 }

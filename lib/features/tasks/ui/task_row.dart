@@ -150,7 +150,7 @@ class TaskRowState extends State<TaskRow> {
     if (first != null) {
       first.cancel();
       _tap = null;
-      AppHaptics.toggle();
+      unawaited(AppHaptics.toggle());
       widget.onToggleFlag();
       return;
     }

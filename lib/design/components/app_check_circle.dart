@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 
 import '../theme/app_haptics.dart';
@@ -42,7 +44,7 @@ class AppCheckCircle extends StatelessWidget {
       onPressed: onChanged == null
           ? null
           : () {
-              AppHaptics.press();
+              unawaited(AppHaptics.press());
               onChanged(!checked);
             },
       semanticLabel: semanticLabel,

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:file_selector/file_selector.dart';
@@ -58,7 +59,7 @@ class _BackupsPageState extends State<_BackupsPage> {
   @override
   void initState() {
     super.initState();
-    _backups.refresh();
+    unawaited(_backups.refresh());
   }
 
   Future<void> _busyWith(Future<void> Function() work) async {

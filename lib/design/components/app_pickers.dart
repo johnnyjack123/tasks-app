@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/cupertino.dart'
     show
         CupertinoDatePicker,
@@ -196,7 +198,7 @@ class _CompactTimeDialogState extends State<_CompactTimeDialog> {
                 // A step for every value passing the middle, as the wheel
                 // already gives on iOS by itself.
                 if (defaultTargetPlatform != TargetPlatform.iOS) {
-                  AppHaptics.tick();
+                  unawaited(AppHaptics.tick());
                 }
               },
             ),

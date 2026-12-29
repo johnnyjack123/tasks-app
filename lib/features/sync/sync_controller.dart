@@ -190,7 +190,7 @@ class SyncController extends ChangeNotifier {
       _setStatus(SyncStatus.off);
       return;
     }
-    syncNow();
+    unawaited(syncNow());
   }
 
   void _edited() {
@@ -212,7 +212,7 @@ class SyncController extends ChangeNotifier {
         _clock().difference(last) < const Duration(minutes: 1)) {
       return;
     }
-    syncNow();
+    unawaited(syncNow());
   }
 
   void _setStatus(SyncStatus status) {

@@ -782,7 +782,7 @@ class _TaskListBodyState extends State<_TaskListBody>
     if (slot == _slot && owner == _slotOwner) return;
     // Felt as the gap opens, so the task seems to click into each place it
     // passes.
-    if (slot != null && slot != _slot) AppHaptics.snap();
+    if (slot != null && slot != _slot) unawaited(AppHaptics.snap());
     setState(() {
       _slot = slot;
       _slotOwner = owner;
@@ -876,7 +876,7 @@ class _TaskListBodyState extends State<_TaskListBody>
     // While the feedback is still there to start from.
     if (dragged != null) _land(dragged, _accentOf(dragged));
     if (slot == null) return;
-    AppHaptics.snap();
+    unawaited(AppHaptics.snap());
     _moved = (
       root: draggedId,
       ids: {

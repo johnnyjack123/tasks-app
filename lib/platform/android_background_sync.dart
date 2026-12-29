@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
@@ -32,7 +34,7 @@ abstract final class AndroidBackgroundSync {
           accounts.account != null || (backupsOn?.call() ?? false);
       if (wanted == scheduled) return;
       scheduled = wanted;
-      _channel.invokeMethod<void>('schedule', wanted);
+      unawaited(_channel.invokeMethod<void>('schedule', wanted));
     }
 
     accounts.addListener(apply);

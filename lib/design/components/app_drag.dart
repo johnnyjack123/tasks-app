@@ -533,7 +533,7 @@ class _HoldThenDrag<T extends Object> extends Draggable<T> {
       ..onStart = (position) {
         final drag = onStart(position);
         // Lighter than the hold before it: the card lifting is seen.
-        if (drag != null) AppHaptics.tick();
+        if (drag != null) unawaited(AppHaptics.tick());
         return drag;
       };
   }

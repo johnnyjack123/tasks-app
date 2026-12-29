@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
@@ -168,7 +169,9 @@ class AppSettingsStore {
     );
     controller.addListener(() {
       final client = controller.client;
-      save({_googleClientId: client.id, _googleClientSecret: client.secret});
+      unawaited(
+        save({_googleClientId: client.id, _googleClientSecret: client.secret}),
+      );
     });
   }
 
@@ -181,13 +184,15 @@ class AppSettingsStore {
     controller.addListener(() {
       final settings = controller.settings;
       final deadlines = settings.deadlines;
-      save({
-        _remindersEnabled: '${settings.enabled}',
-        _remindersAllDay: settings.allDayAt?.toString() ?? _never,
-        _deadlinesEnabled: '${deadlines.enabled}',
-        _deadlinesLead: '${deadlines.leadDays}',
-        _deadlinesEvery: '${deadlines.everyDays}',
-      });
+      unawaited(
+        save({
+          _remindersEnabled: '${settings.enabled}',
+          _remindersAllDay: settings.allDayAt?.toString() ?? _never,
+          _deadlinesEnabled: '${deadlines.enabled}',
+          _deadlinesLead: '${deadlines.leadDays}',
+          _deadlinesEvery: '${deadlines.everyDays}',
+        }),
+      );
     });
   }
 
@@ -214,7 +219,7 @@ class AppSettingsStore {
     backups.addListener(() {
       if (backups.settings == saved) return;
       saved = backups.settings;
-      save({autoBackupKey: saved.encode()});
+      unawaited(save({autoBackupKey: saved.encode()}));
     });
   }
 
@@ -241,7 +246,7 @@ class AppSettingsStore {
       // The controller also reports each selection.
       if (setEquals(collapsed, saved)) return;
       saved = collapsed;
-      save({_collapsed: encodeCollapsed(collapsed)});
+      unawaited(save({_collapsed: encodeCollapsed(collapsed)}));
     });
   }
 }

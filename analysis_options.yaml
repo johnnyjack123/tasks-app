@@ -1,1 +1,29 @@
+# Flutter's recommended lints plus fsguard's enforcement
+# (enforce/dart/analysis_options.yaml of the pinned release): no implicit
+# dynamic, and no future dropped unseen, as one can hide a failed write.
 include: package:flutter_lints/flutter.yaml
+
+analyzer:
+  language:
+    # No implicit dynamic: a path that arrives as dynamic hides where it
+    # came from.
+    strict-casts: true
+    strict-inference: true
+    strict-raw-types: true
+  errors:
+    # A dropped future can hide a failed delete or write.
+    unawaited_futures: error
+    discarded_futures: error
+
+linter:
+  rules:
+    - always_declare_return_types
+    - avoid_catches_without_on_clauses
+    - avoid_dynamic_calls
+    - cancel_subscriptions
+    - close_sinks
+    - discarded_futures
+    - only_throw_errors
+    - prefer_final_locals
+    - unawaited_futures
+    - use_rethrow_when_possible

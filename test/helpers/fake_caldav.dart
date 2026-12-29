@@ -71,6 +71,8 @@ class FakeCalDav {
 
   /// Writes [bytes] as the answer to a GET with [etag].
   void _answerGet(HttpRequest request, List<int> bytes, String? etag) {
+    // Closed by _handle once answered.
+    // ignore: close_sinks
     final response = request.response;
     final gzipped =
         compressesLikeApache &&
@@ -166,6 +168,8 @@ class FakeCalDav {
   }
 
   void _file(HttpRequest request, String path, List<int> bytes) {
+    // Closed by _handle once answered.
+    // ignore: close_sinks
     final response = request.response;
     final relative = path.substring(filesHome.length);
     String parentOf(String p) {
@@ -354,6 +358,8 @@ class FakeCalDav {
   }
 
   Future<void> _propfind(HttpRequest request, String path) async {
+    // Closed by _handle once answered.
+    // ignore: close_sinks
     final response = request.response;
     response.statusCode = 207;
     if (path == _root) {
@@ -404,6 +410,8 @@ class FakeCalDav {
   }
 
   Future<void> _report(HttpRequest request, String path, String body) async {
+    // Closed by _handle once answered.
+    // ignore: close_sinks
     final response = request.response;
     final calendar = calendars[path];
     if (calendar == null) {
@@ -444,6 +452,8 @@ class FakeCalDav {
   }
 
   void _put(HttpRequest request, String path, String body) {
+    // Closed by _handle once answered.
+    // ignore: close_sinks
     final response = request.response;
     final calendar = calendars[_collectionOf(path)];
     if (calendar == null) {
@@ -472,6 +482,8 @@ class FakeCalDav {
   }
 
   void _delete(HttpRequest request, String path) {
+    // Closed by _handle once answered.
+    // ignore: close_sinks
     final response = request.response;
     if (calendars.remove(path) != null) {
       response.statusCode = 204;

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 
 import '../../design/design.dart';
@@ -51,7 +53,7 @@ class ReminderSettingsSection extends StatelessWidget {
                 semanticLabel: l10n.remindersNotify,
                 onChanged: (on) {
                   controller.settings = settings.copyWith(enabled: on);
-                  if (on) permission?.request();
+                  if (on) unawaited(permission?.request());
                 },
               ),
             ),

@@ -85,9 +85,11 @@ class _LocationSheetState extends State<_LocationSheet> {
   @override
   void initState() {
     super.initState();
-    widget.places.hasPermission().then((granted) {
-      if (mounted) setState(() => _permitted = granted);
-    });
+    unawaited(
+      widget.places.hasPermission().then((granted) {
+        if (mounted) setState(() => _permitted = granted);
+      }),
+    );
   }
 
   @override

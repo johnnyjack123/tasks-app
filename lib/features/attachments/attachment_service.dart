@@ -261,7 +261,7 @@ class AttachmentService extends ChangeNotifier {
     // would wait for it, i.e. for itself.
     return _downloads[key] ??= _download(url, cached, size: attachment.size)
         .whenComplete(() {
-          _downloads.remove(key);
+          unawaited(_downloads.remove(key));
         });
   });
 

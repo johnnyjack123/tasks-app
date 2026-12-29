@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
@@ -68,10 +69,12 @@ void showAppMenu({
   if (entries.isEmpty) return;
   if (context.tokens.isTouchPlatform) {
     // The choice runs once the sheet is gone, so what it changes is seen.
-    showAppSheet<AppMenuItem>(
-      context: context,
-      builder: (_) => _MenuSheet(entries: entries),
-    ).then((item) => item?.onSelected());
+    unawaited(
+      showAppSheet<AppMenuItem>(
+        context: context,
+        builder: (_) => _MenuSheet(entries: entries),
+      ).then((item) => item?.onSelected()),
+    );
     return;
   }
   final overlay = Overlay.of(context, rootOverlay: true);

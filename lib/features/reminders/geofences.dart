@@ -143,7 +143,7 @@ class GeofenceScheduler implements PlaceFinder {
     store.addListener(_schedule);
     // Places that reminded while the app was away are marked on return.
     _lifecycle = AppLifecycleListener(onResume: update);
-    update();
+    unawaited(update());
   }
 
   void dispose() {

@@ -300,27 +300,29 @@ class TaskPersistence implements TaskStoreSink {
       _pendingTasks[id]?.value = merged;
       _applyRemoteTask(merged);
     }
-    _enqueue(() async {
-      final current = _tasks[id];
-      if (current == null) return;
-      final now = _clock().toUtc().millisecondsSinceEpoch;
-      final row = _taskCompanion(current, createdAt: now, now: now).copyWith(
-        href: Value(href),
-        etag: Value(etag),
-        baseIcs: Value(ics),
-        dirtyFields: Value(taskDirty(id)),
-      );
-      // One statement, not a read for the creation time first: a task
-      // already stored keeps its own.
-      await _db
-          .into(_db.taskRecords)
-          .insert(
-            row,
-            onConflict: DoUpdate(
-              (_) => row.copyWith(createdAt: const Value.absent()),
-            ),
-          );
-    });
+    unawaited(
+      _enqueue(() async {
+        final current = _tasks[id];
+        if (current == null) return;
+        final now = _clock().toUtc().millisecondsSinceEpoch;
+        final row = _taskCompanion(current, createdAt: now, now: now).copyWith(
+          href: Value(href),
+          etag: Value(etag),
+          baseIcs: Value(ics),
+          dirtyFields: Value(taskDirty(id)),
+        );
+        // One statement, not a read for the creation time first: a task
+        // already stored keeps its own.
+        await _db
+            .into(_db.taskRecords)
+            .insert(
+              row,
+              onConflict: DoUpdate(
+                (_) => row.copyWith(createdAt: const Value.absent()),
+              ),
+            );
+      }),
+    );
     return merged;
   }
 
@@ -329,16 +331,18 @@ class TaskPersistence implements TaskStoreSink {
   void dropRemoteTask(String id) {
     if (taskDirty(id) != 0 && _tasks.containsKey(id)) {
       _taskDirty[id] = _allTaskFields;
-      _enqueue(
-        () =>
-            (_db.update(_db.taskRecords)..where((t) => t.id.equals(id))).write(
-              TaskRecordsCompanion(
-                href: const Value(null),
-                etag: const Value(null),
-                baseIcs: const Value(null),
-                dirtyFields: Value(taskDirty(id)),
+      unawaited(
+        _enqueue(
+          () => (_db.update(_db.taskRecords)..where((t) => t.id.equals(id)))
+              .write(
+                TaskRecordsCompanion(
+                  href: const Value(null),
+                  etag: const Value(null),
+                  baseIcs: const Value(null),
+                  dirtyFields: Value(taskDirty(id)),
+                ),
               ),
-            ),
+        ),
       );
       return;
     }
@@ -348,8 +352,10 @@ class TaskPersistence implements TaskStoreSink {
     _remoteTasks.remove(id);
     _applyRemoteTasks();
     _store?.applyRemote(removedTasks: [id]);
-    _enqueue(
-      () => (_db.delete(_db.taskRecords)..where((t) => t.id.equals(id))).go(),
+    unawaited(
+      _enqueue(
+        () => (_db.delete(_db.taskRecords)..where((t) => t.id.equals(id))).go(),
+      ),
     );
   }
 
@@ -367,33 +373,35 @@ class TaskPersistence implements TaskStoreSink {
     // takes the deletion to the server with the next sync, also after a
     // restart, which forgets [_deletedTaskIds].
     final deleted = _deletedTaskIds.contains(sent.id);
-    _enqueue(() async {
-      if (deleted) {
-        final now = _clock().toUtc().millisecondsSinceEpoch;
-        await _db
-            .into(_db.taskRecords)
-            .insertOnConflictUpdate(
-              _taskCompanion(sent, createdAt: now, now: now).copyWith(
-                href: Value(href),
-                etag: Value(etag),
-                baseIcs: Value(ics),
-                deleted: const Value(true),
-                dirtyFields: const Value(0),
-              ),
-            );
-        return;
-      }
-      await (_db.update(
-        _db.taskRecords,
-      )..where((t) => t.id.equals(sent.id))).write(
-        TaskRecordsCompanion(
-          href: Value(href),
-          etag: Value(etag),
-          baseIcs: Value(ics),
-          dirtyFields: Value(taskDirty(sent.id)),
-        ),
-      );
-    });
+    unawaited(
+      _enqueue(() async {
+        if (deleted) {
+          final now = _clock().toUtc().millisecondsSinceEpoch;
+          await _db
+              .into(_db.taskRecords)
+              .insertOnConflictUpdate(
+                _taskCompanion(sent, createdAt: now, now: now).copyWith(
+                  href: Value(href),
+                  etag: Value(etag),
+                  baseIcs: Value(ics),
+                  deleted: const Value(true),
+                  dirtyFields: const Value(0),
+                ),
+              );
+          return;
+        }
+        await (_db.update(
+          _db.taskRecords,
+        )..where((t) => t.id.equals(sent.id))).write(
+          TaskRecordsCompanion(
+            href: Value(href),
+            etag: Value(etag),
+            baseIcs: Value(ics),
+            dirtyFields: Value(taskDirty(sent.id)),
+          ),
+        );
+      }),
+    );
   }
 
   /// Takes into the task what [theirs], a copy of it left behind in the
@@ -426,10 +434,12 @@ class TaskPersistence implements TaskStoreSink {
   /// The deletion of a task reached the server.
   void purgeTask(String id) {
     _deletedTaskIds.remove(id);
-    _enqueue(
-      () => (_db.delete(
-        _db.taskRecords,
-      )..where((t) => t.id.equals(id) & t.deleted)).go(),
+    unawaited(
+      _enqueue(
+        () => (_db.delete(
+          _db.taskRecords,
+        )..where((t) => t.id.equals(id) & t.deleted)).go(),
+      ),
     );
   }
 
@@ -449,18 +459,20 @@ class TaskPersistence implements TaskStoreSink {
       _applyRemoteTasks();
       _store?.applyRemote(lists: [merged]);
     }
-    _enqueue(() async {
-      final current = _lists[id];
-      if (current == null) return;
-      await _db
-          .into(_db.listRecords)
-          .insertOnConflictUpdate(
-            _listCompanion(current).copyWith(
-              remoteHref: Value(href),
-              dirtyFields: Value(listDirty(id)),
-            ),
-          );
-    });
+    unawaited(
+      _enqueue(() async {
+        final current = _lists[id];
+        if (current == null) return;
+        await _db
+            .into(_db.listRecords)
+            .insertOnConflictUpdate(
+              _listCompanion(current).copyWith(
+                remoteHref: Value(href),
+                dirtyFields: Value(listDirty(id)),
+              ),
+            );
+      }),
+    );
     return merged;
   }
 
@@ -468,18 +480,20 @@ class TaskPersistence implements TaskStoreSink {
   /// name and colour then win.
   void linkList(String id, {required String href}) {
     _listDirty.remove(id);
-    _enqueue(() async {
-      final current = _lists[id];
-      if (current == null) return;
-      await _db
-          .into(_db.listRecords)
-          .insertOnConflictUpdate(
-            _listCompanion(current).copyWith(
-              remoteHref: Value(href),
-              dirtyFields: Value(listDirty(id)),
-            ),
-          );
-    });
+    unawaited(
+      _enqueue(() async {
+        final current = _lists[id];
+        if (current == null) return;
+        await _db
+            .into(_db.listRecords)
+            .insertOnConflictUpdate(
+              _listCompanion(current).copyWith(
+                remoteHref: Value(href),
+                dirtyFields: Value(listDirty(id)),
+              ),
+            );
+      }),
+    );
   }
 
   /// The server deleted the calendar; the list and its tasks go too.
@@ -499,12 +513,14 @@ class TaskPersistence implements TaskStoreSink {
     }
     _applyRemoteTasks();
     _store?.applyRemote(removedLists: [id], removedTasks: taskIds);
-    _enqueue(() async {
-      await (_db.delete(
-        _db.taskRecords,
-      )..where((t) => t.listId.equals(id))).go();
-      await (_db.delete(_db.listRecords)..where((l) => l.id.equals(id))).go();
-    });
+    unawaited(
+      _enqueue(() async {
+        await (_db.delete(
+          _db.taskRecords,
+        )..where((t) => t.listId.equals(id))).go();
+        await (_db.delete(_db.listRecords)..where((l) => l.id.equals(id))).go();
+      }),
+    );
   }
 
   /// [sent] reached the server at [href].
@@ -514,28 +530,30 @@ class TaskPersistence implements TaskStoreSink {
     // being made, the list's row went, and a deleted one has the next
     // sync delete the calendar instead of taking it for a new list.
     final deleted = _deletedListIds.contains(sent.id);
-    _enqueue(() async {
-      if (deleted) {
-        await _db
-            .into(_db.listRecords)
-            .insertOnConflictUpdate(
-              _listCompanion(sent).copyWith(
-                remoteHref: Value(href),
-                deleted: const Value(true),
-                dirtyFields: const Value(0),
-              ),
-            );
-        return;
-      }
-      await (_db.update(
-        _db.listRecords,
-      )..where((l) => l.id.equals(sent.id))).write(
-        ListRecordsCompanion(
-          remoteHref: Value(href),
-          dirtyFields: Value(listDirty(sent.id)),
-        ),
-      );
-    });
+    unawaited(
+      _enqueue(() async {
+        if (deleted) {
+          await _db
+              .into(_db.listRecords)
+              .insertOnConflictUpdate(
+                _listCompanion(sent).copyWith(
+                  remoteHref: Value(href),
+                  deleted: const Value(true),
+                  dirtyFields: const Value(0),
+                ),
+              );
+          return;
+        }
+        await (_db.update(
+          _db.listRecords,
+        )..where((l) => l.id.equals(sent.id))).write(
+          ListRecordsCompanion(
+            remoteHref: Value(href),
+            dirtyFields: Value(listDirty(sent.id)),
+          ),
+        );
+      }),
+    );
   }
 
   /// Remembers the calendar's change token from the last complete pull.
@@ -551,14 +569,16 @@ class TaskPersistence implements TaskStoreSink {
       return _uploadAnew(id);
     }
     _deletedListIds.remove(id);
-    _enqueue(() async {
-      await (_db.delete(
-        _db.taskRecords,
-      )..where((t) => t.listId.equals(id) & t.deleted)).go();
-      await (_db.delete(
-        _db.listRecords,
-      )..where((l) => l.id.equals(id) & l.deleted)).go();
-    });
+    unawaited(
+      _enqueue(() async {
+        await (_db.delete(
+          _db.taskRecords,
+        )..where((t) => t.listId.equals(id) & t.deleted)).go();
+        await (_db.delete(
+          _db.listRecords,
+        )..where((l) => l.id.equals(id) & l.deleted)).go();
+      }),
+    );
   }
 
   /// The deletion of list [id] was undone while it reached the server: the
@@ -570,31 +590,33 @@ class TaskPersistence implements TaskStoreSink {
     for (final task in _tasks.values) {
       if (task.listId == id) _taskDirty[task.id] = _allTaskFields;
     }
-    _enqueue(
-      () => _db.transaction(() async {
-        await (_db.delete(
-          _db.taskRecords,
-        )..where((t) => t.listId.equals(id) & t.deleted)).go();
-        await (_db.update(
-          _db.taskRecords,
-        )..where((t) => t.listId.equals(id))).write(
-          TaskRecordsCompanion(
-            href: const Value(null),
-            etag: const Value(null),
-            baseIcs: const Value(null),
-            dirtyFields: Value(_allTaskFields),
-          ),
-        );
-        await (_db.update(
-          _db.listRecords,
-        )..where((l) => l.id.equals(id))).write(
-          ListRecordsCompanion(
-            remoteHref: const Value(null),
-            syncToken: const Value(null),
-            dirtyFields: Value(_allListFields),
-          ),
-        );
-      }),
+    unawaited(
+      _enqueue(
+        () => _db.transaction(() async {
+          await (_db.delete(
+            _db.taskRecords,
+          )..where((t) => t.listId.equals(id) & t.deleted)).go();
+          await (_db.update(
+            _db.taskRecords,
+          )..where((t) => t.listId.equals(id))).write(
+            TaskRecordsCompanion(
+              href: const Value(null),
+              etag: const Value(null),
+              baseIcs: const Value(null),
+              dirtyFields: Value(_allTaskFields),
+            ),
+          );
+          await (_db.update(
+            _db.listRecords,
+          )..where((l) => l.id.equals(id))).write(
+            ListRecordsCompanion(
+              remoteHref: const Value(null),
+              syncToken: const Value(null),
+              dirtyFields: Value(_allListFields),
+            ),
+          );
+        }),
+      ),
     );
   }
 

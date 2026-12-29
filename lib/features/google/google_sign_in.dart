@@ -167,7 +167,9 @@ class GoogleSignIn {
     }
     final token = json is Map<String, Object?> ? json['access_token'] : null;
     if (response.statusCode != 200 || token is! String) {
-      final map = json is Map<String, Object?> ? json : const {};
+      final map = json is Map<String, Object?>
+          ? json
+          : const <String, Object?>{};
       throw GoogleSignInException(
         map['error'] as String? ?? 'token_${response.statusCode}',
         map['error_description'] as String?,

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/cupertino.dart';
@@ -132,11 +133,13 @@ class _AppShellState extends State<AppShell> {
   }
 
   void _editList(String listId) {
-    showListEditor(
-      context,
-      store: _store,
-      listId: listId,
-      onDelete: () => _deleteList(listId),
+    unawaited(
+      showListEditor(
+        context,
+        store: _store,
+        listId: listId,
+        onDelete: () => _deleteList(listId),
+      ),
     );
   }
 
@@ -174,17 +177,19 @@ class _AppShellState extends State<AppShell> {
   }
 
   void _openSettings() {
-    showSettings(
-      context,
-      store: widget.store,
-      googleClient: _googleClient,
-      controller: widget.themeController,
-      language: widget.languageController,
-      account: widget.accountController,
-      sync: widget.syncController,
-      reminders: widget.reminderSettings,
-      notificationPermission: widget.notificationPermission,
-      systemBackdropAvailable: widget.systemBackdropAvailable,
+    unawaited(
+      showSettings(
+        context,
+        store: widget.store,
+        googleClient: _googleClient,
+        controller: widget.themeController,
+        language: widget.languageController,
+        account: widget.accountController,
+        sync: widget.syncController,
+        reminders: widget.reminderSettings,
+        notificationPermission: widget.notificationPermission,
+        systemBackdropAvailable: widget.systemBackdropAvailable,
+      ),
     );
   }
 

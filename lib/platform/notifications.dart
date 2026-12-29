@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart';
@@ -228,7 +229,7 @@ String? _windowsIcon() {
 
 class _AndroidPermission extends NotificationPermission {
   _AndroidPermission(this._android) {
-    _refresh();
+    unawaited(_refresh());
   }
 
   final AndroidFlutterLocalNotificationsPlugin _android;

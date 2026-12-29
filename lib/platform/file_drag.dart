@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
@@ -38,7 +40,7 @@ class FileDrag {
   static void addListener(ValueChanged<FileDragEvent> listener) {
     if (_listeners.isEmpty) {
       _channel.setMethodCallHandler(_handle);
-      _channel.invokeMethod<void>('setEnabled', true);
+      unawaited(_channel.invokeMethod<void>('setEnabled', true));
     }
     _listeners.add(listener);
   }
@@ -46,7 +48,7 @@ class FileDrag {
   static void removeListener(ValueChanged<FileDragEvent> listener) {
     _listeners.remove(listener);
     if (_listeners.isEmpty) {
-      _channel.invokeMethod<void>('setEnabled', false);
+      unawaited(_channel.invokeMethod<void>('setEnabled', false));
       _channel.setMethodCallHandler(null);
     }
   }

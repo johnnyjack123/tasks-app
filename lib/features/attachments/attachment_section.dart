@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io' show File;
 
 import 'package:flutter/gestures.dart';
@@ -106,7 +107,7 @@ class _AttachmentTileState extends State<AttachmentTile> {
     _local = widget.service.localPathNow(_attachment);
     final small = (_attachment.size ?? 0) <= _prefetchLimit;
     if (_local == null && small && widget.service.canDownload(_attachment)) {
-      _fetch();
+      unawaited(_fetch());
     }
   }
 
@@ -161,7 +162,7 @@ class _AttachmentTileState extends State<AttachmentTile> {
     final local = _local;
     // The drag must start while the button is down; a file still being
     // downloaded cannot come along yet.
-    if (local != null) FileDrag.start([local]);
+    if (local != null) unawaited(FileDrag.start([local]));
   }
 
   @override

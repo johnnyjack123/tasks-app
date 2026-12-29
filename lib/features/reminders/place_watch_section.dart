@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 
 import '../../design/design.dart';
@@ -26,7 +28,7 @@ class _PlaceWatchSectionState extends State<PlaceWatchSection> {
   void initState() {
     super.initState();
     _lifecycle;
-    _refresh();
+    unawaited(_refresh());
   }
 
   @override
@@ -69,7 +71,7 @@ class _PlaceWatchSectionState extends State<PlaceWatchSection> {
                 semanticLabel: l10n.placesWatch,
                 onChanged: (value) {
                   watching.value = value;
-                  _refresh();
+                  unawaited(_refresh());
                 },
               ),
             ),

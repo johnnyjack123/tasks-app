@@ -52,12 +52,14 @@ Future<void> quickAddWindowEntered({
     if (call.method == 'entered') done();
   });
   // It may have come in already, before this engine listened.
-  channel
-      .invokeMethod<bool>('entered')
-      .then(
-        (already) => already ?? false ? done() : null,
-        onError: (_) => done(),
-      );
+  unawaited(
+    channel
+        .invokeMethod<bool>('entered')
+        .then(
+          (already) => already ?? false ? done() : null,
+          onError: (_) => done(),
+        ),
+  );
   return entered.future.timeout(timeout, onTimeout: () {});
 }
 
@@ -127,7 +129,7 @@ class _WidgetQuickAddAppState extends State<WidgetQuickAddApp> {
     // went missing all the same; a keyboard already up stays.
     Timer(context.tokens.motion.emphasized, () {
       if (!mounted) return;
-      SystemChannels.textInput.invokeMethod<void>('TextInput.show');
+      unawaited(SystemChannels.textInput.invokeMethod<void>('TextInput.show'));
     });
     widget.onDone(await opened);
   }

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/cupertino.dart';
@@ -141,9 +142,11 @@ class _SpinState extends State<_Spin> with SingleTickerProviderStateMixin {
     } else if (_controller.isAnimating || _controller.value != 0) {
       // Finish the current turn instead of snapping back.
       final rest = turn * (1 - _controller.value);
-      _controller.animateTo(1, duration: rest).then((_) {
-        if (mounted) _controller.value = 0;
-      });
+      unawaited(
+        _controller.animateTo(1, duration: rest).then((_) {
+          if (mounted) _controller.value = 0;
+        }),
+      );
     }
   }
 
@@ -583,7 +586,7 @@ class AppFloatingButton extends StatelessWidget {
       onPressed: onPressed == null
           ? null
           : () {
-              AppHaptics.press();
+              unawaited(AppHaptics.press());
               onPressed();
             },
       semanticLabel: semanticLabel,

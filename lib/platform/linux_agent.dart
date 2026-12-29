@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert' show LineSplitter;
 import 'dart:io' show Platform, Process, ProcessStartMode;
 
@@ -140,7 +141,7 @@ class LinuxAgent implements NotificationBackend {
     }
 
     accounts.addListener(update);
-    update();
+    unawaited(update());
   }
 
   @visibleForTesting

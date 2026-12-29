@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: 2026-12-29 · v0.25.1: every file on the device behind fsguard, strict analysis; next phone test, release key, second audit_
+_Last updated: 2026-12-29 · after v0.25.1: Flutter 3.50.4 and the app folder's state, not released yet; next the release (ask about the release key first), then the second audit_
 
 ## Where we are
 
@@ -25,7 +25,9 @@ subtasks, details, drag & drop, Mica/Glass and CalDAV sync it has:
 - appearance, language, folded subtasks, all-day time and deadline settings synced in its
   `data/settings.json`;
 - an app folder of its own in Nextcloud (`Tasks`, numbered when the name is taken, marked
-  `.tasks-app`, with a `README.txt`), named in a notice after signing in; `FileGuard` keeps every file
+  `.tasks-app`, with a `README.txt`), named in a notice after signing in, its state (set up, not yet,
+  could not be, no files) on the account page and a failed lookup also as a warning on the sync button
+  and in the settings; `FileGuard` keeps every file
   request inside it; on the device every file goes through fsguard (`AppFiles`, picked files,
   Linux agent, Windows wallpaper), kept so by fsguard's scanner in CI and its strict analysis;
 - deadlines written into a task ("bis 24. Dezember") remind ahead, lead and frequency settable;
@@ -39,6 +41,11 @@ subtasks, details, drag & drop, Mica/Glass and CalDAV sync it has:
 
 ## Next step
 
+0. Release 0.26.0 (Flutter 3.50.4, the app folder's state), which the user asked for before the audit.
+   First remind them of the release key (item 2) and let them decide whether it comes with it. Then
+   bump `pubspec.yaml` to `0.26.0+34`, `tool/release.ps1 -NotesFile …`, and watch the builds: Kotlin
+   2.4.20, AGP 9.3.1 and Gradle 9.5.0 are new and were not built here; a failed build publishes
+   nothing, fix it and release 0.26.1.
 1. The user updated to 0.25.1 and the sync works again (user, 2026-12-29). Still open on the phone,
    what now goes through fsguard, untested upstream on Android: the app
    starts and syncs, a file added to a task opens and saves, a backup or To Do import reads. If the
@@ -67,6 +74,15 @@ Nothing.
 
 ## Decisions made this session
 
+- **Flutter 3.50.4 locally and in CI** (user, 2026-12-29: "stelle gern um auf die neuste Flutter
+  Version"): one version ends analyzers that disagree (0.25.0) and tests failing only here. Cupertino
+  and Material come from `cupertino_ui`/`material_ui` (flutter.dev; the SDK's libraries are deprecated
+  since 3.47); gen-l10n takes its delegates from `material_ui`, which include Cupertino's. Goldens
+  were drawn again (barriers and blurs, at most 0.2%, the user accepted "nicht pixelgenau").
+- **The app folder's state is shown** (user, 2026-12-29: one would not notice it otherwise):
+  `withAppFolder(onProblem:)` → `AccountController.folderProblem`, cleared when the account changes.
+  A failed lookup warns (icon, not the red of a failed sync, as the tasks did sync); no files on the
+  server only on the account page, since it stays so and a lasting warning teaches to ignore it.
 - **fsguard for every local file (0.25.0/0.25.1)**, the user's request: one gate, `AppFiles` (support folder
   read/create/modify, `attachments` also rename/delete, no name patterns as attachments keep the
   user's names); picked files, the Linux agent and Windows' wallpaper/toast icon get guards of their
@@ -149,12 +165,10 @@ None.
 - **fsguard on Android** is untested upstream and ran there first in 0.25.0; native code (Kotlin,
   `linux/runner/agent.cc`) does not go through it.
 
-- **Local Flutter is 3.50.4, CI pins 3.44.2**: locally 42 widget tests fail ("animation still running"
-  from a system-fonts message), analyze shows 26 deprecations CI does not, and `flutter test`/`pub
-  get` rewrite `pubspec.lock`, `analysis_options.yaml` and `lib/l10n/`; never commit those changes,
-  CI is the gate. `dart format` of 3.50.4 rewraps some old code: format only files it leaves alone.
-  3.50 marks animation, navigation and scrolling calls as needing no await, 3.44 does not, so a
-  dropped `forward()` or `push()` fails only CI's analyze (as it stopped the 0.25.0 release).
+- **Tests under Flutter 3.50**: fonts load once per file from `setUpAll(loadAppFonts)` (each loaded
+  font sends a late "fontsChange" that leaves a frame scheduled in a test that has widgets); a file
+  with any `testWidgets` gets a binding that answers every real HTTP request with 400, so tests
+  against `FakeCalDav` live in files without widget tests (`app_folder_test.dart`).
 - **Real Nextcloud**: reads (PROPFIND, REPORT, GET) ran against it on 2026-12-29; writes only against
   `test/helpers/fake_caldav.dart`. The user runs the
   APK, but the Kotlin code is only type-checked here (kotlinc), never unit-tested.
@@ -179,6 +193,11 @@ None.
 
 ## Verification state
 
+- After 0.25.1 (not released): Flutter 3.50.4 analyze clean (no infos left); 644 passed, 2 skipped,
+  goldens included; fsguard scan of `lib` clean; the account page and settings row looked at in light,
+  dark and phone size. Android's Kotlin 2.4.20/AGP 9.3.1/Gradle 9.5.0 not built yet (CI at release).
+  Read-only probe against the real server: the PC's account has `Tasks` saved, the folder holds
+  `.tasks-app`, `README.txt`, `data/settings.json` and places, and there is no `Tasks (2)`.
 - 0.25.1: strict analyze clean locally but for 3.50.4 deprecations; locally 597 passed, the same 42
   failed (SDK); fsguard's bypass scan of `lib` clean; Renovate's and the update check's patterns find
   the pin. CI run 52542653878 (Flutter 3.44.2) and release run 52542661950 all green, 7 assets.
@@ -205,6 +224,8 @@ None.
 ## Log
 
 ### 2026-12-29
+- After v0.25.1: Flutter 3.50.4 everywhere (`cupertino_ui`/`material_ui`, fonts in tests, goldens,
+  Kotlin/AGP/Gradle), one formatting commit, and the app folder's state on the account page.
 - v0.24.1: sync outage diagnosed against the real server and fixed (folder lookup, owner case).
 - v0.25.1 (the v0.25.0 tag stopped at CI's analyze): every local file behind fsguard, fsguard's strict
   analysis, its scanner in CI.

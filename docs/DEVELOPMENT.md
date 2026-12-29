@@ -22,6 +22,10 @@ ahead of it ([Deadlines](#deadlines)), and on Android a home-screen widget shows
 
 ## Run
 
+Flutter 3.50.4 (stable), the version CI builds with (`FLUTTER_VERSION` in `.github/workflows/`); move
+both together. Cupertino and Material come from the packages `cupertino_ui` and `material_ui`, not from
+`package:flutter/…`, which deprecates them since 3.47.
+
 ```sh
 flutter run -d windows                    # debug, hot reload; empty database plus one list
 flutter run -d windows --dart-define=DEMO=true  # built-in sample data, nothing is saved

@@ -1,12 +1,14 @@
-import 'dart:io';
+import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:path/path.dart' as p;
 import 'package:timezone/timezone.dart' as tz;
 
 import '../features/reminders/reminder_plan.dart';
 import '../features/reminders/reminder_scheduler.dart';
 import '../features/reminders/reminder_settings_section.dart';
+import 'app_files.dart' show readingOnly;
 
 /// The app's identity towards Windows' notification centre. Changing it
 /// orphans notifications scheduled under the old one.
@@ -214,12 +216,14 @@ class SystemNotifications implements NotificationBackend {
 }
 
 /// The icon next to the toast: the app icon, copied beside the executable
-/// by the build (windows/CMakeLists.txt).
+/// by the build (windows/CMakeLists.txt). Checked by a guard, as Windows
+/// reads it itself.
 String? _windowsIcon() {
-  final icon = File(
-    '${File(Platform.resolvedExecutable).parent.path}\\app_icon.ico',
-  );
-  return icon.existsSync() ? icon.path : null;
+  final icon = p.join(p.dirname(Platform.resolvedExecutable), 'app_icon.ico');
+  return readingOnly(icon, (guard) {
+    guard.check('read', icon);
+    return icon;
+  });
 }
 
 class _AndroidPermission extends NotificationPermission {

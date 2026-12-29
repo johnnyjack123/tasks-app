@@ -1,14 +1,17 @@
 import 'dart:async';
-import 'dart:io';
+import 'dart:io' show Directory, FileSystemEvent, Platform;
+import 'dart:isolate';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
 import 'package:flutter/services.dart';
+import 'package:path/path.dart' as p;
 import 'package:window_manager/window_manager.dart';
 
 import '../design/tokens/app_backdrop.dart';
+import 'app_files.dart' show readingOnly;
 import 'win32_desktop.dart';
 
 /// What the Mica-style backdrop shows: the blurred desktop wallpaper, the
@@ -92,9 +95,10 @@ Rect wallpaperRegion({
 /// Reads the wallpaper Windows currently shows and follows the window
 /// across the screen.
 class WindowsWallpaperBackdrop extends WallpaperBackdrop with WindowListener {
-  WindowsWallpaperBackdrop._(this._file, this._hwnd);
+  WindowsWallpaperBackdrop._(this._path, this._hwnd);
 
-  final File _file;
+  /// Read through a guard that may read this file alone ([readingOnly]).
+  final String _path;
   final int _hwnd;
   StreamSubscription<FileSystemEvent>? _changes;
   Timer? _reload;
@@ -117,18 +121,23 @@ class WindowsWallpaperBackdrop extends WallpaperBackdrop with WindowListener {
     if (appData == null || hwnd == null) return null;
     // Windows keeps the wallpaper it shows here, whatever its source
     // (picture, slideshow, Spotlight).
-    final file = File(
-      '$appData\\Microsoft\\Windows\\Themes\\TranscodedWallpaper',
+    final path = p.join(
+      appData,
+      'Microsoft',
+      'Windows',
+      'Themes',
+      'TranscodedWallpaper',
     );
-    if (!file.existsSync()) return null;
+    if (readingOnly(path, (_) => true) == null) return null;
 
-    final backdrop = WindowsWallpaperBackdrop._(file, hwnd);
+    final backdrop = WindowsWallpaperBackdrop._(path, hwnd);
     windowManager.addListener(backdrop);
     // Sent by the runner (flutter_window.cpp) on every move and resize.
     _windowEvents.setMethodCallHandler((call) async {
       if (call.method == 'geometryChanged') backdrop._follow();
     });
-    backdrop._changes = file.parent.watch().listen((event) {
+    // fsguard: allow(fsguard has no change notifications; this only watches, the reads go through readingOnly)
+    backdrop._changes = Directory(p.dirname(path)).watch().listen((event) {
       if (!event.path.endsWith('TranscodedWallpaper')) return;
       // A new wallpaper is written in several steps; wait for the last.
       backdrop._reload?.cancel();
@@ -152,7 +161,13 @@ class WindowsWallpaperBackdrop extends WallpaperBackdrop with WindowListener {
     );
     final ui.Image image;
     try {
-      image = await _decodeBlurred(await _file.readAsBytes());
+      final path = _path;
+      // In an isolate, as fsguard reads synchronously: a few megabytes.
+      final bytes = await Isolate.run(
+        () => readingOnly(path, (guard) => guard.read(path)),
+      );
+      if (bytes == null) return;
+      image = await _decodeBlurred(bytes);
     } on Exception catch (error) {
       // Mid-write or unreadable: keep the previous wallpaper.
       debugPrint('Wallpaper backdrop: $error');

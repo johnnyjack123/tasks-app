@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: 2026-12-29 · v0.24.1: sync outage since 0.22.0 fixed; next fsguard for all local files, then a second audit_
+_Last updated: 2026-12-29 · v0.25.0: every file on the device behind fsguard, strict analysis; next phone test, release key, second audit_
 
 ## Where we are
 
@@ -26,7 +26,8 @@ subtasks, details, drag & drop, Mica/Glass and CalDAV sync it has:
   `data/settings.json`;
 - an app folder of its own in Nextcloud (`Tasks`, numbered when the name is taken, marked
   `.tasks-app`, with a `README.txt`), named in a notice after signing in; `FileGuard` keeps every file
-  request inside it;
+  request inside it; on the device every file goes through fsguard (`AppFiles`, picked files,
+  Linux agent, Windows wallpaper), kept so by fsguard's scanner in CI and its strict analysis;
 - deadlines written into a task ("bis 24. Dezember") remind ahead, lead and frequency settable;
 - an Android home-screen widget whose rows scroll: "+" opens the quick add sheet with the keyboard;
   ticks play out as in the app from Android 12 on (fill, strike-through, 800 ms linger, fade);
@@ -38,18 +39,21 @@ subtasks, details, drag & drop, Mica/Glass and CalDAV sync it has:
 
 ## Next step
 
-1. The user installs 0.24.1 on every device (the PC still ran 0.22.0 on 2026-12-29) and checks that
-   each syncs again (13 edits waited on the PC) and `Tasks` gets its `.tasks-app` marker.
-2. fsguard for the rest of the app's local files (attachments, settings, places, Linux agent, …), as
-   the user asked on 2026-12-29; only the PC backup folder goes through it so far.
-3. The user tests 0.24.x on their devices: backups and restore, the To Do import, place reminders
-   (0.21.0 list), and what 0.24.0 changed: a background sync with the app open (Android), the widget
-   at midnight, a move between lists while another device edits, Windows toasts leaving the Action
-   Center and a click during a background run. A misbehaving place: the location log.
+1. The user installs 0.25.0 everywhere (the PC still ran 0.22.0 on 2026-12-29; 0.24.1 fixed the sync)
+   and on the phone first checks what now goes through fsguard, untested upstream on Android: the app
+   starts and syncs, a file added to a task opens and saves, a backup or To Do import reads. If the
+   guard fails there, attachments fail but tasks still sync (reported in the log).
+2. Release key, if the user wants it (asked 2026-12-29): they create it with `keytool -genkeypair`
+   (commands given in the chat; I may not read keystores) and set it and its passwords as secrets;
+   then `android/app/build.gradle.kts` and `release.yml` sign with it and check its certificate
+   instead of `553f7e5c…`. The phone needs one uninstall (backup first, the backup restores).
+3. The user tests 0.24.x/0.25.0 on their devices: backups and restore, the To Do import, place
+   reminders (0.21.0 list), a background sync with the app open (Android), the widget at midnight,
+   Windows toasts leaving the Action Center.
 4. A second, shorter audit of `v0.23.0..` (independent agents, as the first), then 1.0.0.
-5. Later, maybe (user, 2026-12-29): a To Do import through Microsoft Graph (dates, repeats, reminders, notes, steps;
-   needs their Azure app registration). Their text comes from To Do's "Kopie senden" (Android list
-   menu): only the list name and titles with ❏/✔, which the importer reads.
+5. Later, maybe: a To Do import through Microsoft Graph (user, 2026-12-29: "vielleicht später"); the
+   Linux agent's C++ through fsguard's C++ binding; Renovate needs its GitHub app on the repo to open
+   PRs (`renovate.json` is in).
 Still unconfirmed from earlier versions: widget row tap/ticks, attachment cleanup after 14 days,
 browser sign-in against the real Nextcloud, Mark as done on a Windows toast with the app closed.
 
@@ -59,6 +63,15 @@ Nothing.
 
 ## Decisions made this session
 
+- **fsguard for every local file (0.25.0)**, the user's request: one gate, `AppFiles` (support folder
+  read/create/modify, `attachments` also rename/delete, no name patterns as attachments keep the
+  user's names); picked files, the Linux agent and Windows' wallpaper/toast icon get guards of their
+  own that reach one file or folder. Not fail-closed where that would cost the tasks: the database
+  path check passes a guard that does not load (reported), the attachments' guard is built on first
+  use, and their upload before a sync passes local failures (0.24.1's lesson). A pending file the
+  guard cannot check is kept, never dropped. fsguard's strict analysis adopted (46 dropped futures
+  marked `unawaited`, all fire and forget); its scanner runs in CI and releases; `renovate.json` and
+  `fsguard-update.yml` from its templates. Native code (Kotlin, the agent's C++) stays outside.
 - **Sync outage (0.24.1)**: no device had uploaded since 2026-12-23. Found with read-only probes from a
   copy of the PC's database against the real server (writes refused, password never printed; kept in
   the scratchpad `probes/`, never committed): accounts saved before `userId`/`folder` existed look the
@@ -73,35 +86,22 @@ Nothing.
   (`matchListsByName`), as their ids differ per device. Each computer gets its own subfolder, as
   OneDrive syncs Documents between PCs.
 - **Audit follow-up (0.24.0)**, the user's request ("alles, auch das kleine"): every deferred finding
-  fixed, one commit each, with a test that fails without it where Dart can test it. Choices: TZID
-  times through the calendar's own `VTIMEZONE` (no 260 KB zone database; unknown zones stay local),
-  reread once (`sync.zonesReread`); old copies of moves kept as `sync.staleCopies`, never deleted
-  unread (a 412 adopts them first); the Android run asks an open app to sync instead of skipping, an
-  app starting during a run asks it to stop; the lease frees a holder after two missed pings, not one;
-  a download stops at 1 GB unless the task names a larger size (the file may have been edited); a
-  repeating task due today and not ticked off counts as a follow-up, so its shown reminder stays.
+  fixed, one commit each, with a test that fails without it where Dart can test it (TZID times via the
+  calendar's own `VTIMEZONE`, `sync.staleCopies`, lease pings, 1 GB download limit unless the task
+  names more; DEVELOPMENT.md has the rest).
 - **Audit 2026-12-28**: five independent agents (logic, sync, desktop, security, Android) read the
   whole repository; triage fixed 32 findings in 0.23.0 (one commit each, tests that fail without the
   fix where it could be tested), the rest is under Known issues. Android's Kotlin is type-checked with
   kotlinc, the Windows runner syntax-checked with MSVC; the Linux C++ only by CI.
-- **0.12–0.16, in short**: `DavClient.get` asks for `identity` (the user's Apache gzips); deadlines
-  need a keyword plus a date with a month; places one JSON file each (later `modified` wins), settings
-  three-way against `sync.settings.base`; Windows place reminders over an own C++/WinRT channel
-  (opt-in, 250 m accuracy limit); `ACKNOWLEDGED` on the location VALARM.
-- **Earlier sessions, in short** (docs/DEVELOPMENT.md has the details): Linux `tasks_agent` from XDG
-  autostart; `NextcloudAccount.user`/`.userId` differ; `packages/engine_channels` for every Android
-  engine; no real Liquid Glass on Windows (user, do not raise again); reminder buttons forward to
-  `DatabaseLease`; Task Scheduler sync behind named mutexes; no Windows widgets (user declined).
-- **Place checks (0.21.0)**, the user's wish: whenever Android reports a place, a fix measured anew
-  (`maxUpdateAge` 0) decides; Android's own position may only confirm, if precise and ≤ 5 min old,
-  when no fresh fix comes (background apps get few). Rechecks over ~65 min (2, 3, 5, 10, 15, 30). Found
-  meanwhile: each app start removed and re-added every geofence, which loses an arrival in its first
-  two minutes; registration is incremental now (`KEY_REGISTERED`), full after boot/update/location
-  off/missing permission/a lost `PendingIntent`/weekly. Polling GPS every 15 min was the user's idea
-  against missed arrivals; declined, as Android throttles background positions and it costs battery.
-  An agent review (two rounds) added: presence dropped whenever Android lost the places; a place
-  Android is wrong about is re-added (`startOver`, once per 30 min); retries back off to 12 h; exact
-  check alarms; accuracy limit capped at 200 m.
+- **Earlier sessions, in short** (docs/DEVELOPMENT.md has the details): `DavClient.get` asks for
+  `identity`; places one JSON file each, settings three-way; Linux `tasks_agent` from XDG autostart;
+  `packages/engine_channels` for every Android engine; no real Liquid Glass on Windows (user, do not
+  raise again); Task Scheduler sync behind named mutexes; no Windows widgets (user declined).
+- **Place checks (0.21.0)**, the user's wish: a fix measured anew (`maxUpdateAge` 0) decides each
+  report, Android's own position only confirms (precise, ≤ 5 min); rechecks over ~65 min; geofences
+  registered incrementally (`KEY_REGISTERED`), fully after boot/update/lost permission/weekly. Polling
+  GPS every 15 min declined (Android throttles it, battery). Places Android is wrong about are re-added
+  (`startOver`, once per 30 min); retries back off to 12 h; accuracy limit capped at 200 m.
 - **0.17–0.22, in short**: location log (`PlaceLog.kt`, distances only, `noBackupFilesDir`, saved via
   the document picker); performance per docs/DEVELOPMENT.md "Performance"; a departure needs a
   confirmed stay (`KEY_PRESENT`); widget rows from `RemoteCollectionItems`, ticks via
@@ -116,7 +116,7 @@ Nothing.
   the next sync (`withAppFolder` in `SyncController.forPersistence` and `runBackgroundSync`; a found
   folder starts no extra sync). `FileGuard` is the one gate (`DavClient.send`, every redirect hop and a
   MOVE destination; `NextcloudFiles._request`); it tells the server by host only, as a redirect may
-  switch to TLS or another path. Locally only `pendingPath` deletions needed a check (`isInside`).
+  switch to TLS or another path.
 - **Builds run on GitHub, not locally** (the user's request: the machine ran out of memory). Each job
   on a runner of its own architecture (`windows-11-arm` for arm64 and for the tests, since goldens are
   made on ARM64). The tag's annotation is the release notes (`git tag --cleanup=verbatim`).
@@ -141,12 +141,14 @@ None.
   scratchpad only. Release builds are unaffected.
 - **Backups**: Android keeps them in `Download/Tasks-Backups`; after a reinstall the app no longer owns
   them and lists none (Android's design, audit A14), "Aus Datei wiederherstellen" reads them, as the
-  footer says. fsguard guards only the PC backup
-  folder, not the rest of the app's files.
+  footer says.
+- **fsguard on Android** is untested upstream and ran there first in 0.25.0; native code (Kotlin,
+  `linux/runner/agent.cc`) does not go through it.
 
 - **Local Flutter is 3.50.4, CI pins 3.44.2**: locally 42 widget tests fail ("animation still running"
-  from a system-fonts message) and `flutter test` rewrites `pubspec.lock`/`analysis_options.yaml`;
-  never commit those two, CI is the gate.
+  from a system-fonts message), analyze shows 26 deprecations CI does not, and `flutter test`/`pub
+  get` rewrite `pubspec.lock`, `analysis_options.yaml` and `lib/l10n/`; never commit those changes,
+  CI is the gate. `dart format` of 3.50.4 rewraps some old code: format only files it leaves alone.
 - **Real Nextcloud**: reads (PROPFIND, REPORT, GET) ran against it on 2026-12-29; writes only against
   `test/helpers/fake_caldav.dart`. The user runs the
   APK, but the Kotlin code is only type-checked here (kotlinc), never unit-tested.
@@ -171,6 +173,9 @@ None.
 
 ## Verification state
 
+- 0.25.0: strict analyze clean but for 3.50.4 deprecations; locally 596 passed, the same 42 failed
+  (SDK); fsguard's bypass scan of `lib` clean; Renovate's and the update check's patterns find the
+  pin. CI: pending.
 - 0.24.1: analyze clean but for 3.50.4 deprecations; locally 579 passed, 42 failed, the same 42 as
   without the fix (SDK); read-only probe against the real server: the folder lookup now finds `Tasks`.
   CI run 52533836488 (Flutter 3.44.2) and release run 52533844517 all green, 7 assets.
@@ -192,6 +197,7 @@ None.
 
 ### 2026-12-29
 - v0.24.1: sync outage diagnosed against the real server and fixed (folder lookup, owner case).
+- v0.25.0: every local file behind fsguard, fsguard's strict analysis, its scanner in CI.
 
 ### 2026-12-28 (2)
 - v0.24.0: the rest of the audit (sync moves and zones, limits and redirects, shared folders, Android

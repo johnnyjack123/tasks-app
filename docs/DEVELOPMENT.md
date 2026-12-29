@@ -196,6 +196,10 @@ The README's screenshots are rendered, not taken: `flutter test tool/screenshots
 draws the app as on Windows, in English with sample tasks of its own, over a wallpaper, into
 `docs/screenshots/`. It lives outside `test/`, so the suite never runs it; run it after a visible change.
 
+File access past fsguard ([Files on this device](#files-on-this-device)), as CI checks it:
+`python tools/bypass_scan.py --lang dart lib`, run from fsguard's checkout (the pub cache has it
+under `git/fsguard-<commit>/`).
+
 HTTP tests (the CalDAV client and sync against `test/helpers/fake_caldav.dart`) live in files without
 `testWidgets`: the widget test binding answers every HTTP request with 400.
 
@@ -398,11 +402,8 @@ and a `MOVE`'s destination, `NextcloudFiles._request`). In the user's files it l
 folder and what is in it, plus a `PROPFIND` of the top folder to find it; it refuses anything else
 there, other users' files, the old `remote.php/webdav`, uploads, trash, versions, `public.php`, other
 hosts and `.`/`..` segments, throwing `FileAccessDenied` before anything is sent. Calendars and the
-rest of the server pass. So a mistake elsewhere in the app can at worst touch the app folder. On the
-device no guard is needed in that sense: the app writes only to its own support folder and to files the
-user picks in a save dialog. The one deletion whose path comes from data, a task's not yet uploaded
-copy (`pendingPath`, which a backup from another device carries), is checked to lie inside the app's
-own `pending`/`cache` folders (`AttachmentService._deleteOwn`, `isInside`).
+rest of the server pass. So a mistake elsewhere in the app can at worst touch the app folder. Files on
+the device have a guard of their own ([Files on this device](#files-on-this-device)).
 
 ### Attachments
 
@@ -433,6 +434,49 @@ synced), so it never deletes a file a task synced back meanwhile links to. Only 
 folder, `<app folder>/<title> (<id>)/`, are deleted: never a link elsewhere, never `data`, never a
 folder holding anything else, and not the files of tasks deleted before the device first ran this (it
 never knew them).
+
+### Files on this device
+
+Every file the Dart code reads or writes goes through [fsguard](https://github.com/johnnyjack123/fsguard),
+a guard that allows nothing until it is given folders (roots), each with its own permissions; a path
+outside them, through `..` or a link leading out fails with `outside-roots`.
+
+- **The app's files** (`lib/platform/app_files.dart`, `AppFiles`): the support folder (read, create,
+  modify, never delete: the database and its journals) and `attachments` below it (also rename and
+  delete: copies once uploaded, downloads into the cache, the mark on a download that runs code).
+  No name patterns: fsguard applies every enclosing root's, and attachments keep the user's names, a
+  `server.key` included; the app keeps no secret in a file. Work on large files runs in an isolate
+  through a guard of the same roots (`AppFiles.run`), uploads and downloads stream in pieces.
+- **The database:** sqlite opens its file itself, so `TaskDatabase.open` has the path checked first
+  (`AppFiles.databasePath`). A guard that refuses stops the start; one that does not load at all is
+  reported and passed, as the path is the app's own and without it nothing works. The attachments'
+  guard is built on first use for the same reason, and their upload before a sync passes local
+  failures: a file the guard cannot check waits, the tasks sync (0.24.1's lesson).
+- **Attachments:** a task's `pendingPath` comes from data (a backup of another device carries it), so
+  only a file exactly in `attachments/pending/<x>/` or `cache/<x>/` counts as the app's copy, and
+  even then the guard decides. Paths handed to code that opens files itself (a preview, the system's
+  viewer, a drag, Android's save) are checked as readable first.
+- **Picked files** (`FileDialogs.throughPicked`): a guard per call that reaches the file opened, or the
+  file the user chose to replace, or the chosen folder only to create a file in.
+- **Others:** the Linux agent's folder, plus its autostart entry only while it writes it
+  (`LinuxAgent`); Windows' wallpaper and the toast icon, read one file at a time (`readingOnly`);
+  the automatic backups on a PC ([Backups and imports](#backups-and-imports)).
+
+Exceptions carry `// fsguard: allow(<reason>)`: the `Zone.Identifier` stream (fsguard has no
+alternate data streams; the file itself is checked), `Image.file` of a checked path, and watching the
+wallpaper's folder (fsguard has no change notifications). Native code stays outside: the Android side
+writes through the media store and the system's document picker (`BackupFiles.kt`,
+`DocumentSaver.kt`) and logs places into its own no-backup folder (`PlaceLog.kt`); the Linux agent
+(`linux/runner/agent.cc`) reads what the app leaves in its folder. fsguard has no Kotlin binding; the
+agent could take its C++ one.
+
+Kept so by `analysis_options.yaml` (fsguard's strict analysis: no implicit `dynamic`, no future
+dropped unseen) and by fsguard's scanner in CI (`fsguard-scan`, at the pinned commit). fsguard is
+pinned by commit with its version as a comment (`pubspec.yaml`, block form, which `renovate.json` and
+the weekly `fsguard-update.yml` read): Renovate opens a PR per release, and the check fails when a
+newer release fixes a security issue. fsguard's own tests do not cover
+Android. `app_files_test.dart`, `file_dialogs_test.dart` and `backup_folder_test.dart` prove the
+confinement, asserting on fsguard's error codes.
 
 ### Location reminders
 
@@ -598,8 +642,8 @@ Settings → Data:
     without `xdg-user-dir` on Linux, `~/Documents`). Every access goes
     through [fsguard](https://github.com/johnnyjack123/fsguard) (`GuardedBackupFolder`): the folder is
     its only root, with read, create and delete, never modify; each call runs in a short-lived isolate,
-    as fsguard works synchronously. `backup_folder_test.dart` checks the confinement. The rest of the
-    app's file access does not go through fsguard yet.
+    as fsguard works synchronously. `backup_folder_test.dart` checks the confinement, as for the
+    rest of the app's files ([Files on this device](#files-on-this-device)).
   - **Android 10+:** `Download/Tasks-Backups` through the media store (`BackupFiles.kt`), which needs
     no permission and shows the app only its own files, so the backups stay when the app goes. After a
     reinstall the app no longer sees the older ones: **Restore from file** reads one through the

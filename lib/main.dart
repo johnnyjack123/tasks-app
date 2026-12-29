@@ -208,7 +208,7 @@ Future<void> _startApp(List<String> args) async {
           persistence: persistence,
           // Files first, so the tasks go up with their links.
           beforeSync: attachments.uploadPendingFor,
-          afterSync: (account, dav) async {
+          afterSync: (account, dav, {required complete}) async {
             await syncSavedPlaces(account, savedPlaces, dav: dav);
             await syncStoredSettings(
               account,
@@ -222,8 +222,9 @@ Future<void> _startApp(List<String> args) async {
                 view.collapsed = collapsedFromSettings(values);
               },
             );
-            // Last: it reads the tasks as this sync left them.
-            await cleanup.runFor(account);
+            // Last: it reads the tasks as this sync left them, and only
+            // a complete one tells which files no task links to.
+            if (complete) await cleanup.runFor(account);
           },
           otherEdits: Listenable.merge([
             savedPlaces.edits,

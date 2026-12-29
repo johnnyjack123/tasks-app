@@ -24,8 +24,14 @@ typedef SyncRun = Future<void> Function(NextcloudAccount account);
 
 /// Runs after a sync against [account], through the sync's own [dav]
 /// connection, which saves each further step a connection of its own.
+/// [complete] is false after a sync some tasks failed in: what does not
+/// depend on every task having gone up still runs then.
 typedef SyncFollowUp =
-    Future<void> Function(NextcloudAccount account, DavClient dav);
+    Future<void> Function(
+      NextcloudAccount account,
+      DavClient dav, {
+      required bool complete,
+    });
 
 /// Decides when to sync and tells the UI how it went.
 ///
@@ -73,8 +79,16 @@ class SyncController extends ChangeNotifier {
       await beforeSync?.call(account);
       final dav = DavClient(account);
       try {
-        await SyncEngine(local: persistence, dav: dav).sync();
-        await afterSync?.call(account, dav);
+        SyncIncomplete? incomplete;
+        try {
+          await SyncEngine(local: persistence, dav: dav).sync();
+        } on SyncIncomplete catch (error) {
+          // A task the server refuses for good must not hold back the
+          // places and settings too, every run.
+          incomplete = error;
+        }
+        await afterSync?.call(account, dav, complete: incomplete == null);
+        if (incomplete != null) throw incomplete;
       } finally {
         dav.close();
       }

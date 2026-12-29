@@ -98,20 +98,30 @@ Future<BackgroundSyncResult> runBackgroundSync({
     final client = dav = DavClient(ready);
     // Files dropped on a task while offline go up with it.
     await attachments?.uploadPendingFor(ready).timeout(timeout);
-    await SyncEngine(
-      local: persistence,
-      dav: client,
-      stopped: stop,
-    ).sync().timeout(timeout);
+    var complete = true;
+    try {
+      await SyncEngine(
+        local: persistence,
+        dav: client,
+        stopped: stop,
+      ).sync().timeout(timeout);
+    } on SyncIncomplete {
+      // As in the app (SyncController.forPersistence): some tasks failed,
+      // the places and settings still sync.
+      complete = false;
+      result = BackgroundSyncResult.failed;
+    }
     if (stop()) throw const _Stopped();
     await _syncPlaces(settings, values, ready, client).timeout(timeout);
     await syncStoredSettings(ready, settings, dav: client).timeout(timeout);
-    await AttachmentCleanup(
-      store: store,
-      loadState: () async => (await settings.load())[attachmentCleanupKey],
-      saveState: (state) => settings.save({attachmentCleanupKey: state}),
-      forgetCached: attachments?.forgetCached,
-    ).runFor(ready).timeout(timeout);
+    if (complete) {
+      await AttachmentCleanup(
+        store: store,
+        loadState: () async => (await settings.load())[attachmentCleanupKey],
+        saveState: (state) => settings.save({attachmentCleanupKey: state}),
+        forgetCached: attachments?.forgetCached,
+      ).runFor(ready).timeout(timeout);
+    }
   } on Object {
     // Offline or the server refused: the app shows why when it next syncs.
     result = BackgroundSyncResult.failed;

@@ -489,9 +489,14 @@ class DavClient {
       (isFolder ? folders : files).add(name);
       final owner = entry.props['{$_owncloud}owner-id']?.innerText.trim();
       final permissions = entry.props['{$_owncloud}permissions']?.innerText;
-      if (isFolder &&
-          ((owner != null && owner.isNotEmpty && owner != account.pathUser) ||
-              (permissions ?? '').contains('S'))) {
+      // Ignoring case: an account saved before the app kept the server's
+      // id ([NextcloudAccount.userId]) has the name as typed ("Anna" for
+      // the id "anna"), and Nextcloud's ids are unique regardless of case.
+      final someoneElse =
+          owner != null &&
+          owner.isNotEmpty &&
+          owner.toLowerCase() != account.pathUser.toLowerCase();
+      if (isFolder && (someoneElse || (permissions ?? '').contains('S'))) {
         shared.add(name);
       }
     }

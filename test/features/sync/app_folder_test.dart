@@ -195,6 +195,22 @@ void main() {
       },
     );
 
+    test(
+      'knows its own folder when the server spells the user otherwise',
+      () async {
+        // An account saved before the app kept the server's id signs in as
+        // typed ("anna"), while Nextcloud names the owner as made ("Anna").
+        folder('Tasks/');
+        server.putFile('Tasks/$appFolderMarker', 'Tasks');
+        server.ownerId = 'Anna';
+        expect(await setUpAppFolder(fresh), 'Tasks');
+        expect(
+          server.files.keys.where((p) => p.startsWith('Tasks (')),
+          isEmpty,
+        );
+      },
+    );
+
     test('takes no file of the name for a folder', () async {
       server.putFile('Tasks', 'a file');
       expect(await setUpAppFolder(fresh), 'Tasks (2)');

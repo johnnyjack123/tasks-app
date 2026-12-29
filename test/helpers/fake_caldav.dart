@@ -149,6 +149,10 @@ class FakeCalDav {
   /// Folders in [files] another user shares with this one, by owner.
   final sharedFolders = <String, String>{};
 
+  /// The user's own id in `oc:owner-id`. Nextcloud writes it as the account
+  /// was made, which may differ in case from the name signed in with.
+  String ownerId = user;
+
   /// Saves a file as another device would; returns its ETag.
   String putFile(String path, String text) {
     files[path] = utf8.encode(text);
@@ -253,7 +257,7 @@ class FakeCalDav {
                     href(p),
                     p.endsWith('/')
                         ? '<d:resourcetype><d:collection/></d:resourcetype>'
-                              '<oc:owner-id>${sharedFolders[p] ?? user}'
+                              '<oc:owner-id>${sharedFolders[p] ?? ownerId}'
                               '</oc:owner-id><oc:permissions>'
                               '${sharedFolders.containsKey(p) ? 'SRGDNVCK' : 'RGDNVCK'}'
                               '</oc:permissions>'

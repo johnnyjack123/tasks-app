@@ -143,7 +143,7 @@ class _AttachmentTileState extends State<AttachmentTile> {
     if (file == null) return;
     try {
       await FileDialogs.saveFile(
-        file,
+        file.path,
         suggestedName: _attachment.name,
         mimeType: _attachment.mimeType ?? 'application/octet-stream',
       );

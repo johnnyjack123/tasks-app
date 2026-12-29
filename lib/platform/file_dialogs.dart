@@ -1,8 +1,12 @@
 import 'dart:convert';
-import 'dart:io';
+import 'dart:io' show Platform;
+import 'dart:isolate';
 
 import 'package:file_selector/file_selector.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/services.dart';
+import 'package:fsguard/fsguard.dart';
+import 'package:path/path.dart' as p;
 
 /// A kind of file the dialogs offer, e.g. JSON backups.
 class FileKind {
@@ -57,7 +61,10 @@ abstract final class FileDialogs {
       return await save();
     } on PlatformException catch (error) {
       throw SaveFailedException(error);
-    } on FileSystemException catch (error) {
+    } on FsGuardError catch (error) {
+      throw SaveFailedException(error);
+    } on RemoteError catch (error) {
+      // An error from the copying isolate that it could not hand over.
       throw SaveFailedException(error);
     }
   }
@@ -66,7 +73,13 @@ abstract final class FileDialogs {
   static Future<String?> openText(FileKind kind) async {
     final file = await openFile(acceptedTypeGroups: [kind._group]);
     if (file == null) return null;
-    return utf8.decode(await file.readAsBytes(), allowMalformed: true);
+    final path = file.path;
+    return Isolate.run(
+      () => throughPicked(
+        (guard) => utf8.decode(guard.read(path), allowMalformed: true),
+        read: path,
+      ),
+    );
   }
 
   /// Saves [text] where the user chooses; false if they cancel. Throws
@@ -92,7 +105,8 @@ abstract final class FileDialogs {
       acceptedTypeGroups: [kind._group],
     );
     if (location == null) return false;
-    await File(location.path).writeAsBytes(bytes, flush: true);
+    final target = location.path;
+    throughPicked((guard) => guard.write(target, bytes), write: target);
     return true;
   });
 
@@ -102,10 +116,12 @@ abstract final class FileDialogs {
     for (final file in await openFiles()) file.path,
   ];
 
-  /// Copies [file] to where the user chooses; false if they cancel. Throws
-  /// [SaveFailedException] when it cannot be written there.
+  /// Copies the file [path] to where the user chooses; false if they
+  /// cancel. Throws [SaveFailedException] when it cannot be written there.
+  /// [path] is the app's own file, checked by the app's guard
+  /// (AttachmentService), as Android reads it past the guard.
   static Future<bool> saveFile(
-    File file, {
+    String path, {
     required String suggestedName,
     required String mimeType,
   }) => _saving(() async {
@@ -115,13 +131,59 @@ abstract final class FileDialogs {
       return await _android.invokeMethod<bool>('saveFile', {
             'name': suggestedName,
             'mimeType': mimeType,
-            'path': file.path,
+            'path': path,
           }) ??
           false;
     }
     final location = await getSaveLocation(suggestedName: suggestedName);
     if (location == null) return false;
-    await file.copy(location.path);
+    final target = location.path;
+    // In an isolate: an attachment may be large, and fsguard synchronous.
+    await Isolate.run(
+      () => throughPicked(
+        (guard) => guard.copy(path, target, overwrite: true),
+        read: path,
+        write: target,
+      ),
+    );
     return true;
   });
+
+  /// Runs [body] through a guard of its own that reaches only the file
+  /// [read] (to read it) and the file [write] (to write it): files the
+  /// user picked, outside the app's own folders.
+  @visibleForTesting
+  static T throughPicked<T>(
+    T Function(Guard guard) body, {
+    String? read,
+    String? write,
+  }) {
+    final guard = Guard();
+    try {
+      if (read != null) guard.addRoot(read);
+      if (write != null) _allowWriting(guard, write);
+      return body(guard);
+    } finally {
+      guard.close();
+    }
+  }
+
+  /// Lets [guard] write [path]: the file itself if it is there (the user
+  /// agreed to replace it in the dialog), else its folder, only to create
+  /// a file in.
+  static void _allowWriting(Guard guard, String path) {
+    try {
+      guard.addRoot(path, perms: Perms.modify);
+    } on FsGuardError catch (error) {
+      // No such file yet: a root must exist.
+      if (error.code != 'invalid-policy') rethrow;
+      guard.addRoot(
+        p.dirname(path),
+        perms: Perms.create,
+        // The top of a USB stick (E:\) is a file-system root, which
+        // fsguard refuses unless told; this guard can only create there.
+        allowFilesystemRoot: true,
+      );
+    }
+  }
 }

@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: 2026-12-29 · v0.25.0: every file on the device behind fsguard, strict analysis; next phone test, release key, second audit_
+_Last updated: 2026-12-29 · v0.25.1: every file on the device behind fsguard, strict analysis; next phone test, release key, second audit_
 
 ## Where we are
 
@@ -39,7 +39,7 @@ subtasks, details, drag & drop, Mica/Glass and CalDAV sync it has:
 
 ## Next step
 
-1. The user installs 0.25.0 everywhere (the PC still ran 0.22.0 on 2026-12-29; 0.24.1 fixed the sync)
+1. The user installs 0.25.1 everywhere (the PC still ran 0.22.0 on 2026-12-29; 0.24.1 fixed the sync)
    and on the phone first checks what now goes through fsguard, untested upstream on Android: the app
    starts and syncs, a file added to a task opens and saves, a backup or To Do import reads. If the
    guard fails there, attachments fail but tasks still sync (reported in the log).
@@ -63,7 +63,7 @@ Nothing.
 
 ## Decisions made this session
 
-- **fsguard for every local file (0.25.0)**, the user's request: one gate, `AppFiles` (support folder
+- **fsguard for every local file (0.25.0/0.25.1)**, the user's request: one gate, `AppFiles` (support folder
   read/create/modify, `attachments` also rename/delete, no name patterns as attachments keep the
   user's names); picked files, the Linux agent and Windows' wallpaper/toast icon get guards of their
   own that reach one file or folder. Not fail-closed where that would cost the tasks: the database
@@ -149,6 +149,8 @@ None.
   from a system-fonts message), analyze shows 26 deprecations CI does not, and `flutter test`/`pub
   get` rewrite `pubspec.lock`, `analysis_options.yaml` and `lib/l10n/`; never commit those changes,
   CI is the gate. `dart format` of 3.50.4 rewraps some old code: format only files it leaves alone.
+  3.50 marks animation, navigation and scrolling calls as needing no await, 3.44 does not, so a
+  dropped `forward()` or `push()` fails only CI's analyze (as it stopped the 0.25.0 release).
 - **Real Nextcloud**: reads (PROPFIND, REPORT, GET) ran against it on 2026-12-29; writes only against
   `test/helpers/fake_caldav.dart`. The user runs the
   APK, but the Kotlin code is only type-checked here (kotlinc), never unit-tested.
@@ -173,9 +175,11 @@ None.
 
 ## Verification state
 
-- 0.25.0: strict analyze clean but for 3.50.4 deprecations; locally 596 passed, the same 42 failed
-  (SDK); fsguard's bypass scan of `lib` clean; Renovate's and the update check's patterns find the
-  pin. CI: pending.
+- 0.25.1: strict analyze clean locally but for 3.50.4 deprecations; locally 597 passed, the same 42
+  failed (SDK); fsguard's bypass scan of `lib` clean; Renovate's and the update check's patterns find
+  the pin. CI: pending. The v0.25.0 tag has no release: CI's analyze (3.44.2) found 17 more dropped
+  futures, so `release` was skipped; its builds (all platforms, `fsguard-scan`) were green, run
+  52541486794.
 - 0.24.1: analyze clean but for 3.50.4 deprecations; locally 579 passed, 42 failed, the same 42 as
   without the fix (SDK); read-only probe against the real server: the folder lookup now finds `Tasks`.
   CI run 52533836488 (Flutter 3.44.2) and release run 52533844517 all green, 7 assets.
@@ -197,7 +201,8 @@ None.
 
 ### 2026-12-29
 - v0.24.1: sync outage diagnosed against the real server and fixed (folder lookup, owner case).
-- v0.25.0: every local file behind fsguard, fsguard's strict analysis, its scanner in CI.
+- v0.25.1 (the v0.25.0 tag stopped at CI's analyze): every local file behind fsguard, fsguard's strict
+  analysis, its scanner in CI.
 
 ### 2026-12-28 (2)
 - v0.24.0: the rest of the audit (sync moves and zones, limits and redirects, shared folders, Android

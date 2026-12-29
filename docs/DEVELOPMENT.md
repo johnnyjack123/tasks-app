@@ -448,8 +448,9 @@ outside them, through `..` or a link leading out fails with `outside-roots`.
   `server.key` included; the app keeps no secret in a file. Work on large files runs in an isolate
   through a guard of the same roots (`AppFiles.run`), uploads and downloads stream in pieces.
 - **The database:** sqlite opens its file itself, so `TaskDatabase.open` has the path checked first
-  (`AppFiles.databasePath`). A guard that refuses stops the start; one that does not load at all is
-  reported and passed, as the path is the app's own and without it nothing works. The attachments'
+  (`AppFiles.databasePath`). A guard that refuses (outside the roots, a bad path) stops the start;
+  one that does not work at all (fails to load, finds a call unsupported, an I/O error) is reported
+  and passed, as the path is the app's own and without it nothing works. The attachments'
   guard is built on first use for the same reason, and their upload before a sync passes local
   failures: a file the guard cannot check waits, the tasks sync (0.24.1's lesson).
 - **Attachments:** a task's `pendingPath` comes from data (a backup of another device carries it), so

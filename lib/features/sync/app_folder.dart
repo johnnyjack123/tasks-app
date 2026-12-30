@@ -10,6 +10,7 @@ import 'package:flutter/foundation.dart' show debugPrint;
 
 import '../../l10n/app_localizations.dart';
 import 'dav_client.dart';
+import 'http_limits.dart';
 import 'nextcloud_account.dart';
 
 /// The name the app's folder gets, numbered when a folder of that name is
@@ -98,15 +99,17 @@ class FileAccessDenied extends DavException {
 /// address, uploads, trash, versions, public shares), other users' files,
 /// other servers and paths with `.` or `..` are refused.
 ///
-/// The server is told by its host only: a redirect may move a request to
-/// TLS or to another path on it, which [DavClient.send] checks on its own.
+/// The server is its host and port, as for a redirect ([keepsCredentials]):
+/// a request may go from plain http to TLS on it, never another way, so
+/// that an address in an answer (`//host:9999/`, `http://host/`) cannot
+/// send the password to another service on the host, or in plain text.
 class FileGuard {
   const FileGuard(this.account);
 
   final NextcloudAccount account;
 
   bool allows(String method, Uri url) {
-    if (url.host != account.server.host) return false;
+    if (!keepsCredentials(account.server, url)) return false;
     final List<String> segments;
     try {
       segments = url.pathSegments.where((s) => s.isNotEmpty).toList();

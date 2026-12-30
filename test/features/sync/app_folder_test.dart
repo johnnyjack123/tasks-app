@@ -79,6 +79,30 @@ void main() {
       );
     });
 
+    test('keeps the password on the server: its port, and TLS', () {
+      bool at(String server) => FileGuard(account).allows(
+        'PROPFIND',
+        Uri.parse('$server/nextcloud/remote.php/dav/calendars/anna/'),
+      );
+      expect(at('https://cloud.example.com'), isTrue);
+      expect(at('https://cloud.example.com:443'), isTrue);
+      expect(at('https://cloud.example.com:9999'), isFalse);
+      expect(at('http://cloud.example.com'), isFalse);
+      // A server without TLS may still be redirected to it.
+      final plain = NextcloudAccount(
+        server: Uri.parse('http://cloud.example.com/nextcloud'),
+        user: 'anna',
+        password: 'secret',
+      );
+      expect(
+        FileGuard(plain).allows(
+          'PROPFIND',
+          Uri.parse('https://cloud.example.com/nextcloud/remote.php/dav/'),
+        ),
+        isTrue,
+      );
+    });
+
     test('lets in calendars and what is not files', () {
       expect(
         allows(

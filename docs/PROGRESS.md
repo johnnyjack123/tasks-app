@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: 2026-12-30 · v0.26.1: all 25 findings of the second audit fixed; next 1.0.0_
+_Last updated: 2026-12-30 · v0.26.1 released (all 25 findings of the second audit fixed); next 1.0.0_
 
 ## Where we are
 
@@ -41,17 +41,15 @@ subtasks, details, drag & drop, Mica/Glass and CalDAV sync it has:
 
 ## Next step
 
-1. Watch the 0.26.1 release run: the first with the APK signed in a job of its own (`sign-android`),
-   actions pinned by commit and Flutter checked against `FLUTTER_COMMIT` after each clone. If a pin
-   or the signer check fails, fix the workflow, not the check.
-2. Then 1.0.0 (the user asked for it, 2026-12-30): both audits are done; version bump and release.
-3. On the phone, what goes through fsguard there, untested upstream on Android: the app starts and
+1. 1.0.0 (the user asked for it, 2026-12-30): both audits are done and 0.26.1's runs green; version
+   bump and release, once the user has 0.26.1 on their devices or says to go ahead.
+2. On the phone, what goes through fsguard there, untested upstream on Android: the app starts and
    syncs, a file added to a task opens and saves, a backup or To Do import reads. And the account
    page shows "Ordner der App in Nextcloud: Tasks".
-4. The user tests 0.24.x–0.26.x on their devices: backups and restore, the To Do import, place
+3. The user tests 0.24.x–0.26.x on their devices: backups and restore, the To Do import, place
    reminders (0.21.0 list), a background sync with the app open (Android), the widget at midnight,
    Windows toasts leaving the Action Center.
-5. Later, maybe: a To Do import through Microsoft Graph (user, 2026-12-29: "vielleicht später"); the
+4. Later, maybe: a To Do import through Microsoft Graph (user, 2026-12-29: "vielleicht später"); the
    Linux agent's C++ through fsguard's C++ binding; Renovate needs its GitHub app on the repo to open
    PRs (`renovate.json` is in); Gradle's dependency verification.
 Still unconfirmed from earlier versions: widget row tap/ticks, attachment cleanup after 14 days,
@@ -199,8 +197,9 @@ None.
 
 - 0.26.1: analyze clean; 669 passed, 2 skipped, goldens included; kotlinc type check of all app
   Kotlin exit 0; fsguard scan of `lib` clean; `dart format` unchanged. Each Dart fix has a test that
-  failed without it (checked by stashing the fix). The workflow changes parsed (YAML, `bash -n`) but
-  run first with this release.
+  failed without it (checked by stashing the fix). CI run 52648427067 and release run 52648432184
+  green, 7 assets: the new `sign-android` job signed the APK ("Signed by e3c127cf…", the release
+  key), and every Flutter clone checked out the pinned `fd84ba6…`.
 - 0.26.0: Flutter 3.50.4 analyze clean (no infos left); 644 passed, 2 skipped,
   goldens included; fsguard scan of `lib` clean; the account page and settings row looked at in light,
   dark and phone size. CI run 52619884169 and release run 52619890855 (Flutter 3.50.4, Kotlin 2.4.20,

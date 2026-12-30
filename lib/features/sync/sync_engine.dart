@@ -2,7 +2,9 @@
 library;
 
 import 'dart:async';
+import 'dart:convert';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
 import '../tasks/data/task_database.dart';
@@ -664,9 +666,10 @@ class SyncEngine {
       href.substring(0, href.lastIndexOf('/', href.length - 2) + 1);
 
   /// The task's file name: its UID when that is a safe path segment, as
-  /// other clients do, else a fresh one.
+  /// other clients do, else one made from it. The same on every try, so
+  /// an upload whose answer was lost is replaced by the next, not doubled.
   String _resourceName(String uid) =>
       RegExp(r'^[A-Za-z0-9._-]{1,200}$').hasMatch(uid)
       ? '$uid.ics'
-      : '${newUid()}.ics';
+      : '${sha256.convert(utf8.encode(uid))}.ics';
 }

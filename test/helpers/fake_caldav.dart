@@ -60,6 +60,10 @@ class FakeCalDav {
   /// Answer the next DELETEs of tasks with 500, as a server in trouble.
   int failingDeletes = 0;
 
+  /// Store the next PUTs of tasks, but drop the connection instead of
+  /// answering, as a line lost on the way back.
+  int unansweredPuts = 0;
+
   /// Answer DELETEs of tasks in these calendars with 403, as a calendar
   /// shared read-only.
   final refusingDeletes = <String>{};
@@ -317,6 +321,11 @@ class FakeCalDav {
         }
       case 'PUT':
         _put(request, path, body);
+        if (unansweredPuts > 0 && response.statusCode < 300) {
+          unansweredPuts--;
+          (await response.detachSocket(writeHeaders: false)).destroy();
+          return;
+        }
       case 'DELETE':
         _delete(request, path);
       case 'MKCALENDAR':

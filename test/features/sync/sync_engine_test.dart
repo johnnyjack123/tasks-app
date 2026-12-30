@@ -403,6 +403,38 @@ void main() {
     expect(serverTask(task.id)!.title, 'Bericht 2026');
   });
 
+  test('a task whose UID is no file name is not doubled by an upload '
+      'whose answer was lost', () async {
+    final home = store.addList(name: 'Privat');
+    final work = store.addList(name: 'Arbeit');
+    await sync();
+    // As another client may name a task.
+    server.putResource(
+      calendarNamed('Privat'),
+      'odd.ics',
+      writeTaskIcs(
+        const Task(id: 'a/b c', listId: '', title: 'Seltsam', sortOrder: 0),
+        now: DateTime.utc(2026, 12, 9, 11),
+      ),
+    );
+    await sync();
+    expect(store.taskById('a/b c')?.listId, home.id);
+
+    store.moveTask('a/b c', listId: work.id);
+    server.unansweredPuts = 1;
+    await expectLater(sync(), throwsA(isA<DavException>()));
+    // The next run does not get to read the copy that went up.
+    final sent = copiesOf(
+      'a/b c',
+    ).firstWhere((h) => h.startsWith(calendarNamed('Arbeit')));
+    server.leftOutOfMultiget.add(sent);
+    await sync().catchError((Object _) => SyncReport());
+    server.leftOutOfMultiget.clear();
+    await sync();
+
+    expect(copiesOf('a/b c'), [sent]);
+  });
+
   test('a task under a name that is no UTF-8 does not stop the sync', () async {
     final list = store.addList(name: 'Privat');
     await sync();

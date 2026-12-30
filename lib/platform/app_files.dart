@@ -56,8 +56,8 @@ class AppFileRoots {
       guard.addRoot(
         attachments,
         name: 'attachments',
-        // Create: copies and downloads. Modify: Windows' mark on a
-        // download that runs code (AttachmentService.markFromInternet).
+        // Create: copies and downloads. Modify: Windows' mark on every
+        // download (markFromInternet, web_mark.dart).
         // Rename: a finished download and an uploaded copy into the cache.
         // Delete: copies once uploaded, the cache of a file deleted in
         // Nextcloud.

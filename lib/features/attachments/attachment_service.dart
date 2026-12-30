@@ -1,6 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io' show File, FileSystemException, HttpClient, Platform;
+import 'dart:io' show HttpClient;
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
@@ -8,6 +8,7 @@ import 'package:fsguard/fsguard.dart';
 import 'package:path/path.dart' as p;
 
 import '../../platform/app_files.dart';
+import '../../platform/web_mark.dart';
 import '../sync/dav_client.dart';
 import '../sync/nextcloud_account.dart';
 import '../tasks/data/task_store.dart';
@@ -129,6 +130,8 @@ class AttachmentService extends ChangeNotifier {
         try {
           final target = safeJoin(folder, [name]);
           guard.copy(source, target);
+          // A file downloaded from the internet stays marked as such.
+          carryWebMark(guard, source, target);
           return (path: target, size: guard.metadata(target).size);
         } on Object {
           // Nothing would ever link to the folder or clean it up.
@@ -298,6 +301,7 @@ class AttachmentService extends ChangeNotifier {
       // preview downloads it.
       try {
         _guard.copy(pending, cached, overwrite: true);
+        carryWebMark(_guard, pending, cached);
       } on FsGuardError {
         // Left to the download.
       }
@@ -379,7 +383,9 @@ class AttachmentService extends ChangeNotifier {
           (body) => files.writeChunks(partial, body),
           size: size,
         );
-        markFromInternet(partial);
+        // Every download, as browsers do: a file in a shared task list may
+        // come from anyone who can edit it.
+        markFromInternet(_guard, partial);
       } on Object {
         try {
           if (_exists(partial)) _guard.deleteFile(partial);
@@ -395,72 +401,6 @@ class AttachmentService extends ChangeNotifier {
       if (_client == null) remote.close();
     }
   }
-
-  /// Marks a downloaded [path] that runs code as coming from the internet
-  /// on Windows, as browsers do (its Zone.Identifier stream). A click opens
-  /// it with its default app, which for a script or a program runs it;
-  /// marked, Windows asks first, and Office opens macros switched off. A
-  /// file in a shared task list may come from anyone who can edit it.
-  @visibleForTesting
-  void markFromInternet(String path) {
-    if (!Platform.isWindows) return;
-    var name = path.toLowerCase();
-    if (name.endsWith('.part')) name = name.substring(0, name.length - 5);
-    final dot = name.lastIndexOf('.');
-    if (dot < 0 || !_runsCode.contains(name.substring(dot + 1))) return;
-    // fsguard has no alternate data streams: the file itself is checked,
-    // then its stream written directly.
-    _guard.check('write', path);
-    final stream = '$path:Zone.Identifier';
-    try {
-      // fsguard: allow(the Zone.Identifier stream of a file just checked)
-      File(stream).writeAsStringSync(_internetZone, flush: true);
-    } on FileSystemException {
-      // FAT and exFAT drives have no streams; nothing to mark there.
-    }
-  }
-
-  static const _internetZone = '[ZoneTransfer]\r\nZoneId=3\r\n';
-
-  static const _runsCode = {
-    'exe',
-    'com',
-    'scr',
-    'pif',
-    'msi',
-    'msp',
-    'cpl',
-    'bat',
-    'cmd',
-    'ps1',
-    'psm1',
-    'vbs',
-    'vbe',
-    'js',
-    'jse',
-    'wsf',
-    'wsh',
-    'hta',
-    'lnk',
-    'url',
-    'reg',
-    'jar',
-    'appref-ms',
-    'settingcontent-ms',
-    'docm',
-    'dotm',
-    'xlsm',
-    'xltm',
-    'xlam',
-    'pptm',
-    'potm',
-    'ppam',
-    'one',
-    'iso',
-    'img',
-    'vhd',
-    'vhdx',
-  };
 
   /// Drops this device's copy of the file at [url], deleted in Nextcloud.
   Future<void> forgetCached(Uri url) async =>

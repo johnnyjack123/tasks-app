@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:fsguard/fsguard.dart';
 import 'package:path/path.dart' as p;
 import 'package:todo_app/platform/file_dialogs.dart';
+import 'package:todo_app/platform/web_mark.dart';
 
 /// What a file picked in a dialog lets the app do: that file, nothing
 /// beside it.
@@ -58,6 +59,37 @@ void main() {
     );
     expect(File(other).readAsStringSync(), 'not picked');
   });
+
+  test('a copy saved as a new file keeps the mark of a download', () {
+    File(
+      '$source:Zone.Identifier',
+    ).writeAsStringSync('[ZoneTransfer]\r\nZoneId=3\r\n');
+    final target = p.join(folder.path, 'saved.txt');
+    FileDialogs.throughPicked(
+      (g) {
+        g.copy(source, target);
+        carryWebMark(g, source, target);
+      },
+      read: source,
+      write: target,
+    );
+    expect(
+      File('$target:Zone.Identifier').readAsStringSync(),
+      contains('ZoneId=3'),
+    );
+
+    // An unmarked file stays so.
+    final plain = p.join(folder.path, 'plain.txt');
+    FileDialogs.throughPicked(
+      (g) {
+        g.copy(other, plain);
+        carryWebMark(g, other, plain);
+      },
+      read: other,
+      write: plain,
+    );
+    expect(File('$plain:Zone.Identifier').existsSync(), isFalse);
+  }, testOn: 'windows');
 
   test('a file the user chose to replace is replaced', () {
     FileDialogs.throughPicked((g) => g.write(other, 'replaced'), write: other);

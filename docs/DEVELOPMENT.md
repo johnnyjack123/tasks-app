@@ -442,9 +442,10 @@ Nextcloud password.
 A shared task list lets anyone who can edit it attach files, so names and links from elsewhere are
 handled as untrusted: names are cut to their last segment and cleared of characters Windows refuses
 (`safeFileName`), the cache path must stay in the cache folder, and a backup brings back only http(s)
-links. On Windows a downloaded file of a kind that runs code (`.exe`, `.bat`, `.lnk`, Office files with
-macros and so on) gets the mark browsers give downloads (`Zone.Identifier`, zone 3), so Windows asks
-before running it and Office opens macros switched off.
+links. On Windows every downloaded file gets the mark browsers give downloads (`Zone.Identifier`,
+zone 3), so Windows asks before running a program or script and Office opens documents in Protected
+View, macros off (`lib/platform/web_mark.dart`). fsguard copies bytes, not streams, so the app carries
+the mark itself where it copies: a dropped file into the task, a file saved elsewhere.
 
 A file no task links to any more, as its task was deleted (here or on another device) or the
 attachment removed, is deleted from Nextcloud 14 days later, with its task's folder once that is empty

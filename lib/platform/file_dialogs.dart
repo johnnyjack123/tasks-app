@@ -8,6 +8,8 @@ import 'package:flutter/services.dart';
 import 'package:fsguard/fsguard.dart';
 import 'package:path/path.dart' as p;
 
+import 'web_mark.dart';
+
 /// A kind of file the dialogs offer, e.g. JSON backups.
 class FileKind {
   const FileKind({
@@ -141,7 +143,12 @@ abstract final class FileDialogs {
     // In an isolate: an attachment may be large, and fsguard synchronous.
     await Isolate.run(
       () => throughPicked(
-        (guard) => guard.copy(path, target, overwrite: true),
+        (guard) {
+          guard.copy(path, target, overwrite: true);
+          // Downloaded, the file keeps the mark that makes Windows ask
+          // before running it.
+          carryWebMark(guard, path, target);
+        },
         read: path,
         write: target,
       ),

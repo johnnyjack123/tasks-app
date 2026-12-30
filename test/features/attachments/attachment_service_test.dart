@@ -181,7 +181,7 @@ void main() {
   });
 
   test(
-    'a downloaded script is marked as from the internet, a document not',
+    'every downloaded file is marked as from the internet, as browsers do',
     () async {
       server.files['Tasks/'] = const [];
       server.files['Tasks/run.bat'] = utf8.encode('echo hi');
@@ -206,10 +206,23 @@ void main() {
       }
 
       expect(zone(bat), contains('ZoneId=3'));
-      expect(zone(txt), isNull);
+      expect(zone(txt), contains('ZoneId=3'));
     },
     skip: !Platform.isWindows,
   );
+
+  test('a dropped file from the internet stays marked', () async {
+    final original = await fileNamed('invoice.docm', 'macros');
+    File(
+      '${original.path}:Zone.Identifier',
+    ).writeAsStringSync('[ZoneTransfer]\r\nZoneId=3\r\n');
+    await service.addFiles(task().id, [original.path]);
+    final copy = task().attachments.single.pendingPath!;
+    expect(
+      File('$copy:Zone.Identifier').readAsStringSync(),
+      contains('ZoneId=3'),
+    );
+  }, skip: !Platform.isWindows);
 
   test('links to other servers are not fetched with the password', () async {
     final foreign = Attachment(

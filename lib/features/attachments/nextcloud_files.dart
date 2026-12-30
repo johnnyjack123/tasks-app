@@ -163,6 +163,42 @@ class NextcloudFiles {
     }
   }
 
+  /// Sends [body], giving up once [timeout] passes without the connection
+  /// taking any more of it: a server that stops reading would otherwise
+  /// hold the sync for as long as the system keeps the connection open.
+  ///
+  /// The stream's own timeout would not do: it stops counting while the
+  /// stream is paused, which is just what a full connection does to it.
+  Future<void> _send(HttpClientRequest request, Stream<List<int>> body) async {
+    final stalled = Completer<void>();
+    Timer? watch;
+    void rearm() {
+      watch?.cancel();
+      watch = Timer(timeout, () {
+        if (stalled.isCompleted) return;
+        stalled.completeError(TimeoutException('upload stalled', timeout));
+      });
+    }
+
+    rearm();
+    try {
+      await Future.any([
+        request.addStream(
+          body.map((chunk) {
+            rearm();
+            return chunk;
+          }),
+        ),
+        stalled.future,
+      ]);
+    } on TimeoutException {
+      request.abort();
+      rethrow;
+    } finally {
+      watch?.cancel();
+    }
+  }
+
   Future<int> _request(
     String method,
     Uri url, {
@@ -179,7 +215,7 @@ class NextcloudFiles {
         ..followRedirects = false
         ..headers.set(HttpHeaders.authorizationHeader, _authorization);
       headers.forEach(request.headers.set);
-      if (body != null) await request.addStream(body);
+      if (body != null) await _send(request, body);
       final response = await request.close().timeout(timeout);
       if (save != null && response.statusCode == 200) {
         await save(limited(response, limit).timeout(timeout));

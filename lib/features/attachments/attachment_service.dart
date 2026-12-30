@@ -170,18 +170,38 @@ class AttachmentService extends ChangeNotifier {
 
   /// [uploadPending] to [account]'s files; nothing before the account has
   /// its app folder.
-  Future<void> uploadPendingFor(NextcloudAccount account) async {
+  ///
+  /// With [within], for a run that may only last so long (Android's work
+  /// in the background): past it the file under way is given up and the
+  /// others wait for the next run, so that a large file on a slow line
+  /// leaves the run time to sync the tasks.
+  Future<void> uploadPendingFor(
+    NextcloudAccount account, {
+    Duration? within,
+  }) async {
     if (account.folder == null) return;
     final remote = NextcloudFiles(account, client: _client);
+    var over = false;
+    final limit = within == null
+        ? null
+        : Timer(within, () {
+            over = true;
+            // Ends the request under way.
+            remote.close();
+          });
     try {
-      await uploadPending(remote);
+      await uploadPending(remote, stop: () => over);
     } on DavException {
+      // Past the limit, the error of the request it ended.
+      if (over) return;
       rethrow;
     } on Object catch (error, stack) {
+      if (over) return;
       // A local failure, such as fsguard not loading on a device: the
       // files wait, and the tasks still sync.
       _report(error, stack);
     } finally {
+      limit?.cancel();
       if (_client == null) remote.close();
     }
   }
@@ -192,7 +212,12 @@ class AttachmentService extends ChangeNotifier {
   /// A file the server refuses (too large, quota full) stays pending and
   /// the others go on, so one file cannot hold up every sync; losing the
   /// connection or the account ends the run, as it would the sync.
-  Future<void> uploadPending(NextcloudFiles remote) async {
+  ///
+  /// [stop] is asked before each file.
+  Future<void> uploadPending(
+    NextcloudFiles remote, {
+    bool Function()? stop,
+  }) async {
     _sweepPending();
     final tasks = [
       for (final list in store.lists)
@@ -201,6 +226,7 @@ class AttachmentService extends ChangeNotifier {
     ];
     for (final task in tasks) {
       for (final attachment in task.attachments) {
+        if (stop?.call() ?? false) return;
         final pending = attachment.pendingPath;
         if (pending == null) continue;
         final int? size;

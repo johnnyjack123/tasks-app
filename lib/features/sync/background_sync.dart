@@ -108,8 +108,9 @@ Future<BackgroundSyncResult> runBackgroundSync({
     }
     await ensureAppFolderReadme(ready).timeout(timeout);
     final client = dav = DavClient(ready);
-    // Files dropped on a task while offline go up with it.
-    await attachments?.uploadPendingFor(ready).timeout(timeout);
+    // Files dropped on a task while offline go up with it, as many as the
+    // run has time for: the tasks sync either way.
+    await attachments?.uploadPendingFor(ready, within: timeout);
     var complete = true;
     try {
       await SyncEngine(

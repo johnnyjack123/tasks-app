@@ -271,6 +271,42 @@ void main() {
     expect(File(pending!).existsSync(), isFalse);
   });
 
+  test('past the time a run has, the file under way is given up and the '
+      'others wait', () async {
+    // Takes what is sent, but never answers an upload.
+    final slow = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(() => slow.close(force: true));
+    final puts = <String>[];
+    slow.listen((request) async {
+      await request.drain<void>();
+      if (request.method == 'PUT') {
+        puts.add(request.uri.pathSegments.last);
+        return;
+      }
+      request.response.statusCode = 405;
+      await request.response.close();
+    });
+    await service.addFiles(task().id, [
+      (await fileNamed('a.txt', 'a')).path,
+      (await fileNamed('b.txt', 'b')).path,
+    ]);
+
+    final watch = Stopwatch()..start();
+    await service.uploadPendingFor(
+      NextcloudAccount(
+        server: Uri.parse('http://127.0.0.1:${slow.port}'),
+        user: 'anna',
+        password: 'x',
+        folder: 'Tasks',
+      ),
+      within: const Duration(milliseconds: 300),
+    );
+
+    expect(watch.elapsed, lessThan(const Duration(seconds: 10)));
+    expect(puts, ['a.txt']);
+    expect(task().attachments.map((a) => a.isUploaded), [false, false]);
+  });
+
   test('removing a file not uploaded yet deletes its copy', () async {
     await service.addFiles(task().id, [
       (await fileNamed('draft.txt', 'draft')).path,

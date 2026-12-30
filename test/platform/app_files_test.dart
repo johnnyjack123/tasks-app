@@ -115,6 +115,8 @@ void main() {
     );
     expect(readingOnly(outside, (guard) => true), isNull);
     expect(readingOnly(p.join(outside, 'gone'), (guard) => true), isNull);
+    // A path no file system takes: fsguard's own error, so null too.
+    expect(readingOnly(p.join(outside, 'a\ud800'), (guard) => true), isNull);
   });
 
   test('files stream in and out in pieces', () async {

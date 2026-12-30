@@ -70,17 +70,30 @@ class LinuxAgent implements NotificationBackend {
     if (!supported) return null;
     final environment = Platform.environment;
     final config = environment['XDG_CONFIG_HOME'];
-    return LinuxAgent(
-      directory: p.join((await getApplicationSupportDirectory()).path, 'agent'),
-      autostart: p.join(
-        config == null || config.isEmpty
-            ? p.join(environment['HOME'] ?? '', '.config')
-            : config,
-        'autostart',
-      ),
-      executable: p.join(p.dirname(Platform.resolvedExecutable), 'tasks_agent'),
-      completeLabel: completeLabel,
-    );
+    try {
+      return LinuxAgent(
+        directory: p.join(
+          (await getApplicationSupportDirectory()).path,
+          'agent',
+        ),
+        autostart: p.join(
+          config == null || config.isEmpty
+              ? p.join(environment['HOME'] ?? '', '.config')
+              : config,
+          'autostart',
+        ),
+        executable: p.join(
+          p.dirname(Platform.resolvedExecutable),
+          'tasks_agent',
+        ),
+        completeLabel: completeLabel,
+      );
+    } on Object catch (error) {
+      // Its folder cannot be made or used: reminders come only while the
+      // app is open, which beats an app that does not start.
+      debugPrint('Linux agent: $error');
+      return null;
+    }
   }
 
   static Future<void> _startDetached(String executable, List<String> args) =>

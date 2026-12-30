@@ -167,6 +167,25 @@ void main() {
     expect(followed, isTrue);
   });
 
+  test('reminders that cannot be set up leave the rest of the run '
+      'alone', () async {
+    final db = TaskDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    await AppSettingsStore(
+      db,
+    ).save({'account.server': 'https://127.0.0.1:9/', 'account.user': 'anna'});
+    var followed = false;
+    final result = await runBackgroundSync(
+      db: db,
+      cipher: _Cipher(),
+      notifications: () async => throw StateError('no notifications'),
+      afterSync: (_) async => followed = true,
+      timeout: const Duration(seconds: 5),
+    );
+    expect(result, BackgroundSyncResult.failed);
+    expect(followed, isTrue);
+  });
+
   test('a run asked to stop leaves the server for the next one, but still '
       'writes its reminders and widget', () async {
     final server = await FakeCalDav.start();

@@ -3,6 +3,7 @@ import 'dart:io' show Platform;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:fsguard/fsguard.dart' show FsGuardError;
 import 'package:path/path.dart' as p;
 import 'package:timezone/timezone.dart' as tz;
 
@@ -221,10 +222,15 @@ class SystemNotifications implements NotificationBackend {
 /// reads it itself.
 String? _windowsIcon() {
   final icon = p.join(p.dirname(Platform.resolvedExecutable), 'app_icon.ico');
-  return readingOnly(icon, (guard) {
-    guard.check('read', icon);
-    return icon;
-  });
+  try {
+    return readingOnly(icon, (guard) {
+      guard.check('read', icon);
+      return icon;
+    });
+  } on FsGuardError {
+    // Toasts without the icon, rather than no reminders at all.
+    return null;
+  }
 }
 
 class _AndroidPermission extends NotificationPermission {

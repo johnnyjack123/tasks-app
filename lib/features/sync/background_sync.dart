@@ -68,7 +68,15 @@ Future<BackgroundSyncResult> runBackgroundSync({
   final persistence = await TaskPersistence.open(db);
   final store = persistence.createStore();
   Future<NotificationBackend?>? backend;
-  Future<NotificationBackend?> notifier() => backend ??= notifications();
+  // Reminders that cannot be set up are left out of the run; the tasks,
+  // places, backup and settings still go ahead.
+  Future<NotificationBackend?> notifier() => backend ??= () async {
+    try {
+      return await notifications();
+    } on Object {
+      return null;
+    }
+  }();
   if (beforeSync != null) {
     try {
       await beforeSync(store, notifier).timeout(timeout);

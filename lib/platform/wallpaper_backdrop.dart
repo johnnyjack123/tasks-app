@@ -137,15 +137,20 @@ class WindowsWallpaperBackdrop extends WallpaperBackdrop with WindowListener {
       if (call.method == 'geometryChanged') backdrop._follow();
     });
     // fsguard: allow(fsguard has no change notifications; this only watches, the reads go through readingOnly)
-    backdrop._changes = Directory(p.dirname(path)).watch().listen((event) {
-      if (!event.path.endsWith('TranscodedWallpaper')) return;
-      // A new wallpaper is written in several steps; wait for the last.
-      backdrop._reload?.cancel();
-      backdrop._reload = Timer(
-        const Duration(milliseconds: 500),
-        backdrop._load,
-      );
-    });
+    backdrop._changes = Directory(p.dirname(path)).watch().listen(
+      (event) {
+        if (!event.path.endsWith('TranscodedWallpaper')) return;
+        // A new wallpaper is written in several steps; wait for the last.
+        backdrop._reload?.cancel();
+        backdrop._reload = Timer(
+          const Duration(milliseconds: 500),
+          backdrop._load,
+        );
+      },
+      // The folder cannot be watched: the wallpaper loaded at the start
+      // stays until the next.
+      onError: (Object error) => debugPrint('Wallpaper backdrop: $error'),
+    );
     unawaited(
       windowManager.isFocused().then(
         (focused) => backdrop.updateBackdrop(active: focused),

@@ -33,7 +33,7 @@ import java.util.concurrent.TimeUnit
  * the background, the run asks the app to sync instead ("sync"): only a job
  * gets the network in Doze and keeps a cached process from being frozen,
  * so the app's own timer cannot be relied on there. The app waits for a
- * running one before it opens the database ("awaitIdle"), and asks it to
+ * run under way before it opens the database ("awaitIdle"), and asks it to
  * wind up early ("stop"), so the splash does not stay for minutes.
  */
 object BackgroundSync {
@@ -45,10 +45,16 @@ object BackgroundSync {
     /** The app's channel while its engine lives. */
     private var app: MethodChannel? = null
     private var appMessenger: BinaryMessenger? = null
-    private var running = false
 
-    /** The running run's channel, to ask it to wind up. */
-    private var run: MethodChannel? = null
+    /**
+     * Runs under way. More than one can be: the widget's run at the turn
+     * of the day is a job of its own beside the periodic one, and Android
+     * may start both in the same window.
+     */
+    private var runs = 0
+
+    /** The channels of the runs under way, to ask them to wind up. */
+    private val runChannels = mutableListOf<MethodChannel>()
     private val waiting = mutableListOf<MethodChannel.Result>()
 
     /** The app's engine starts; counterpart of AndroidBackgroundSync in Dart. */
@@ -62,11 +68,11 @@ object BackgroundSync {
             when (call.method) {
                 "awaitIdle" -> {
                     val stop = synchronized(lock) {
-                        if (running) waiting.add(result) else result.success(null)
-                        if (running) run else null
+                        if (runs > 0) waiting.add(result) else result.success(null)
+                        runChannels.toList()
                     }
                     // On the main thread, as every channel call is.
-                    stop?.invokeMethod("stop", null)
+                    stop.forEach { it.invokeMethod("stop", null) }
                 }
                 "schedule" -> {
                     schedule(context, call.arguments as? Boolean ?: false)
@@ -108,27 +114,31 @@ object BackgroundSync {
      * sync; otherwise null, and the run may start.
      */
     internal fun begin(): MethodChannel? = synchronized(lock) {
-        app ?: run {
-            running = true
-            null
-        }
+        val open = app
+        if (open == null) runs++
+        open
     }
 
-    /** Asks a run under way to skip what is left of it; on the main thread. */
+    /** Asks the runs under way to skip what is left of them; on the main thread. */
     fun askToStop() {
-        synchronized(lock) { run }?.invokeMethod("stop", null)
+        synchronized(lock) { runChannels.toList() }.forEach { it.invokeMethod("stop", null) }
     }
 
-    /** The started run listens on [channel]. */
+    /** A started run listens on [channel]. */
     internal fun started(channel: MethodChannel) {
-        synchronized(lock) { run = channel }
+        synchronized(lock) { runChannels.add(channel) }
     }
 
-    internal fun end() {
+    /**
+     * A run that [begin] let start is over; [channel] is the one it
+     * [started] with, if it got that far. Whoever waits for the database
+     * goes on once the last run is over, not the first.
+     */
+    internal fun end(channel: MethodChannel?) {
         val released = synchronized(lock) {
-            running = false
-            run = null
-            waiting.toList().also { waiting.clear() }
+            channel?.let { runChannels.remove(it) }
+            runs = maxOf(0, runs - 1)
+            if (runs > 0) emptyList() else waiting.toList().also { waiting.clear() }
         }
         if (released.isNotEmpty()) {
             Handler(Looper.getMainLooper()).post { released.forEach { it.success(null) } }
@@ -145,11 +155,12 @@ class SyncWorker(context: Context, params: WorkerParameters) : Worker(context, p
         }
         val done = CountDownLatch(1)
         var engine: FlutterEngine? = null
+        var channel: MethodChannel? = null
         try {
             // An engine must be created and driven on the main thread.
             main.post {
                 try {
-                    engine = FlutterEngine(applicationContext).also { start(it, done) }
+                    engine = FlutterEngine(applicationContext).also { channel = start(it, done) }
                 } catch (error: RuntimeException) {
                     done.countDown()
                 }
@@ -160,7 +171,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : Worker(context, p
         } finally {
             main.post {
                 engine?.destroy()
-                BackgroundSync.end()
+                BackgroundSync.end(channel)
             }
         }
         // Offline or refused runs wait for the next period rather than
@@ -200,7 +211,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : Worker(context, p
         done.await(4, TimeUnit.MINUTES)
     }
 
-    private fun start(engine: FlutterEngine, done: CountDownLatch) {
+    private fun start(engine: FlutterEngine, done: CountDownLatch): MethodChannel {
         val messenger = engine.dartExecutor.binaryMessenger
         SecretBox.register(messenger)
         val channel = MethodChannel(messenger, "todo_app/background")
@@ -219,5 +230,6 @@ class SyncWorker(context: Context, params: WorkerParameters) : Worker(context, p
                 "backgroundSync",
             ),
         )
+        return channel
     }
 }

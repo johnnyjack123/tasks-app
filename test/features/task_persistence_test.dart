@@ -29,6 +29,32 @@ void main() {
         ),
       );
 
+  test('copies left by a move are kept with what they held, and those '
+      'noted before still read', () async {
+    await db
+        .into(db.settingRecords)
+        .insert(
+          SettingRecordsCompanion.insert(
+            key: 'sync.staleCopies',
+            value: '{"/a/1.ics": "\\"7\\"", "/a/2.ics": null}',
+          ),
+        );
+    final persistence = await open();
+    final before = await persistence.staleCopies();
+    expect(before.keys, ['/a/1.ics', '/a/2.ics']);
+    expect(before['/a/1.ics']!.etag, '"7"');
+    expect(before['/a/1.ics']!.base, isNull);
+    expect(before['/a/2.ics']!.etag, isNull);
+
+    await persistence.setStaleCopies({
+      '/a/1.ics': const StaleCopy(etag: '"8"', base: 'BEGIN:VCALENDAR'),
+    });
+    final after = await persistence.staleCopies();
+    expect(after.keys, ['/a/1.ics']);
+    expect(after['/a/1.ics']!.etag, '"8"');
+    expect(after['/a/1.ics']!.base, 'BEGIN:VCALENDAR');
+  });
+
   test('everything the store holds survives a restart', () async {
     final persistence = await open();
     final store = persistence.createStore();

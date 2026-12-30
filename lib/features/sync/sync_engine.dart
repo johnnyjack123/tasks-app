@@ -78,8 +78,8 @@ class SyncEngine {
   final _problems = <String>[];
   final _report = SyncReport();
 
-  /// See [TaskPersistence.staleCopies]: href to the ETag last seen.
-  var _stale = <String, String?>{};
+  /// See [TaskPersistence.staleCopies].
+  var _stale = <String, StaleCopy>{};
 
   /// Tasks a list no longer had, as href and id, settled once every list
   /// is read ([_settleMissing]).
@@ -432,7 +432,7 @@ class SyncEngine {
     // changes join the task in its new list. Never the task itself.
     final staleChanged = [
       for (final MapEntry(key: href, value: etag) in etags.entries)
-        if (_isStale(href, current) && _stale[href] != etag) href,
+        if (_isStale(href, current) && _stale[href]!.etag != etag) href,
     ];
     for (final href in _stale.keys.toList()) {
       if (_collectionOf(href) == collection && !etags.containsKey(href)) {
@@ -444,9 +444,11 @@ class SyncEngine {
     final came = {for (final resource in resources) _hrefKey(resource.href)};
     for (final resource in resources) {
       if (staleChanged.contains(resource.href)) {
-        final theirs = taskFromIcs(resource.ics, listId: listId);
-        if (theirs != null) local.adoptEditsOf(theirs);
-        _stale[resource.href] = resource.etag;
+        _adoptOldCopy(resource.href, resource.ics);
+        _stale[resource.href] = StaleCopy(
+          etag: resource.etag,
+          base: resource.ics,
+        );
         continue;
       }
       final task = taskFromIcs(resource.ics, listId: listId);
@@ -537,7 +539,9 @@ class SyncEngine {
   /// failed would hold back nothing but the places and settings.
   Future<void> _deleteStaleCopies(Set<String> goneCalendars) async {
     final current = _current;
-    for (final MapEntry(key: href, value: etag) in Map.of(_stale).entries) {
+    for (final MapEntry(key: href, value: StaleCopy(:etag)) in Map.of(
+      _stale,
+    ).entries) {
       if (current.contains(href)) continue;
       if (goneCalendars.contains(_collectionOf(href))) {
         _stale.remove(href);
@@ -550,8 +554,7 @@ class SyncEngine {
             await dav.delete(href, etag: etag);
           } on PreconditionFailed {
             if (await dav.get(href) case final theirs?) {
-              final task = taskFromIcs(theirs.ics, listId: '');
-              if (task != null) local.adoptEditsOf(task);
+              _adoptOldCopy(href, theirs.ics);
             }
             await dav.delete(href);
           }
@@ -561,6 +564,18 @@ class SyncEngine {
       });
       if (done && !refused) _stale.remove(href);
     }
+  }
+
+  /// Takes what the copy left at [href] by a move, now [ics], changed since
+  /// it was last seen into its task ([TaskPersistence.adoptEditsOf]).
+  void _adoptOldCopy(String href, String ics) {
+    final theirs = taskFromIcs(ics, listId: '');
+    if (theirs == null) return;
+    final base = switch (_stale[href]?.base) {
+      final String seen => taskFromIcs(seen, listId: ''),
+      null => null,
+    };
+    local.adoptEditsOf(theirs, base: base);
   }
 
   Future<void> _push(Task task, String collection) async {
@@ -573,12 +588,12 @@ class SyncEngine {
     var sending = task;
     if (!inPlace) {
       // Moved back to where a copy of it was left: that copy is its own.
-      if (_stale.containsKey(href)) etag = _stale.remove(href);
+      if (_stale.containsKey(href)) etag = _stale.remove(href)!.etag;
       if (oldHref != null) {
         // Noted before the upload, which may reach the server unanswered:
         // the old copy must go even then, and never be taken for a move
         // back by another device.
-        _stale[oldHref] = meta.etag;
+        _stale[oldHref] = StaleCopy(etag: meta.etag, base: meta.base);
         await local.setStaleCopies(_stale);
       }
     }

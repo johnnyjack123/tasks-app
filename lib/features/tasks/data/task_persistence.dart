@@ -406,16 +406,31 @@ class TaskPersistence implements TaskStoreSink {
 
   /// Takes into the task what [theirs], a copy of it left behind in the
   /// calendar it was moved out of, changed there meanwhile: each field not
-  /// edited here that differs, as an edit of this device's, so it goes up
-  /// to the task's new place. The list stays. Null if the task is gone.
-  Task? adoptEditsOf(Task theirs) {
+  /// edited here that differs from [base], the copy as last seen, as an
+  /// edit of this device's, so it goes up to the task's new place. The
+  /// list stays. Null if the task is gone.
+  ///
+  /// Without [base] every field that differs counts as changed there.
+  Task? adoptEditsOf(Task theirs, {Task? base}) {
     final id = theirs.id;
     final local = _tasks[id];
     if (local == null) return null;
+    // A field the copy still has as it was: the task may have changed
+    // since at its new place, here or elsewhere, and that stays.
+    final changedThere = base == null
+        ? _allTaskFields
+        : _changedTaskFields(base, theirs);
+    // Its date as it was is no later turn of a repeating task, which
+    // mergeTask would take even over an edit.
+    final dueThere = changedThere & SyncField.dueDate.bit != 0;
     final merged = mergeTask(
-      remote: theirs.copyWith(listId: local.listId),
+      remote: theirs.copyWith(
+        listId: local.listId,
+        dueDate: dueThere ? theirs.dueDate : local.dueDate,
+        dueTime: dueThere ? theirs.dueTime : local.dueTime,
+      ),
       local: local,
-      dirty: taskDirty(id),
+      dirty: taskDirty(id) | (_allTaskFields & ~changedThere),
     );
     final fields = _changedTaskFields(local, merged);
     if (fields == 0) return local;
@@ -654,24 +669,34 @@ class TaskPersistence implements TaskStoreSink {
   static const _dismissedKey = 'sync.dismissedCalendars';
 
   /// Copies of moved tasks left in the calendar they were moved out of, by
-  /// href, with the ETag each had: the sync deletes them and keeps them out
-  /// of the tasks until then. Stored, so a move cut short (a lost answer,
-  /// a failed deletion) is finished by a later run, not taken for a move
-  /// back by another device.
-  Future<Map<String, String?>> staleCopies() async {
+  /// href: the sync deletes them and keeps them out of the tasks until
+  /// then. Stored, so a move cut short (a lost answer, a failed deletion)
+  /// is finished by a later run, not taken for a move back by another
+  /// device.
+  Future<Map<String, StaleCopy>> staleCopies() async {
     final row = await (_db.select(
       _db.settingRecords,
     )..where((s) => s.key.equals(_staleKey))).getSingleOrNull();
     if (row == null) return {};
     try {
-      return (jsonDecode(row.value) as Map).cast<String, String?>();
+      return {
+        for (final MapEntry(:key, :value)
+            in (jsonDecode(row.value) as Map).cast<String, Object?>().entries)
+          key: switch (value) {
+            {'etag': final String? etag, 'base': final String? base} =>
+              StaleCopy(etag: etag, base: base),
+            // Before 0.26.1: the ETag alone.
+            final String? etag => StaleCopy(etag: etag),
+            _ => const StaleCopy(),
+          },
+      };
     } on Object {
       return {};
     }
   }
 
   /// Replaces [staleCopies].
-  Future<void> setStaleCopies(Map<String, String?> copies) => _enqueue(
+  Future<void> setStaleCopies(Map<String, StaleCopy> copies) => _enqueue(
     () => copies.isEmpty
         ? (_db.delete(
             _db.settingRecords,
@@ -681,7 +706,12 @@ class TaskPersistence implements TaskStoreSink {
               .insertOnConflictUpdate(
                 SettingRecordsCompanion(
                   key: const Value(_staleKey),
-                  value: Value(jsonEncode(copies)),
+                  value: Value(
+                    jsonEncode({
+                      for (final MapEntry(:key, :value) in copies.entries)
+                        key: {'etag': value.etag, 'base': value.base},
+                    }),
+                  ),
                 ),
               ),
   );
@@ -1028,4 +1058,17 @@ DateTime? _parseDate(String? text) {
   final [year, month, day] = parts.map(int.tryParse).toList();
   if (year == null || month == null || day == null) return null;
   return DateTime(year, month, day);
+}
+
+/// A copy of a moved task left in the calendar it was moved out of
+/// ([TaskPersistence.staleCopies]).
+class StaleCopy {
+  const StaleCopy({this.etag, this.base});
+
+  /// Its ETag as last seen; null if never known.
+  final String? etag;
+
+  /// Its content as last seen, to tell what was changed in it since; null
+  /// for copies noted before 0.26.1.
+  final String? base;
 }

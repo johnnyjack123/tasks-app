@@ -403,6 +403,62 @@ void main() {
     expect(serverTask(task.id)!.title, 'Bericht 2026');
   });
 
+  test('a change to the old copy of a moved task comes along, without '
+      'undoing what changed at its new place', () async {
+    final home = store.addList(name: 'Privat');
+    final work = store.addList(name: 'Arbeit');
+    final task = store.addTask(listId: home.id, title: 'Bericht');
+    await sync();
+    server.refusingDeletes.add(calendarNamed('Privat'));
+    store.moveTask(task.id, listId: work.id);
+    await sync();
+
+    // Another device renames the task where it is now ...
+    final now = copiesOf(
+      task.id,
+    ).firstWhere((h) => h.startsWith(calendarNamed('Arbeit')));
+    server.putResource(
+      calendarNamed('Arbeit'),
+      now.substring(now.lastIndexOf('/') + 1),
+      writeTaskIcs(
+        taskFromIcs(
+          server.allResources[now]!,
+          listId: '',
+        )!.copyWith(title: 'Bericht 2026'),
+        base: server.allResources[now]!,
+        now: DateTime.utc(2026, 12, 9, 11),
+      ),
+    );
+    await sync();
+    expect(store.taskById(task.id)!.title, 'Bericht 2026');
+
+    // ... and a third one, not knowing of the move, notes something in
+    // the copy left behind.
+    final old = copiesOf(
+      task.id,
+    ).firstWhere((h) => h.startsWith(calendarNamed('Privat')));
+    server.putResource(
+      calendarNamed('Privat'),
+      old.substring(old.lastIndexOf('/') + 1),
+      writeTaskIcs(
+        taskFromIcs(
+          server.allResources[old]!,
+          listId: '',
+        )!.copyWith(notes: 'mit Zahlen'),
+        base: server.allResources[old]!,
+        now: DateTime.utc(2026, 12, 9, 12),
+      ),
+    );
+    await restart();
+    await sync();
+
+    expect(store.taskById(task.id)!.title, 'Bericht 2026');
+    expect(store.taskById(task.id)!.notes, 'mit Zahlen');
+    final there = taskFromIcs(server.allResources[now]!, listId: '')!;
+    expect(there.title, 'Bericht 2026');
+    expect(there.notes, 'mit Zahlen');
+  });
+
   test('a task deleted while its first upload was under way goes from the '
       'server too, also after a restart', () async {
     final list = store.addList(name: 'Privat');

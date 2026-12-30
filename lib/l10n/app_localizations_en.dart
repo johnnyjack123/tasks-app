@@ -1334,6 +1334,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get saveFailed => 'The file could not be saved there.';
 
   @override
+  String attachmentAddFailed(String names) {
+    return 'Could not attach: $names';
+  }
+
+  @override
   String placeRename(String name) {
     return 'Rename $name';
   }

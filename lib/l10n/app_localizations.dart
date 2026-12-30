@@ -2165,6 +2165,12 @@ abstract class AppLocalizations {
   /// **'The file could not be saved there.'**
   String get saveFailed;
 
+  /// Toast when files picked or dropped on a task could not be read or copied; the others were attached.
+  ///
+  /// In en, this message translates to:
+  /// **'Could not attach: {names}'**
+  String attachmentAddFailed(String names);
+
   /// No description provided for @placeRename.
   ///
   /// In en, this message translates to:

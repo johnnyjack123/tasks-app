@@ -88,21 +88,69 @@ List<Attachment> decodeAttachments(String? text) {
 /// backup file, and becomes part of the path of its copy on this device: a
 /// name like `..\..\Startup\x.bat` would otherwise be written outside
 /// the cache. Only the last part after a slash or backslash is kept,
-/// characters Windows refuses become `_`, and a device name such as `CON`
-/// gets a `_` in front.
+/// characters Windows refuses become `_`, a device name such as `CON` gets
+/// a `_` in front, and a name longer than file systems take (255 bytes in
+/// UTF-8) is shortened, keeping its extension: what fsguard's `safeJoin`
+/// accepts on every platform.
 String safeFileName(String name) {
   var base = name.split(RegExp(r'[/\\]')).last;
   base = base.replaceAll(RegExp(r'[\x00-\x1f\x7f<>:"|?*]'), '_');
+  base = _withoutLoneSurrogates(base);
+  base = _shortened(base, 255);
   // Windows drops trailing dots and spaces; `..` and `.` end up empty.
   base = base.replaceFirst(RegExp(r'[. ]+$'), '').trimLeft();
   if (base.isEmpty) return 'attachment';
   final stem = base.split('.').first.trimRight().toUpperCase();
-  return _windowsDeviceNames.hasMatch(stem) ? '_$base' : base;
+  return _windowsDeviceNames.hasMatch(stem) ? _shortened('_$base', 255) : base;
 }
 
+// Windows also takes COM¹ to COM³ and LPT¹ to LPT³ for devices.
 final _windowsDeviceNames = RegExp(
-  r'^(CON|PRN|AUX|NUL|COM\d|LPT\d|CONIN\$|CONOUT\$)$',
+  r'^(CON|PRN|AUX|NUL|COM[0-9\u00b9\u00b2\u00b3]|LPT[0-9\u00b9\u00b2\u00b3]|CONIN\$|CONOUT\$)$',
 );
+
+/// [name] with each half of a UTF-16 surrogate pair that has no partner
+/// as `_`: no file system can store it.
+String _withoutLoneSurrogates(String name) {
+  final out = StringBuffer();
+  for (var i = 0; i < name.length; i++) {
+    final unit = name.codeUnitAt(i);
+    final high = unit >= 0xd800 && unit <= 0xdbff;
+    if (high && i + 1 < name.length) {
+      final next = name.codeUnitAt(i + 1);
+      if (next >= 0xdc00 && next <= 0xdfff) {
+        out.writeCharCode(unit);
+        out.writeCharCode(next);
+        i++;
+        continue;
+      }
+    }
+    final lone = high || (unit >= 0xdc00 && unit <= 0xdfff);
+    lone ? out.write('_') : out.writeCharCode(unit);
+  }
+  return out.toString();
+}
+
+/// [name] cut to at most [bytes] in UTF-8, whole characters only, keeping
+/// an extension of up to 16 bytes.
+String _shortened(String name, int bytes) {
+  int size(String text) => utf8.encode(text).length;
+  if (size(name) <= bytes) return name;
+  final dot = name.lastIndexOf('.');
+  final extension = dot > 0 && size(name.substring(dot)) <= 16
+      ? name.substring(dot)
+      : '';
+  final budget = bytes - size(extension);
+  final stem = StringBuffer();
+  var used = 0;
+  for (final rune in name.substring(0, name.length - extension.length).runes) {
+    final length = size(String.fromCharCode(rune));
+    if (used + length > budget) break;
+    stem.writeCharCode(rune);
+    used += length;
+  }
+  return '$stem$extension';
+}
 
 /// The MIME type for a file name, for the common kinds a task gets.
 String mimeTypeOf(String name) {

@@ -1,7 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 
 import '../../design/design.dart';
+import '../../l10n/app_localizations.dart';
 import '../../platform/file_drag.dart';
+import 'attachment_service.dart';
 
 /// Which task files dragged in from the file manager would land on.
 ///
@@ -17,13 +21,15 @@ class FileDropController extends ChangeNotifier {
   void _register(_Target target) => _targets.add(target);
   void _unregister(_Target target) => _targets.remove(target);
 
-  String? taskAt(Offset position) {
+  String? taskAt(Offset position) => _targetAt(position)?.taskId;
+
+  _Target? _targetAt(Offset position) {
     // Later registrations are drawn later, i.e. on top.
     for (final target in _targets.reversed) {
       final box = target.context.findRenderObject();
       if (box is! RenderBox || !box.attached || !box.hasSize) continue;
       final local = box.globalToLocal(position);
-      if ((Offset.zero & box.size).contains(local)) return target.taskId;
+      if ((Offset.zero & box.size).contains(local)) return target;
     }
     return null;
   }
@@ -47,7 +53,9 @@ class _Target {
 class FileDropScope extends StatefulWidget {
   const FileDropScope({super.key, required this.onDrop, required this.child});
 
-  final void Function(String taskId, List<String> paths) onDrop;
+  /// Throws [AttachmentsNotAdded] for files it could not take; the scope
+  /// says so where they were dropped.
+  final Future<void> Function(String taskId, List<String> paths) onDrop;
   final Widget child;
 
   static FileDropController? maybeOf(BuildContext context) => context
@@ -82,8 +90,26 @@ class _FileDropScopeState extends State<FileDropScope> {
         _controller._hover(null);
       case FileDrop(:final position, :final paths):
         _controller._hover(null);
-        final taskId = _controller.taskAt(position);
-        if (taskId != null && paths.isNotEmpty) widget.onDrop(taskId, paths);
+        final target = _controller._targetAt(position);
+        if (target != null && paths.isNotEmpty) {
+          unawaited(_drop(target, paths));
+        }
+    }
+  }
+
+  Future<void> _drop(_Target target, List<String> paths) async {
+    try {
+      await widget.onDrop(target.taskId, paths);
+    } on AttachmentsNotAdded catch (error) {
+      // The scope sits above the app; the row dropped on is inside it.
+      final context = target.context;
+      if (!context.mounted) return;
+      AppToastHost.show(
+        context,
+        message: AppLocalizations.of(
+          context,
+        ).attachmentAddFailed(error.names.join(', ')),
+      );
     }
   }
 

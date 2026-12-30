@@ -15,6 +15,17 @@ import '../tasks/domain/models.dart';
 import 'attachment_cleanup.dart' show AttachmentCleanup;
 import 'nextcloud_files.dart';
 
+/// Thrown by [AttachmentService.addFiles] once the other files are added:
+/// the files named [names] could not be read or copied.
+class AttachmentsNotAdded implements Exception {
+  const AttachmentsNotAdded(this.names);
+
+  final List<String> names;
+
+  @override
+  String toString() => 'AttachmentsNotAdded($names)';
+}
+
 /// Files of tasks: taken in, uploaded to Nextcloud, and kept at hand on
 /// this device for previews, opening and dragging out.
 ///
@@ -51,16 +62,30 @@ class AttachmentService extends ChangeNotifier {
 
   /// Adds the files at [paths] to the task [taskId], after its existing
   /// attachments.
+  ///
+  /// Throws [AttachmentsNotAdded] after adding the others if some could not
+  /// be read or copied.
   Future<void> addFiles(String taskId, Iterable<String> paths) async {
     final added = <Attachment>[];
-    for (final path in paths) {
+    final failed = <String>[];
+    for (final (index, path) in paths.indexed) {
       final name = p.basename(path);
-      final copy = await _copyIn(
-        files,
-        path,
-        p.join(_pendingDir, '${_stamp()}${added.length}'),
-        name,
-      );
+      final ({String path, int size})? copy;
+      try {
+        copy = await _copyIn(
+          files,
+          path,
+          p.join(_pendingDir, '${_stamp()}$index'),
+          // The copy's name only; the task keeps the file's own. A name
+          // Linux and Android allow may not be one Windows does, whose
+          // rules the guard keeps everywhere ("Notes: May.pdf").
+          safeFileName(name),
+        );
+      } on Object {
+        // Unreadable, a link to where the app may not read, no room left.
+        failed.add(name);
+        continue;
+      }
       // Folders and vanished files are skipped; there is nothing to link.
       if (copy == null) continue;
       added.add(
@@ -73,8 +98,10 @@ class AttachmentService extends ChangeNotifier {
       );
     }
     final task = store.taskById(taskId);
-    if (task == null || added.isEmpty) return;
-    store.updateTask(taskId, attachments: [...task.attachments, ...added]);
+    if (task != null && added.isNotEmpty) {
+      store.updateTask(taskId, attachments: [...task.attachments, ...added]);
+    }
+    if (failed.isNotEmpty) throw AttachmentsNotAdded(failed);
   }
 
   /// Copies the file [source] into [folder] as [name], in an isolate, as a
@@ -90,9 +117,19 @@ class AttachmentService extends ChangeNotifier {
       return await files.run((guard) {
         if (guard.metadata(source).kind != EntryKind.file) return null;
         guard.createDir(folder, parents: true);
-        final target = safeJoin(folder, [name]);
-        guard.copy(source, target);
-        return (path: target, size: guard.metadata(target).size);
+        try {
+          final target = safeJoin(folder, [name]);
+          guard.copy(source, target);
+          return (path: target, size: guard.metadata(target).size);
+        } on Object {
+          // Nothing would ever link to the folder or clean it up.
+          try {
+            guard.deleteDir(folder);
+          } on FsGuardError {
+            // Not empty after all; better kept than more deleted.
+          }
+          rethrow;
+        }
       }, grants: {source: Perms.read});
     } on FsGuardError catch (error) {
       // The grant of a path that does not exist (any more).
@@ -273,13 +310,16 @@ class AttachmentService extends ChangeNotifier {
   });
 
   /// The path if the file is on this device already, without downloading.
+  ///
+  /// Asked while a task's details are built: whatever goes wrong only
+  /// means the file is not at hand, never a section that fails to show.
   String? localPathNow(Attachment attachment) {
     try {
       final pending = attachment.pendingPath;
       if (pending != null) return _readable(pending);
       final cached = _cachePathOf(attachment);
       return _exists(cached) ? _readable(cached) : null;
-    } on FsGuardError {
+    } on Object {
       return null;
     }
   }

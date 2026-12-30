@@ -1,4 +1,7 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:fsguard/fsguard.dart' show safeJoin;
 import 'package:todo_app/features/sync/ics/ics.dart';
 import 'package:todo_app/features/sync/ics/vtodo.dart';
 import 'package:todo_app/features/tasks/domain/models.dart';
@@ -144,6 +147,21 @@ void main() {
     expect(safeFileName('x.bat. . '), 'x.bat');
     expect(safeFileName('CON.txt'), '_CON.txt');
     expect(safeFileName('Console.txt'), 'Console.txt');
+    expect(safeFileName('COM\u00b9.txt'), '_COM\u00b9.txt');
+    expect(safeFileName('a\ud800b.txt'), 'a_b.txt');
+  });
+
+  test('a safe file name fits every file system, keeping its extension', () {
+    final long = safeFileName('${'文' * 100}.pdf');
+    expect(utf8.encode(long).length, lessThanOrEqualTo(255));
+    expect(long, endsWith('文.pdf'));
+    // Whole characters only: an emoji is never cut in half.
+    final emoji = safeFileName('${'😀' * 80}.txt');
+    expect(utf8.encode(emoji).length, lessThanOrEqualTo(255));
+    expect(emoji, '${'😀' * 62}.txt');
+    for (final name in [long, emoji, safeFileName('COM\u00b2'), 'x']) {
+      expect(() => safeJoin('/base', [name]), returnsNormally, reason: name);
+    }
   });
 
   test('a task without either writes neither', () {

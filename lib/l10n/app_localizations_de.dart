@@ -1340,6 +1340,11 @@ class AppLocalizationsDe extends AppLocalizations {
   String get saveFailed => 'Die Datei ließ sich dort nicht speichern.';
 
   @override
+  String attachmentAddFailed(String names) {
+    return 'Nicht angehängt: $names';
+  }
+
+  @override
   String placeRename(String name) {
     return '$name umbenennen';
   }

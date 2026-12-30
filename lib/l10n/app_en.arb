@@ -755,6 +755,16 @@
   "placeLogSaved": "Location log saved",
   "placeLogFailed": "The log could not be read.",
   "saveFailed": "The file could not be saved there.",
+  "attachmentAddFailed": "Could not attach: {names}",
+  "@attachmentAddFailed": {
+    "description": "Toast when files picked or dropped on a task could not be read or copied; the others were attached.",
+    "placeholders": {
+      "names": {
+        "type": "String",
+        "example": "report.pdf, notes.txt"
+      }
+    }
+  },
   "placeRename": "Rename {name}",
   "placeRemove": "Remove {name}",
   "placeName": "Name",

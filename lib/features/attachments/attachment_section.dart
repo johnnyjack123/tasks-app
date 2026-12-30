@@ -27,7 +27,17 @@ class AttachmentSection extends StatelessWidget {
   Future<void> _pick(BuildContext context) async {
     final paths = await FileDialogs.pickFiles();
     if (paths.isEmpty) return;
-    await service.addFiles(task.id, paths);
+    try {
+      await service.addFiles(task.id, paths);
+    } on AttachmentsNotAdded catch (error) {
+      if (!context.mounted) return;
+      AppToastHost.show(
+        context,
+        message: AppLocalizations.of(
+          context,
+        ).attachmentAddFailed(error.names.join(', ')),
+      );
+    }
   }
 
   @override

@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:todo_app/features/attachments/attachment_service.dart';
 import 'package:todo_app/features/attachments/file_drop.dart';
 import 'package:todo_app/features/tasks/ui/task_row.dart';
 
@@ -44,10 +45,14 @@ void main() {
     );
 
     final drops = <(String, List<String>)>[];
+    List<String>? refused;
     await pumpTestApp(
       tester,
       wrap: (app) => FileDropScope(
-        onDrop: (taskId, paths) => drops.add((taskId, paths)),
+        onDrop: (taskId, paths) async {
+          drops.add((taskId, paths));
+          if (refused case final names?) throw AttachmentsNotAdded(names);
+        },
         child: app,
       ),
     );
@@ -76,5 +81,11 @@ void main() {
     // Outside any task: nothing to attach to.
     await send(tester, 'drop', const Offset(5, 5), [file]);
     expect(drops, hasLength(1));
+
+    // A file that could not be taken is named where it was dropped.
+    refused = ['b.pdf'];
+    await send(tester, 'drop', at, [file]);
+    await tester.pump();
+    expect(find.textContaining('b.pdf'), findsOneWidget);
   }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 }

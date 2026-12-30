@@ -76,6 +76,36 @@ void main() {
     expect(File(attachment.pendingPath!).readAsStringSync(), 'pdf bytes');
   });
 
+  test('a file whose name the copy cannot carry is attached all the same, '
+      'and one that cannot be read is named', () async {
+    // 100 characters Windows takes, but 300 bytes in UTF-8, beyond what
+    // fsguard allows anywhere.
+    final name = '${'文' * 100}.pdf';
+    final original = await fileNamed(name, 'pdf bytes');
+    // Locked by another program: Windows refuses to read it.
+    final locked = await fileNamed('locked.txt', 'text');
+    final lock = locked.openSync(mode: FileMode.append)
+      ..lockSync(FileLock.exclusive);
+    addTearDown(lock.closeSync);
+    final folder = Directory('${temp.path}/folder')..createSync();
+
+    await expectLater(
+      service.addFiles(task().id, [original.path, locked.path, folder.path]),
+      throwsA(
+        isA<AttachmentsNotAdded>().having((e) => e.names, 'names', [
+          'locked.txt',
+        ]),
+      ),
+    );
+    // The others are attached; a folder is no file to attach.
+    final [attachment] = task().attachments;
+    expect(attachment.name, name);
+    expect(File(attachment.pendingPath!).readAsStringSync(), 'pdf bytes');
+    // The failed copy left no folder behind.
+    final pending = Directory('${temp.path}/data/attachments/pending');
+    expect(pending.listSync(), hasLength(1));
+  }, testOn: 'windows');
+
   test('uploads into a folder per task, keeping existing files', () async {
     server.files['Tasks/'] = const [];
     server.files['Tasks/Tax 2026 (task1234)/'] = const [];

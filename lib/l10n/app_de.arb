@@ -345,6 +345,7 @@
   "placeLogSaved": "Standort-Protokoll gesichert",
   "placeLogFailed": "Das Protokoll ließ sich nicht lesen.",
   "saveFailed": "Die Datei ließ sich dort nicht speichern.",
+  "attachmentAddFailed": "Nicht angehängt: {names}",
   "placeRename": "{name} umbenennen",
   "placeRemove": "{name} entfernen",
   "placeName": "Name",

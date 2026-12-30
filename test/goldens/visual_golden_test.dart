@@ -336,8 +336,20 @@ void main() {
   testGolden('app details attachments light', (tester) async {
     final dir = Directory.systemTemp.createTempSync('golden_attachments');
     addTearDown(() => dir.deleteSync(recursive: true));
-    final pdf = File('${dir.path}${Platform.pathSeparator}Belege.pdf')
-      ..writeAsBytesSync(List.filled(48213, 0));
+    // Where the app keeps a copy until it is uploaded: a folder of its own
+    // in attachments/pending.
+    final pdf =
+        File(
+            [
+              dir.path,
+              'attachments',
+              'pending',
+              '1',
+              'Belege.pdf',
+            ].join(Platform.pathSeparator),
+          )
+          ..createSync(recursive: true)
+          ..writeAsBytesSync(List.filled(48213, 0));
     final store = testStore()
       ..updateTask(
         't2',

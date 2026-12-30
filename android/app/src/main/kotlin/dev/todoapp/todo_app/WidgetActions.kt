@@ -19,6 +19,7 @@ import io.flutter.embedding.android.FlutterActivityLaunchConfigs
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.embedding.engine.dart.DartExecutor
 import io.flutter.plugin.common.MethodChannel
+import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
@@ -62,7 +63,11 @@ class WidgetClickActivity : Activity() {
  */
 class WidgetTickWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
     override fun doWork(): Result {
-        val args = inputData.getString(KEY_ADD)?.let { listOf("--add", it) }
+        val draftId = inputData.getString(KEY_DRAFT)
+        val draft = draftId?.let { drafts(applicationContext).getString(it, null) }
+            // Queued by 0.26 or earlier, with the draft itself.
+            ?: inputData.getString(KEY_ADD)
+        val args = draft?.let { listOf("--add", it) }
             ?: inputData.getStringArray(KEY_TASKS)?.toList()
             ?: return Result.success()
         val main = Handler(Looper.getMainLooper())
@@ -89,7 +94,9 @@ class WidgetTickWorker(context: Context, params: WorkerParameters) : Worker(cont
         // Not applied: the tasks were busy for a minute, most likely with a
         // slow background sync. Android tries again with a growing pause; a
         // day of that means the tick is not coming.
-        return if (applied || runAttemptCount >= MAX_ATTEMPTS) Result.success() else Result.retry()
+        val over = applied || runAttemptCount >= MAX_ATTEMPTS
+        if (over && draftId != null) drafts(applicationContext).edit().remove(draftId).apply()
+        return if (over) Result.success() else Result.retry()
     }
 
     private fun start(
@@ -121,6 +128,7 @@ class WidgetTickWorker(context: Context, params: WorkerParameters) : Worker(cont
     companion object {
         private const val KEY_TASKS = "tasks"
         private const val KEY_ADD = "add"
+        private const val KEY_DRAFT = "draft"
 
         /** With the default backoff from 30 s, doubling up to 5 h: about a day. */
         private const val MAX_ATTEMPTS = 12
@@ -132,9 +140,20 @@ class WidgetTickWorker(context: Context, params: WorkerParameters) : Worker(cont
         fun enqueue(context: Context, taskId: String) =
             enqueue(context, Data.Builder().putStringArray(KEY_TASKS, arrayOf(taskId)).build())
 
-        /** A task to add, as QuickAddDraft's JSON. */
-        fun enqueueAdd(context: Context, json: String) =
-            enqueue(context, Data.Builder().putString(KEY_ADD, json).build())
+        /**
+         * A task to add, as QuickAddDraft's JSON. It waits in the app's
+         * preferences, and the job only names it: a job's input holds
+         * 10 KB at most, which a long note goes beyond, and the job
+         * could not be queued at all.
+         */
+        fun enqueueAdd(context: Context, json: String) {
+            val id = UUID.randomUUID().toString()
+            drafts(context).edit().putString(id, json).commit()
+            enqueue(context, Data.Builder().putString(KEY_DRAFT, id).build())
+        }
+
+        private fun drafts(context: Context) =
+            context.getSharedPreferences("widget_drafts", Context.MODE_PRIVATE)
 
         private fun enqueue(context: Context, input: Data) {
             val request = OneTimeWorkRequestBuilder<WidgetTickWorker>()

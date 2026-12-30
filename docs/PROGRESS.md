@@ -1,6 +1,6 @@
 # Progress
 
-_Last updated: 2026-12-29 · v0.26.0: Flutter 3.50.4, the app folder's state, the release key; next the phone's fresh install and tests, then the second audit_
+_Last updated: 2026-12-30 · v0.26.1: all 25 findings of the second audit fixed; next 1.0.0_
 
 ## Where we are
 
@@ -41,22 +41,19 @@ subtasks, details, drag & drop, Mica/Glass and CalDAV sync it has:
 
 ## Next step
 
-1. The phone moves to the release key: on 0.25.1 sync (no "Noch nicht hochgeladen" left), export a
-   backup to the PC, uninstall, install 0.26.0 or any later version directly, sign in, wait for the
-   sync, set up location "always", notifications, battery, widget and backup plan again. Old backups
-   in `Download/Tasks-Backups` stay but the new install no longer lists them (MediaStore ownership);
-   "Aus Datei wiederherstellen" reads them. The PC and Linux just update.
-2. Then on the phone, what goes through fsguard there, untested upstream on Android: the app starts
-   and syncs, a file added to a task opens and saves, a backup or To Do import reads. If the guard
-   fails there, attachments fail but tasks still sync (reported in the log). And the account page
-   shows "Ordner der App in Nextcloud: Tasks".
-3. The user tests 0.24.x–0.26.0 on their devices: backups and restore, the To Do import, place
+1. Watch the 0.26.1 release run: the first with the APK signed in a job of its own (`sign-android`),
+   actions pinned by commit and Flutter checked against `FLUTTER_COMMIT` after each clone. If a pin
+   or the signer check fails, fix the workflow, not the check.
+2. Then 1.0.0 (the user asked for it, 2026-12-30): both audits are done; version bump and release.
+3. On the phone, what goes through fsguard there, untested upstream on Android: the app starts and
+   syncs, a file added to a task opens and saves, a backup or To Do import reads. And the account
+   page shows "Ordner der App in Nextcloud: Tasks".
+4. The user tests 0.24.x–0.26.x on their devices: backups and restore, the To Do import, place
    reminders (0.21.0 list), a background sync with the app open (Android), the widget at midnight,
    Windows toasts leaving the Action Center.
-4. A second, shorter audit of `v0.23.0..` (independent agents, as the first), then 1.0.0.
 5. Later, maybe: a To Do import through Microsoft Graph (user, 2026-12-29: "vielleicht später"); the
    Linux agent's C++ through fsguard's C++ binding; Renovate needs its GitHub app on the repo to open
-   PRs (`renovate.json` is in).
+   PRs (`renovate.json` is in); Gradle's dependency verification.
 Still unconfirmed from earlier versions: widget row tap/ticks, attachment cleanup after 14 days,
 browser sign-in against the real Nextcloud, Mark as done on a Windows toast with the app closed.
 
@@ -99,7 +96,19 @@ Nothing.
   OneDrive syncs Documents between PCs.
 - **Audits**: the first (2026-12-28, five independent agents: logic, sync, desktop, security,
   Android) found 32 issues fixed in 0.23.0, the rest in 0.24.0 at the user's request ("alles, auch das
-  kleine"), one commit each with a test that fails without it where Dart can test it.
+  kleine"), one commit each with a test that fails without it where Dart can test it. The second
+  (2026-12-30, `v0.23.0..v0.26.0`, three agents: sync/Nextcloud, files, Android/release) found 25,
+  all fixed in 0.26.1 the same way: 2 high (a held place reminder dropped before the unlock; a move
+  undone by a run cut short), 11 medium, 12 low. Its notable choices: a moved task's old copy is kept
+  with what it held (`StaleCopy.base`), so only what changed in it comes along; `FileGuard` takes the
+  redirect rule (`keepsCredentials`: host and port, http only up to TLS); every download gets
+  Windows' internet mark and copies carry it, as fsguard copies no streams; a background run's upload
+  has a time budget; an attachment copy goes only once its link is stored, and unlinked copies a week
+  after.
+- **CI pinned by commit (0.26.1)**: every action by SHA with its tag as a comment, Flutter's clone
+  checked against `FLUTTER_COMMIT`, build jobs without persisted git credentials, and the APK signed
+  in a job of its own (`sign-android`) that never runs the build's code; the release checks the
+  signer always.
 - **Earlier sessions, in short** (docs/DEVELOPMENT.md has the details): `DavClient.get` asks for
   `identity`; places one JSON file each, settings three-way; Linux `tasks_agent` from XDG autostart;
   `packages/engine_channels` for every Android engine; no real Liquid Glass on Windows (user, do not
@@ -122,8 +131,7 @@ Nothing.
   notice (`_AppFolderNotice`, the toast only after it, as it covered the button on a phone), else by
   the next sync (`withAppFolder` in `SyncController.forPersistence` and `runBackgroundSync`; a found
   folder starts no extra sync). `FileGuard` is the one gate (`DavClient.send`, every redirect hop and a
-  MOVE destination; `NextcloudFiles._request`); it tells the server by host only, as a redirect may
-  switch to TLS or another path.
+  MOVE destination; `NextcloudFiles._request`); it tells the server by host and port (0.26.1).
 - **Builds run on GitHub, not locally** (the user's request: the machine ran out of memory). Each job
   on a runner of its own architecture (`windows-11-arm` for arm64 and for the tests, since goldens are
   made on ARM64). The tag's annotation is the release notes (`git tag --cleanup=verbatim`).
@@ -134,7 +142,8 @@ Nothing.
   and password are in their password manager; I may not read keystores (deny rule). Signed by
   apksigner in a step of its own after the build, as the build runs dependencies' code; Gradle keeps
   the debug key as a stand-in. Expiry (~2054) does not matter: Android does not check it. The old
-  secret `ANDROID_DEBUG_KEYSTORE` is unused from 0.26.0 on.
+  secret `ANDROID_DEBUG_KEYSTORE` was deleted on 2026-12-30 (user's OK). GitHub can decrypt secrets to
+  hand them to runners; the user accepted that (2026-12-30: "das passt so"), no environment.
 - **Page turns** keep both pages in the tree (Offstage); **repeats follow Apple** (a completed copy,
   the task moves to the first date after due date and today; own RRULE engine, other rules verbatim).
 
@@ -152,8 +161,11 @@ None.
 - **Backups**: Android keeps them in `Download/Tasks-Backups`; after a reinstall the app no longer owns
   them and lists none (Android's design, audit A14), "Aus Datei wiederherstellen" reads them, as the
   footer says.
-- **Actions on Node 20**: `actions/cache@v4` and `actions/upload-artifact@v4` warn that GitHub runs
-  them on Node 24 now; newer major versions of both would end the warning (not urgent).
+- **Gradle dependency verification** is not on (audit 2, A6): the actions and Flutter are pinned,
+  Maven artifacts only by version. A `verification-metadata.xml` would need regenerating at each
+  dependency update.
+- **Stale copies before 0.26.1** were stored without their content; a change made to one elsewhere
+  still comes along whole, as before (`adoptEditsOf` without a base).
 - **fsguard on Android** is untested upstream and ran there first in 0.25.0; native code (Kotlin,
   `linux/runner/agent.cc`) does not go through it.
 
@@ -185,6 +197,10 @@ None.
 
 ## Verification state
 
+- 0.26.1: analyze clean; 669 passed, 2 skipped, goldens included; kotlinc type check of all app
+  Kotlin exit 0; fsguard scan of `lib` clean; `dart format` unchanged. Each Dart fix has a test that
+  failed without it (checked by stashing the fix). The workflow changes parsed (YAML, `bash -n`) but
+  run first with this release.
 - 0.26.0: Flutter 3.50.4 analyze clean (no infos left); 644 passed, 2 skipped,
   goldens included; fsguard scan of `lib` clean; the account page and settings row looked at in light,
   dark and phone size. CI run 52619884169 and release run 52619890855 (Flutter 3.50.4, Kotlin 2.4.20,
@@ -205,6 +221,12 @@ None.
 ---
 
 ## Log
+
+### 2026-12-30
+- v0.26.1: the second audit (three agents) and all its 25 findings fixed: sync (moves, zones, old
+  copies, the same account signing in anew, odd names, ports), attachments (names, internet mark,
+  stalled uploads, copies only once stored), Android (held place reminders, two background runs,
+  long quick adds), the release (actions and Flutter pinned, signing apart from the build).
 
 ### 2026-12-29
 - v0.26.0: Flutter 3.50.4 everywhere (`cupertino_ui`/`material_ui`, fonts in tests, goldens,

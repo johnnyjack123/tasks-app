@@ -318,7 +318,7 @@ jobs:
             echo
             echo "**Linux:** unpack \`Tasks-$version-linux-<x64|arm64>.tar.gz\` and run \`./install.sh\`."
             echo
-            echo "**Android:** open the APK on the phone and allow installing from this source. It is signed with the debug key, so it installs over earlier builds from this repository but not over a store version."
+            echo "**Android:** open the APK on the phone and allow installing from this source. It updates 0.26.0 and later. Up to 0.25.1 the app was signed with another key, which Android does not let an update replace: once, sync there, export a backup and keep it off the phone, uninstall the old app, then install this one and sign in again."
           } > notes.md
       - name: Publish
         env:

@@ -68,9 +68,11 @@ Every APK from 0.26.0 on is signed with the app's **release key** (alias `tasks`
 up to 0.25.1 it was a debug key, so 0.26.0 needed one uninstall on each phone. Android refuses an
 update from another signer, so the key never changes: it is kept outside the repository, file and
 password in the owner's password manager. The workflow takes it from the repository secrets
-`ANDROID_RELEASE_KEYSTORE` (the file in base64) and `ANDROID_RELEASE_PASSWORD`, signs the built APK
-with `apksigner` in a step of its own, so no dependency's build code sees the key, and checks the
-certificate against `EXPECTED_SIGNER` before the release. Without the secrets it refuses to release.
+`ANDROID_RELEASE_KEYSTORE` (the file in base64) and `ANDROID_RELEASE_PASSWORD` in the job
+`sign-android`, which signs the built APK with `apksigner` on a machine of its own: the build runs
+the dependencies' code, which could leave something behind for later steps on its machine, and only
+the APK comes over. For a release it always checks the certificate against `EXPECTED_SIGNER`.
+Without the secrets it refuses to release.
 Setting them (the password is asked for, not typed into the command):
 
 ```powershell

@@ -77,13 +77,11 @@ jobs:
             -o "$RUNNER_TEMP/bypass_scan.py"
           python3 "$RUNNER_TEMP/bypass_scan.py" --lang dart --format github lib
 
+  # Builds the APK with a stand-in key; sign-android gives it the release
+  # key.
   android:
     runs-on: ubuntu-24.04
     timeout-minutes: 45
-    env:
-      # Certificate of the release key the APKs are signed with since 0.26.0
-      # (public; keytool shows it as "SHA256: E3:C1:…").
-      EXPECTED_SIGNER: e3c127cf48e90cd7aee0476e17ee5dec8e6d795c1a06a2fb0e60f30eba1109b4
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -110,11 +108,36 @@ jobs:
           [ "$commit" = "$FLUTTER_COMMIT" ] || { echo "::error::Flutter $FLUTTER_VERSION is $commit, not $FLUTTER_COMMIT"; exit 1; }
           echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
       - run: flutter build apk --release --target-platform android-arm64
-      # Every release from 0.26.0 on carries the app's release key; Android
-      # refuses an update from another signer, so it never changes. Signed
-      # here, apart from the build, so that only Android's own apksigner
-      # sees the key and its password, never code of the dependencies, which
-      # the build runs (Gradle plugins, packages' build hooks).
+      - name: Pack
+        run: |
+          version=$(sed -n 's/^version:[[:space:]]*\([^+[:space:]]*\).*/\1/p' pubspec.yaml)
+          mkdir -p dist
+          cp build/app/outputs/flutter-apk/app-release.apk "dist/Tasks-$version-android-arm64.apk"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: apk-unsigned
+          path: dist/*
+
+  # Every release from 0.26.0 on carries the app's release key; Android
+  # refuses an update from another signer, so it never changes. Signed in a
+  # job of its own, on a machine that ran no code of the dependencies: the
+  # build runs theirs (Gradle plugins, packages' build hooks), which could
+  # leave something behind for later steps on the same machine, such as a
+  # program in the path or a script every shell runs. Only the built APK
+  # comes over, as data.
+  sign-android:
+    needs: android
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      # Certificate of the release key (public; keytool shows it as
+      # "SHA256: E3:C1:…").
+      EXPECTED_SIGNER: e3c127cf48e90cd7aee0476e17ee5dec8e6d795c1a06a2fb0e60f30eba1109b4
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: apk-unsigned
+          path: dist
       - name: Sign
         env:
           KEYSTORE: ${{ secrets.ANDROID_RELEASE_KEYSTORE }}
@@ -132,26 +155,22 @@ jobs:
           trap 'rm -f "$keystore" "$RUNNER_TEMP/signed.apk"' EXIT
           echo "$KEYSTORE" | base64 -d > "$keystore"
           apksigner=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
-          apk=build/app/outputs/flutter-apk/app-release.apk
+          apk=$(ls dist/*.apk)
           # The password from the environment, never on the command line.
           "$apksigner" sign --ks "$keystore" --ks-type PKCS12 --ks-key-alias tasks \
             --ks-pass env:TASKS_SIGNING_PASSWORD --key-pass env:TASKS_SIGNING_PASSWORD \
             --out "$RUNNER_TEMP/signed.apk" "$apk"
           mv "$RUNNER_TEMP/signed.apk" "$apk"
           echo "SIGNED=true" >> "$GITHUB_ENV"
-      - name: Pack
-        run: |
-          version=$(sed -n 's/^version:[[:space:]]*\([^+[:space:]]*\).*/\1/p' pubspec.yaml)
-          mkdir -p dist
-          cp build/app/outputs/flutter-apk/app-release.apk "dist/Tasks-$version-android-arm64.apk"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: android-arm64
+          name: release-android-arm64
           path: dist/*
       # After the upload, so a wrong APK can be looked at; the release still
-      # waits for this job.
+      # waits for this job. Always for a release: a sign step that ended
+      # early must not let an APK through unchecked.
       - name: Check the signer
-        if: env.SIGNED == 'true'
+        if: env.RELEASING == 'true' || env.SIGNED == 'true'
         run: |
           apksigner=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
           output=$("$apksigner" verify --print-certs dist/*.apk 2>&1) || true
@@ -195,7 +214,7 @@ jobs:
           Copy-Item $files dist
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: windows-${{ matrix.arch }}
+          name: release-windows-${{ matrix.arch }}
           path: dist/*
 
   linux:
@@ -262,12 +281,12 @@ jobs:
           cp "$(bash tool/package_linux.sh)" dist/
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: linux-${{ matrix.arch }}
+          name: release-linux-${{ matrix.arch }}
           path: dist/*
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [test, fsguard-scan, android, windows, linux]
+    needs: [test, fsguard-scan, sign-android, windows, linux]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -277,6 +296,8 @@ jobs:
           fetch-depth: 0
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
+          # Not the unsigned APK.
+          pattern: release-*
           path: dist
           merge-multiple: true
       - name: Notes

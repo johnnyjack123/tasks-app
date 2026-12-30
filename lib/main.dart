@@ -192,6 +192,7 @@ Future<void> _startApp(List<String> args) async {
     store: store,
     files: await AppFiles.open(),
     accounts: accountController,
+    stored: persistence.flush,
   );
   final cleanup = AttachmentCleanup(
     store: store,

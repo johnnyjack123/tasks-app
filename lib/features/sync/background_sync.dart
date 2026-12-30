@@ -85,7 +85,11 @@ Future<BackgroundSyncResult> runBackgroundSync({
   var result = BackgroundSyncResult.synced;
   final attachments = files == null
       ? null
-      : AttachmentService(store: store, files: files);
+      : AttachmentService(
+          store: store,
+          files: files,
+          stored: persistence.flush,
+        );
   DavClient? dav;
   try {
     if (stop()) throw const _Stopped();

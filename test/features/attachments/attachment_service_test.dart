@@ -220,6 +220,44 @@ void main() {
     await expectLater(service.localPath(foreign), throwsStateError);
   });
 
+  test('an uploaded copy goes once its link is stored; copies no task links '
+      'to go a week later', () async {
+    server.files['Tasks/'] = const [];
+    var now = DateTime.now();
+    String? pending;
+    bool? copyThereWhenStored;
+    final service = AttachmentService(
+      store: store,
+      files: files,
+      accounts: AccountController(account: server.account),
+      stored: () async => copyThereWhenStored = File(pending!).existsSync(),
+      clock: () => now,
+    );
+    final remote = NextcloudFiles(server.account);
+    addTearDown(remote.close);
+
+    // The copy of a file whose task let go of it before it went up.
+    await service.addFiles(task().id, [
+      (await fileNamed('old.txt', 'old')).path,
+    ]);
+    final orphan = File(task().attachments.single.pendingPath!).parent;
+    store.updateTask(task().id, attachments: const []);
+    await service.uploadPending(remote);
+    expect(orphan.existsSync(), isTrue);
+
+    now = now.add(const Duration(days: 8));
+    await service.addFiles(task().id, [
+      (await fileNamed('new.txt', 'new')).path,
+    ]);
+    pending = task().attachments.single.pendingPath;
+    await service.uploadPending(remote);
+
+    expect(orphan.existsSync(), isFalse);
+    expect(task().attachments.single.isUploaded, isTrue);
+    expect(copyThereWhenStored, isTrue);
+    expect(File(pending!).existsSync(), isFalse);
+  });
+
   test('removing a file not uploaded yet deletes its copy', () async {
     await service.addFiles(task().id, [
       (await fileNamed('draft.txt', 'draft')).path,

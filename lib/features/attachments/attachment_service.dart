@@ -43,11 +43,20 @@ class AttachmentService extends ChangeNotifier {
     required this.store,
     required this.files,
     this.accounts,
+    this.stored,
     this._client,
-  });
+    DateTime Function()? clock,
+  }) : _clock = clock ?? DateTime.now;
 
   final TaskStore store;
   final AppFiles files;
+
+  /// Waits until the tasks' changes are in the database
+  /// ([TaskPersistence.flush]): an uploaded file's copy here goes only
+  /// once its new link is stored, or a crash in between would leave the
+  /// task with neither.
+  final Future<void> Function()? stored;
+  final DateTime Function() _clock;
 
   /// Null where no account can be stored; then files stay on this device.
   final AccountController? accounts;
@@ -181,6 +190,7 @@ class AttachmentService extends ChangeNotifier {
   /// the others go on, so one file cannot hold up every sync; losing the
   /// connection or the account ends the run, as it would the sync.
   Future<void> uploadPending(NextcloudFiles remote) async {
+    _sweepPending();
     final tasks = [
       for (final list in store.lists)
         for (final task in store.tasksOf(list.id))
@@ -233,9 +243,16 @@ class AttachmentService extends ChangeNotifier {
               a.key == attachment.key ? uploaded : a,
           ],
         );
-        // Keep the bytes as the cached copy, so this device never
-        // downloads its own file.
-        _keepAsCached(pending, _cachePathOf(uploaded));
+        // Stopped here, the next sync uploads the file once more, which
+        // the cleanup of unlinked files takes care of; nothing is lost.
+        await stored?.call();
+        try {
+          // Keep the bytes as the cached copy, so this device never
+          // downloads its own file.
+          _keepAsCached(pending, _cachePathOf(uploaded));
+        } on Object {
+          // Left to a download when it is next wanted.
+        }
         _deleteOwnFolder(pending);
       }
     }
@@ -475,6 +492,37 @@ class AttachmentService extends ChangeNotifier {
         isInside(path, folder) &&
         (p.equals(parent, _pendingDir) || p.equals(parent, _cacheDir));
     return own ? folder : null;
+  }
+
+  /// Deletes the copies no task links to, a week after they were made:
+  /// those of tasks deleted before their files went up, and folders left
+  /// by a copy or a deletion that failed. A week, so that a file being
+  /// added (copied, not on its task yet) or a deletion that may still be
+  /// undone keeps its copy.
+  void _sweepPending() {
+    final linked = [
+      for (final task in store.allTasks)
+        for (final attachment in task.attachments)
+          if (attachment.pendingPath case final path?) ?_ownFolderOf(path),
+    ];
+    final List<DirEntry> entries;
+    try {
+      entries = _guard.listDir(_pendingDir);
+    } on FsGuardError {
+      // None made yet, or not readable now: the next sync looks again.
+      return;
+    }
+    final before = _clock().subtract(const Duration(days: 7));
+    for (final entry in entries) {
+      if (entry.kind != EntryKind.dir) continue;
+      if (linked.any((folder) => p.equals(folder, entry.path))) continue;
+      try {
+        if (_guard.metadata(entry.path).modified.isAfter(before)) continue;
+      } on FsGuardError {
+        continue;
+      }
+      _deleteFolder(entry.path);
+    }
   }
 
   /// Deletes the folder of the own file [path], with what is in it.

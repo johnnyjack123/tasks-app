@@ -475,9 +475,10 @@ outside them, through `..` or a link leading out fails with `outside-roots`.
   and passed, as the path is the app's own and without it nothing works. The attachments'
   guard is built on first use for the same reason, and their upload before a sync passes local
   failures: a file the guard cannot check waits, the tasks sync (0.24.1's lesson).
-- **Attachments:** a task's `pendingPath` comes from data (a backup of another device carries it), so
-  only a file exactly in `attachments/pending/<x>/` or `cache/<x>/` counts as the app's copy, and
-  even then the guard decides. Paths handed to code that opens files itself (a preview, the system's
+- **Attachments:** a task's `pendingPath` is data, read from the database, and the attachments'
+  guard reaches the whole data folder, the database included. So only a file exactly in
+  `attachments/pending/<x>/` or `cache/<x>/` counts as the app's copy, to read, upload or delete, and
+  even then the guard decides. A backup brings back uploaded files only, never a local path. Paths handed to code that opens files itself (a preview, the system's
   viewer, a drag, Android's save) are checked as readable first.
 - **Picked files** (`FileDialogs.throughPicked`): a guard per call that reaches the file opened, or the
   file the user chose to replace, or the chosen folder only to create a file in.

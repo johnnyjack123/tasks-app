@@ -311,10 +311,11 @@ class AttachmentService extends ChangeNotifier {
   /// The path of the file on this device, downloading it first if needed.
   ///
   /// Throws [StateError] for a link this app cannot fetch (another server,
-  /// or no account), DavException when the download fails, and
-  /// [FsGuardError] for a copy outside the app's folder. The path goes to
-  /// code that opens the file itself (a preview, the system's app for it,
-  /// a drag), so it is checked as readable first.
+  /// or no account) and for a path that is not one of its copies,
+  /// DavException when the download fails, and [FsGuardError] for a copy
+  /// the guard does not let it read. The path goes to code that opens the
+  /// file itself (a preview, the system's app for it, a drag), so it is
+  /// checked as readable first.
   Future<String> localPath(Attachment attachment) => Future.sync(() {
     final pending = attachment.pendingPath;
     if (pending != null) return _readable(pending);
@@ -346,6 +347,11 @@ class AttachmentService extends ChangeNotifier {
   }
 
   String _readable(String path) {
+    // The guard reaches the whole data folder, the database in it too; a
+    // path in a task names any file there.
+    if (_ownFolderOf(path) == null) {
+      throw StateError('not a copy of an attachment: $path');
+    }
     _guard.check('read', path);
     return path;
   }

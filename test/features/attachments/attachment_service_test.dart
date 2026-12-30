@@ -297,8 +297,18 @@ void main() {
       expect(service.localPathNow(task().attachments.single), isNull);
       await expectLater(
         service.localPath(task().attachments.single),
-        throwsA(isA<FsGuardError>()),
+        throwsStateError,
       );
+      // Nor the app's database, which its guard may read.
+      final database = Attachment(
+        name: 'tasks.sqlite',
+        pendingPath: files.roots.database,
+      );
+      File(files.roots.database)
+        ..parent.createSync(recursive: true)
+        ..writeAsStringSync('the database');
+      expect(service.localPathNow(database), isNull);
+      await expectLater(service.localPath(database), throwsStateError);
       server.files['Tasks/'] = const [];
       final remote = NextcloudFiles(server.account);
       await service.uploadPending(remote);

@@ -594,7 +594,13 @@ class DavClient {
           .firstOrNull
           ?.innerText
           .trim();
-      if (href != null && href.isNotEmpty) return canonical(href);
+      if (href != null && href.isNotEmpty) {
+        try {
+          return canonical(href);
+        } on FormatException {
+          throw DavException(SyncFailure.server, 'unreadable $name at $uri');
+        }
+      }
     }
     throw DavException(SyncFailure.server, 'no $name at $uri');
   }
@@ -650,7 +656,13 @@ class DavClient {
           }
         }
       }
-      entries.add(_Entry(canonical(href), props));
+      try {
+        entries.add(_Entry(canonical(href), props));
+      } on FormatException {
+        // An address no URL parser takes (a broken host in a full URL,
+        // say): nothing the app could ask for, so as if not listed.
+        continue;
+      }
     }
     return entries;
   }

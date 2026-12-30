@@ -226,7 +226,7 @@ class FakeCalDav {
           response.statusCode = files.remove(relative) == null ? 404 : 204;
         }
       case 'MOVE':
-        final destination = Uri.decodeFull(
+        final destination = _decoded(
           Uri.parse(request.headers.value('Destination')!).path,
         ).substring(filesHome.length);
         if (!files.containsKey(relative)) {
@@ -287,7 +287,7 @@ class FakeCalDav {
       return all..addAll(chunk);
     });
     final body = utf8.decode(bytes, allowMalformed: true);
-    final path = Uri.decodeFull(request.uri.path);
+    final path = _decoded(request.uri.path);
     requests.add('${request.method} $path');
     beforeAnswer?.call('${request.method} $path');
     final response = request.response;
@@ -436,7 +436,7 @@ class FakeCalDav {
     }
     final hrefs = XmlDocument.parse(body)
         .findAllElements('href', namespaceUri: 'DAV:')
-        .map((e) => Uri.decodeFull(e.innerText));
+        .map((e) => _decoded(e.innerText));
     response.write(
       _multistatus([
         for (final href in hrefs)
@@ -532,4 +532,14 @@ class FakeCalDav {
       .replaceAll('&', '&amp;')
       .replaceAll('<', '&lt;')
       .replaceAll('>', '&gt;');
+}
+
+/// [path] decoded as a server reads it; escapes that are no UTF-8 (%FF)
+/// stay as they are, part of the name.
+String _decoded(String path) {
+  try {
+    return Uri.decodeFull(path);
+  } on FormatException {
+    return path;
+  }
 }

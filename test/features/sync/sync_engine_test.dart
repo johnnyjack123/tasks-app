@@ -403,6 +403,22 @@ void main() {
     expect(serverTask(task.id)!.title, 'Bericht 2026');
   });
 
+  test('a task under a name that is no UTF-8 does not stop the sync', () async {
+    final list = store.addList(name: 'Privat');
+    await sync();
+    server.putResource(
+      calendarNamed('Privat'),
+      '%FF.ics',
+      writeTaskIcs(
+        const Task(id: 'odd', listId: '', title: 'Seltsam', sortOrder: 0),
+        now: DateTime.utc(2026, 12, 9, 11),
+      ),
+    );
+    await sync();
+    expect(store.taskById('odd')?.title, 'Seltsam');
+    expect(store.taskById('odd')?.listId, list.id);
+  });
+
   test('a change to the old copy of a moved task comes along, without '
       'undoing what changed at its new place', () async {
     final home = store.addList(name: 'Privat');

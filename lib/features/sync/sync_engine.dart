@@ -490,6 +490,9 @@ class SyncEngine {
       return Uri.decodeFull(path);
     } on ArgumentError {
       return path;
+    } on FormatException {
+      // Escapes that are no UTF-8 (%FF): compared as sent.
+      return path;
     }
   }
 

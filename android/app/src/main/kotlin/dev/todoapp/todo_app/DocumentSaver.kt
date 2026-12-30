@@ -6,6 +6,7 @@ import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import android.provider.DocumentsContract
+import android.provider.OpenableColumns
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
 import java.io.IOException
@@ -93,13 +94,21 @@ class DocumentSaver(private val activity: Activity) {
         return true
     }
 
+    /**
+     * Deletes [uri] if it holds nothing. The picker also lets the user
+     * pick an existing file to replace, whose content must stay; a size
+     * the provider does not tell keeps the file too.
+     */
     private fun removeEmpty(uri: android.net.Uri) {
         val resolver = activity.contentResolver
         writer.execute {
             try {
-                DocumentsContract.deleteDocument(resolver, uri)
+                val size = resolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use {
+                    if (it.moveToFirst() && !it.isNull(0)) it.getLong(0) else null
+                }
+                if (size == 0L) DocumentsContract.deleteDocument(resolver, uri)
             } catch (e: Exception) {
-                // A provider that cannot delete keeps the empty file.
+                // A provider that cannot tell or delete keeps the file.
             }
         }
     }

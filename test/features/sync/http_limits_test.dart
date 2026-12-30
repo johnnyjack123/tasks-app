@@ -37,6 +37,13 @@ void main() {
     });
   });
 
+  test('a download may hold the size its task names, within bounds', () {
+    expect(downloadLimit(null), maxDownload);
+    expect(downloadLimit(5), maxDownload);
+    expect(downloadLimit(3 * maxDownload), 3 * maxDownload);
+    expect(downloadLimit(1 << 50), maxNamedDownload);
+  });
+
   group('reading an answer', () {
     late HttpServer server;
     late HttpClient client;

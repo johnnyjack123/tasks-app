@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:math';
 
 import 'package:xml/xml.dart';
 
@@ -97,10 +96,8 @@ class NextcloudFiles {
   /// Downloads [url], handing its body to [save], which writes it on this
   /// device; throws DavException unless it all came.
   ///
-  /// Stops beyond [maxDownload], or the [size] the task names if that is
-  /// more: a server that sends without end must not fill the device. The
-  /// size named is no tighter limit, since the file may have been edited
-  /// in Nextcloud since.
+  /// Stops beyond [downloadLimit] of the [size] the task names: a server
+  /// that sends without end must not fill the device.
   Future<void> download(
     Uri url,
     Future<void> Function(Stream<List<int>> body) save, {
@@ -110,7 +107,7 @@ class NextcloudFiles {
       'GET',
       url,
       save: save,
-      limit: max(size ?? 0, maxDownload),
+      limit: downloadLimit(size),
     );
     _check('GET', url, status, const {200});
   }

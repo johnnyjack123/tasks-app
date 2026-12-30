@@ -16,6 +16,17 @@ const maxLoginResponse = 1024 * 1024;
 /// The most an attachment download may hold when its size is not known.
 const maxDownload = 1024 * 1024 * 1024;
 
+/// The most an attachment download may hold whatever size its task names:
+/// beyond any file one attaches to a task. The size is data, which anyone
+/// who may edit a shared list can write.
+const maxNamedDownload = 16 * maxDownload;
+
+/// How much a download of an attachment of [size] bytes, as its task
+/// names it, may hold: at least [maxDownload], since the file may have
+/// grown in Nextcloud since, and at most [maxNamedDownload].
+int downloadLimit(int? size) =>
+    (size ?? 0).clamp(maxDownload, maxNamedDownload);
+
 /// An answer longer than a limit of this file.
 class TooLarge implements Exception {
   const TooLarge(this.limit);

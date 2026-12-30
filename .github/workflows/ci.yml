@@ -19,23 +19,29 @@ concurrency:
 
 env:
   FLUTTER_VERSION: 3.50.4
+  # The commit that tag names: a tag can be moved, a commit cannot.
+  FLUTTER_COMMIT: fd84ba6db81a704a5cc59ea539c3ecc244c930b3
 
 jobs:
   test:
     runs-on: windows-11-arm
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Install Flutter
         shell: pwsh
         run: |
           git clone --depth 1 --branch $env:FLUTTER_VERSION https://github.com/flutter/flutter.git "$env:RUNNER_TEMP\flutter"
+          $commit = git -C "$env:RUNNER_TEMP\flutter" rev-parse HEAD
+          if ($commit -ne $env:FLUTTER_COMMIT) { throw "Flutter $env:FLUTTER_VERSION is $commit, not $env:FLUTTER_COMMIT" }
           "$env:RUNNER_TEMP\flutter\bin" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
       - run: flutter analyze
       - run: flutter test
       - name: Keep failed golden comparisons
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: golden-failures
           path: test/goldens/failures/
@@ -48,7 +54,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: No file access past fsguard

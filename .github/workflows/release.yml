@@ -24,6 +24,8 @@ concurrency:
 
 env:
   FLUTTER_VERSION: 3.50.4
+  # The commit that tag names: a tag can be moved, a commit cannot.
+  FLUTTER_COMMIT: fd84ba6db81a704a5cc59ea539c3ecc244c930b3
   RELEASING: ${{ startsWith(github.ref, 'refs/tags/v') }}
 
 jobs:
@@ -32,17 +34,21 @@ jobs:
     runs-on: windows-11-arm
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Install Flutter
         shell: pwsh
         run: |
           git clone --depth 1 --branch $env:FLUTTER_VERSION https://github.com/flutter/flutter.git "$env:RUNNER_TEMP\flutter"
+          $commit = git -C "$env:RUNNER_TEMP\flutter" rev-parse HEAD
+          if ($commit -ne $env:FLUTTER_COMMIT) { throw "Flutter $env:FLUTTER_VERSION is $commit, not $env:FLUTTER_COMMIT" }
           "$env:RUNNER_TEMP\flutter\bin" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
       - run: flutter analyze
       - run: flutter test
       - name: Keep failed golden comparisons
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: golden-failures
           path: test/goldens/failures/
@@ -55,7 +61,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: No file access past fsguard
@@ -79,8 +85,10 @@ jobs:
       # (public; keytool shows it as "SHA256: E3:C1:…").
       EXPECTED_SIGNER: e3c127cf48e90cd7aee0476e17ee5dec8e6d795c1a06a2fb0e60f30eba1109b4
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-java@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: 21
@@ -88,7 +96,7 @@ jobs:
       # versions are in it, so what they need is saved too: downloading it
       # on every build ran into Maven Central's rate limit (HTTP 429). A new
       # key starts from the latest cache.
-      - uses: actions/cache@v4
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.gradle/caches
@@ -98,6 +106,8 @@ jobs:
       - name: Install Flutter
         run: |
           git clone --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          commit=$(git -C "$RUNNER_TEMP/flutter" rev-parse HEAD)
+          [ "$commit" = "$FLUTTER_COMMIT" ] || { echo "::error::Flutter $FLUTTER_VERSION is $commit, not $FLUTTER_COMMIT"; exit 1; }
           echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
       - run: flutter build apk --release --target-platform android-arm64
       # Every release from 0.26.0 on carries the app's release key; Android
@@ -134,7 +144,7 @@ jobs:
           version=$(sed -n 's/^version:[[:space:]]*\([^+[:space:]]*\).*/\1/p' pubspec.yaml)
           mkdir -p dist
           cp build/app/outputs/flutter-apk/app-release.apk "dist/Tasks-$version-android-arm64.apk"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: android-arm64
           path: dist/*
@@ -166,11 +176,15 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Install Flutter
         shell: pwsh
         run: |
           git clone --depth 1 --branch $env:FLUTTER_VERSION https://github.com/flutter/flutter.git "$env:RUNNER_TEMP\flutter"
+          $commit = git -C "$env:RUNNER_TEMP\flutter" rev-parse HEAD
+          if ($commit -ne $env:FLUTTER_COMMIT) { throw "Flutter $env:FLUTTER_VERSION is $commit, not $env:FLUTTER_COMMIT" }
           "$env:RUNNER_TEMP\flutter\bin" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
       - run: flutter build windows --release
       - name: Pack
@@ -179,7 +193,7 @@ jobs:
           $files = @(& ./tool/package_windows.ps1)
           New-Item -ItemType Directory -Force dist | Out-Null
           Copy-Item $files dist
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows-${{ matrix.arch }}
           path: dist/*
@@ -196,7 +210,9 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Install build tools
         run: |
           sudo apt-get update
@@ -207,6 +223,8 @@ jobs:
       - name: Install Flutter
         run: |
           git clone --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          commit=$(git -C "$RUNNER_TEMP/flutter" rev-parse HEAD)
+          [ "$commit" = "$FLUTTER_COMMIT" ] || { echo "::error::Flutter $FLUTTER_VERSION is $commit, not $FLUTTER_COMMIT"; exit 1; }
           echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
       - run: flutter pub get
       # The keyring code talks to a real Secret Service, started for the test.
@@ -242,7 +260,7 @@ jobs:
         run: |
           mkdir -p dist
           cp "$(bash tool/package_linux.sh)" dist/
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: linux-${{ matrix.arch }}
           path: dist/*
@@ -254,10 +272,10 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: dist
           merge-multiple: true

@@ -192,6 +192,11 @@ class SyncController extends ChangeNotifier {
       _failure = SyncFailure.server;
       _setStatus(SyncStatus.failed);
     }
+    // Signed out while it ran: nothing syncs now, whatever the run did.
+    if (accounts.account == null) {
+      _failure = null;
+      _setStatus(SyncStatus.off);
+    }
   }
 
   void _accountChanged() {

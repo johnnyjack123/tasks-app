@@ -59,6 +59,18 @@ void main() {
     sync.dispose();
   });
 
+  testWidgets('signed out during a run, sync stays off', (tester) async {
+    sync.start();
+    accounts.account = _account;
+    expect(sync.status, SyncStatus.syncing);
+    accounts.account = null;
+    runs.single.completeError(const DavException(SyncFailure.offline));
+    await tester.pump();
+    expect(sync.status, SyncStatus.off);
+    expect(sync.failure, isNull);
+    sync.dispose();
+  });
+
   testWidgets('syncs once an account is set, then shortly after edits', (
     tester,
   ) async {
